@@ -2,9 +2,16 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter_taglib/flutter_taglib.dart' as taglib;
 import 'package:media_store_plus/media_store_plus.dart';
-import 'package:metadata_god/metadata_god.dart';
 import 'package:path_provider/path_provider.dart';
+
+class Picture {
+  const Picture({required this.mimeType, required this.data});
+
+  final String mimeType;
+  final Uint8List data;
+}
 
 class SongPipelineService {
   final Dio _dio = Dio();
@@ -35,10 +42,8 @@ class SongPipelineService {
         imageurl,
         options: Options(responseType: ResponseType.bytes),
       );
-      return Picture(
-        mimeType: 'image/png',
-        data: Uint8List.fromList(responce.data),
-      );
+      final bytes = Uint8List.fromList(responce.data);
+      return Picture(mimeType: _detectImageMimeType(bytes), data: bytes);
     }
   }
 
@@ -54,18 +59,45 @@ class SongPipelineService {
     required Picture? artworkBytes,
     int? year,
   }) async {
-    final metadata = Metadata(
-      title: title,
-      artist: artist,
-      album: album,
-      albumArtist: albumartist,
-      genre: genre,
-      trackNumber: track,
-      trackTotal: totaltrack,
-      picture: artworkBytes,
-      year: year,
-    );
-    await MetadataGod.writeMetadata(file: filePath, metadata: metadata);
+    final file = taglib.TagLibFile.open(filePath);
+    if (file == null) {
+      throw StateError('Failed to open audio file for tagging: $filePath');
+    }
+    try {
+      final properties = Map<String, List<String>>.from(file.properties);
+      if (albumartist.isNotEmpty) {
+        properties[taglib.TagProperties.albumArtist] = <String>[albumartist];
+      }
+      if (totaltrack != null && totaltrack > 0) {
+        properties[taglib.TagProperties.trackTotal] = <String>['$totaltrack'];
+      }
+      if (properties.isNotEmpty) {
+        file.setProperties(properties);
+      }
+
+      file.title = title;
+      file.artist = artist;
+      file.album = album;
+      file.genre = genre;
+      if (track != null && track > 0) {
+        file.track = track;
+      }
+      if (year != null && year > 0) {
+        file.year = year;
+      }
+      if (artworkBytes != null && artworkBytes.data.isNotEmpty) {
+        file.setCover(data: artworkBytes.data, mimeType: artworkBytes.mimeType);
+      }
+
+      if (!file.save()) {
+        throw StateError(
+          taglib.TagLibFile.lastError ??
+              'Failed to save metadata tags for $filePath',
+        );
+      }
+    } finally {
+      file.close();
+    }
   }
 
   Future<String> saveToDownloads(String filePath) async {
@@ -129,11 +161,35 @@ class SongPipelineService {
       albumartist: albumArtist,
       filePath: tempPath,
       genre: genre,
+      track: track,
+      totaltrack: totalTrack,
       artworkBytes: artwork,
       year: year,
     );
     return await saveToDownloads(tempPath);
   }
+}
+
+String _detectImageMimeType(Uint8List bytes) {
+  if (bytes.length >= 8 &&
+      bytes[0] == 0x89 &&
+      bytes[1] == 0x50 &&
+      bytes[2] == 0x4E &&
+      bytes[3] == 0x47) {
+    return 'image/png';
+  }
+  if (bytes.length >= 12 &&
+      bytes[0] == 0x52 &&
+      bytes[1] == 0x49 &&
+      bytes[2] == 0x46 &&
+      bytes[3] == 0x46 &&
+      bytes[8] == 0x57 &&
+      bytes[9] == 0x45 &&
+      bytes[10] == 0x42 &&
+      bytes[11] == 0x50) {
+    return 'image/webp';
+  }
+  return 'image/jpeg';
 }
 
 int? parseYear(String? year) {

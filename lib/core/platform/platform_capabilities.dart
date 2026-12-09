@@ -59,7 +59,7 @@ class PlatformCapabilities {
   bool get supportsMediaStoreExport =>
       targetPlatform == AppTargetPlatform.android;
 
-  /// Native FFI audio metadata tagging (`metadata_god`) is unsupported on Web.
+  /// Native FFI audio metadata tagging (`flutter_taglib`) is unsupported on Web.
   bool get supportsMetadataGodTagging => isNative;
 
   /// Mobile background notification service (`just_audio_background`).

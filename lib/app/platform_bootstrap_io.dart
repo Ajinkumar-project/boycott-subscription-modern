@@ -1,13 +1,14 @@
 import 'package:boycott_subscription/core/platform/platform_capabilities.dart';
+import 'package:flutter_taglib/flutter_taglib.dart';
 import 'package:just_audio_background/just_audio_background.dart';
 import 'package:media_store_plus/media_store_plus.dart';
-import 'package:metadata_god/metadata_god.dart';
 
 Future<void> initializeNativePlatformServices(
   PlatformCapabilities capabilities,
 ) async {
   if (capabilities.supportsMetadataGodTagging) {
-    await MetadataGod.initialize();
+    // Probes availability of the bundled native TagLib library at startup.
+    TagLibFile.isSupported;
   }
 
   if (capabilities.supportsMediaStoreExport) {
