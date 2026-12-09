@@ -2,8 +2,8 @@ import 'package:boycott_subscription/Bloc/bloc_model.dart';
 import 'package:boycott_subscription/Lyrics/id&lrc_convertor.dart';
 import 'package:boycott_subscription/Song_Data/playingSong.dart';
 import 'package:boycott_subscription/main.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:html_unescape/html_unescape.dart';
 import 'package:just_audio/just_audio.dart';
@@ -112,11 +112,12 @@ class _FulllyxState extends State<Fulllyx> {
                                   padding: EdgeInsetsGeometry.only(right: 10),
                                   child: Material(
                                     elevation: 5,
-                                    shadowColor: isdark ? widget.activeColor : Colors.black54,
+                                    shadowColor: isdark
+                                        ? widget.activeColor
+                                        : Colors.black54,
                                     child: ClipRRect(
-                                      borderRadius: BorderRadiusGeometry.circular(
-                                        8,
-                                      ),
+                                      borderRadius:
+                                          BorderRadiusGeometry.circular(8),
                                       child: Image.network(
                                         nowplayingdata[currint].image,
                                         height: 100,

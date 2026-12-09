@@ -79,8 +79,9 @@ class AppConfig {
       );
     }
 
-    final effectiveUrl =
-        trimmedUrl.isNotEmpty ? trimmedUrl : defaultDevelopmentApiBaseUrl;
+    final effectiveUrl = trimmedUrl.isNotEmpty
+        ? trimmedUrl
+        : defaultDevelopmentApiBaseUrl;
 
     final parsedUri = _validateAndNormalizeBaseUrl(
       rawUrl: effectiveUrl,
@@ -102,10 +103,7 @@ class AppConfig {
 
   /// Resolves an API endpoint path against [apiBaseUrl] and [apiPrefix],
   /// enforcing the backend trailing-slash requirement on path endpoints.
-  Uri buildApiUri(
-    String endpointPath, {
-    Map<String, String>? queryParameters,
-  }) {
+  Uri buildApiUri(String endpointPath, {Map<String, String>? queryParameters}) {
     var cleanPath = endpointPath.trim();
     if (cleanPath.isEmpty) {
       throw const ConfigurationFailure(
@@ -134,10 +132,9 @@ class AppConfig {
     final basePath = apiBaseUrl.path == '/' ? '' : apiBaseUrl.path;
     return apiBaseUrl.replace(
       path: '$basePath$cleanPath',
-      queryParameters:
-          (queryParameters == null || queryParameters.isEmpty)
-              ? null
-              : queryParameters,
+      queryParameters: (queryParameters == null || queryParameters.isEmpty)
+          ? null
+          : queryParameters,
     );
   }
 
@@ -165,7 +162,8 @@ class AppConfig {
 
     if (uri.userInfo.isNotEmpty) {
       throw const ConfigurationFailure(
-        message: 'API_BASE_URL must not embed username or password credentials.',
+        message:
+            'API_BASE_URL must not embed username or password credentials.',
         code: 'CREDENTIALS_IN_BASE_URL',
       );
     }

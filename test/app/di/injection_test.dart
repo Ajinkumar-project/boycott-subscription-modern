@@ -10,22 +10,23 @@ void main() {
   });
 
   group('ServiceLocator & configureDependencies', () {
-    test('registers core dependencies outside widgets and resolves singletons',
-        () async {
-      final config = AppConfig.validated(environmentRaw: 'development');
-      final caps = PlatformCapabilities.forPlatform(AppTargetPlatform.android);
+    test(
+      'registers core dependencies outside widgets and resolves singletons',
+      () async {
+        final config = AppConfig.validated(environmentRaw: 'development');
+        final caps = PlatformCapabilities.forPlatform(
+          AppTargetPlatform.android,
+        );
 
-      await configureDependencies(
-        config: config,
-        capabilities: caps,
-      );
+        await configureDependencies(config: config, capabilities: caps);
 
-      expect(sl.isRegistered<AppConfig>(), isTrue);
-      expect(sl.isRegistered<PlatformCapabilities>(), isTrue);
-      expect(sl.isRegistered<AccessTokenStore>(), isTrue);
-      expect(identical(sl<AppConfig>(), config), isTrue);
-      expect(identical(sl<PlatformCapabilities>(), caps), isTrue);
-    });
+        expect(sl.isRegistered<AppConfig>(), isTrue);
+        expect(sl.isRegistered<PlatformCapabilities>(), isTrue);
+        expect(sl.isRegistered<AccessTokenStore>(), isTrue);
+        expect(identical(sl<AppConfig>(), config), isTrue);
+        expect(identical(sl<PlatformCapabilities>(), caps), isTrue);
+      },
+    );
 
     test('throws StateError when resolving unregistered type', () async {
       await sl.reset();

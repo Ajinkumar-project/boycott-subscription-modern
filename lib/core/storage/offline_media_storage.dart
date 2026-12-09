@@ -1,9 +1,6 @@
 /// Supported sidecar lyrics file formats aligned with
 /// `GET /api/songs/<id>/lyrics/download/` and `/api/downloads/<id>/lyrics/`.
-enum OfflineLyricsFormat {
-  lrc,
-  txt,
-}
+enum OfflineLyricsFormat { lrc, txt }
 
 /// Capability-neutral descriptor for locally persisted offline audio and lyrics.
 class OfflineTrackRecord {

@@ -1,0 +1,8 @@
+{
+  "name": "boycott_subscription_preview",
+  "private": true,
+  "scripts": {
+    "dev": "node .aistudio/dev-server.mjs",
+    "build": "node .aistudio/build.mjs"
+  }
+}

@@ -103,11 +103,7 @@ final class ServerFailure extends AppFailure {
 
 /// Missing or invalid build-time/runtime configuration.
 final class ConfigurationFailure extends AppFailure {
-  const ConfigurationFailure({
-    required super.message,
-    super.code,
-    super.cause,
-  });
+  const ConfigurationFailure({required super.message, super.code, super.cause});
 }
 
 /// Catch-all failure for unhandled exceptions.

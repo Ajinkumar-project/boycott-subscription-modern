@@ -1,10 +1,8 @@
-
 import 'package:boycott_subscription/Models/song_model.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
-List <JioSaavnSong> nowplayingdata = [];
-List <JioSaavnSong> favoriteSongs = [];
-
+List<JioSaavnSong> nowplayingdata = [];
+List<JioSaavnSong> favoriteSongs = [];
 
 void loadFavoriteSongs() {
   final box = Hive.box('favorite');
@@ -18,14 +16,8 @@ void loadFavoriteSongs() {
   rawSongs.sort((a, b) => b["addedAt"].compareTo(a["addedAt"]));
 
   // Step 3: Convert to List<JioSaavnSong>
-  favoriteSongs = rawSongs
-      .map((json) => JioSaavnSong.fromJson(json))
-      .toList();
+  favoriteSongs = rawSongs.map((json) => JioSaavnSong.fromJson(json)).toList();
 }
-
-
-
-
 
 void addfavorite(JioSaavnSong song) {
   final box = Hive.box("favorite");
@@ -37,15 +29,12 @@ void addfavorite(JioSaavnSong song) {
   loadFavoriteSongs();
 }
 
-
-
 void removeFromFavorite(String songId) {
   final box = Hive.box('favorite');
 
   if (box.containsKey(songId)) {
-    box.delete(songId); 
+    box.delete(songId);
   }
 
-  loadFavoriteSongs(); 
+  loadFavoriteSongs();
 }
-

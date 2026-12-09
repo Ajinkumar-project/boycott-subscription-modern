@@ -32,19 +32,21 @@ void main() {
       expect(config.enableHttpLogging, isTrue);
     });
 
-    test('throws ConfigurationFailure in production when API_BASE_URL is missing',
-        () {
-      expect(
-        () => AppConfig.validated(environmentRaw: 'production'),
-        throwsA(
-          isA<ConfigurationFailure>().having(
-            (e) => e.code,
-            'code',
-            'MISSING_API_BASE_URL',
+    test(
+      'throws ConfigurationFailure in production when API_BASE_URL is missing',
+      () {
+        expect(
+          () => AppConfig.validated(environmentRaw: 'production'),
+          throwsA(
+            isA<ConfigurationFailure>().having(
+              (e) => e.code,
+              'code',
+              'MISSING_API_BASE_URL',
+            ),
           ),
-        ),
-      );
-    });
+        );
+      },
+    );
 
     test('rejects non-HTTPS and loopback URLs in production', () {
       expect(
@@ -100,28 +102,30 @@ void main() {
       );
     });
 
-    test('accepts valid HTTPS production URL and normalizes trailing slashes',
-        () {
-      final config = AppConfig.validated(
-        environmentRaw: 'production',
-        apiBaseUrlRaw: 'https://API.Example.com///',
-      );
+    test(
+      'accepts valid HTTPS production URL and normalizes trailing slashes',
+      () {
+        final config = AppConfig.validated(
+          environmentRaw: 'production',
+          apiBaseUrlRaw: 'https://API.Example.com///',
+        );
 
-      expect(config.environment, AppEnvironment.production);
-      expect(config.apiBaseUrl.toString(), 'https://api.example.com');
-      expect(config.enableHttpLogging, isFalse);
+        expect(config.environment, AppEnvironment.production);
+        expect(config.apiBaseUrl.toString(), 'https://api.example.com');
+        expect(config.enableHttpLogging, isFalse);
 
-      final loginUri = config.buildApiUri('auth/login');
-      final streamUri = config.buildApiUri(
-        '/api/playback/stream/dRAtNrGk',
-        queryParameters: {'quality': '320', 'st': 'ticket'},
-      );
+        final loginUri = config.buildApiUri('auth/login');
+        final streamUri = config.buildApiUri(
+          '/api/playback/stream/dRAtNrGk',
+          queryParameters: {'quality': '320', 'st': 'ticket'},
+        );
 
-      expect(loginUri.toString(), 'https://api.example.com/api/auth/login/');
-      expect(
-        streamUri.toString(),
-        'https://api.example.com/api/playback/stream/dRAtNrGk/?quality=320&st=ticket',
-      );
-    });
+        expect(loginUri.toString(), 'https://api.example.com/api/auth/login/');
+        expect(
+          streamUri.toString(),
+          'https://api.example.com/api/playback/stream/dRAtNrGk/?quality=320&st=ticket',
+        );
+      },
+    );
   });
 }

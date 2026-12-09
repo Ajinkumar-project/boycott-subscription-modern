@@ -90,19 +90,21 @@ class JioSaavnSong {
     required this.vlink,
     required this.trillerAvailable,
     required this.labelUrl,
-    required this.labelId, 
-    required this.decryptedMediaUrl, 
+    required this.labelId,
+    required this.decryptedMediaUrl,
     required this.decryptedMediaUrl320kbps,
   });
 
   factory JioSaavnSong.fromJson(Map<String, dynamic> json) {
     final encryptedUrl = json['encrypted_media_url'] ?? '';
-    final decryptedUrl = createDownloadLinks(encryptedUrl)
-      ?.firstWhere((link) => link.quality == '96kbps')
-      .link ?? '';
-      final decryptedUrl360kbps = createDownloadLinksMaxQuality(encryptedUrl)
-      .firstWhere((link) => link.quality == '320kbps')
-      .link;
+    final decryptedUrl =
+        createDownloadLinks(
+          encryptedUrl,
+        )?.firstWhere((link) => link.quality == '96kbps').link ??
+        '';
+    final decryptedUrl360kbps = createDownloadLinksMaxQuality(
+      encryptedUrl,
+    ).firstWhere((link) => link.quality == '320kbps').link;
     return JioSaavnSong(
       id: json["id"] ?? "",
       title: json["song"] ?? "",
@@ -121,7 +123,7 @@ class JioSaavnSong {
       albumId: json["albumid"] ?? "",
       language: json["language"] ?? "",
       origin: json["origin"] ?? "",
-      playCount: json["play_count"].toString() ,
+      playCount: json["play_count"].toString(),
       isDrm: json["is_drm"] ?? 0,
       copyrightText: json["copyright_text"] ?? "",
       kbps320: json["320kbps"] == "true",
@@ -146,9 +148,9 @@ class JioSaavnSong {
       vlink: json["vlink"] ?? "",
       trillerAvailable: json["triller_available"] ?? false,
       labelUrl: json["label_url"] ?? "",
-      labelId: json["label_id"] ?? "", 
+      labelId: json["label_id"] ?? "",
       decryptedMediaUrl: decryptedUrl,
-       decryptedMediaUrl320kbps: decryptedUrl360kbps,
+      decryptedMediaUrl320kbps: decryptedUrl360kbps,
     );
   }
 

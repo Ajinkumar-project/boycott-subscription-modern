@@ -1,15 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 /// Supported target runtime platforms for Boycott Sub.
-enum AppTargetPlatform {
-  android,
-  ios,
-  web,
-  windows,
-  macos,
-  linux,
-  fuchsia,
-}
+enum AppTargetPlatform { android, ios, web, windows, macos, linux, fuchsia }
 
 /// Capability-based platform abstraction across Android, iOS, Web, Windows,
 /// macOS, and Linux without relying on `dart:io`.

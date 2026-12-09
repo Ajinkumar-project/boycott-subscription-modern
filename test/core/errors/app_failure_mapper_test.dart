@@ -42,7 +42,9 @@ void main() {
             'error': {
               'code': ApiErrorCodes.validationError,
               'message': 'Invalid email format.',
-              'details': {'email': ['Enter a valid email address.']},
+              'details': {
+                'email': ['Enter a valid email address.'],
+              },
             },
           },
         ),
@@ -99,7 +101,10 @@ void main() {
       final notFound = AppFailureMapper.fromHttpResponse(
         statusCode: 404,
         data: {
-          'error': {'code': ApiErrorCodes.lyricsNotFound, 'message': 'No lyrics'},
+          'error': {
+            'code': ApiErrorCodes.lyricsNotFound,
+            'message': 'No lyrics',
+          },
         },
       );
       final rateLimit = AppFailureMapper.fromHttpResponse(

@@ -1,4 +1,3 @@
-
 import 'dart:convert';
 
 import 'package:boycott_subscription/Lyrics/id&lrc_convertor.dart';
@@ -41,9 +40,9 @@ Future<List<LyricLine>> fetchLyricsFromQuery(String query) async {
 
   return [
     LyricLine(
-    timestamp: Duration(minutes: 0, seconds: 2, milliseconds: 0),
-    text: "No lyrics available",
-  )
+      timestamp: Duration(minutes: 0, seconds: 2, milliseconds: 0),
+      text: "No lyrics available",
+    ),
   ];
 }
 
@@ -84,13 +83,11 @@ Future fetchLyricsFromQuery1(String query) async {
 
   return [
     LyricLine(
-    timestamp: Duration(minutes: 0, seconds: 2, milliseconds: 0),
-    text: "No lyrics available",
-  )
+      timestamp: Duration(minutes: 0, seconds: 2, milliseconds: 0),
+      text: "No lyrics available",
+    ),
   ];
 }
-
-
 
 Future<List<LyricLine>?> fetchLyricLinesFromTitleArtist2(
   String title,
@@ -133,13 +130,7 @@ Future<List<LyricLine>?> fetchLyricLinesFromTitleArtist2(
   }
 }
 
-
-
-
-Future  fetchLyricLinesFromTitleArtist3(
-  String title,
-  String artist,
-) async {
+Future fetchLyricLinesFromTitleArtist3(String title, String artist) async {
   // 1️⃣ Fetch Apple Music Track ID
   final trackId = await fetchTrackId(title, artist);
   if (trackId == null) {

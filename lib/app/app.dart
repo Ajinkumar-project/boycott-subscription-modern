@@ -4,9 +4,9 @@ import 'package:boycott_subscription/Bloc/bloc_model.dart';
 import 'package:boycott_subscription/Downloads/song_pipeline_service.dart';
 import 'package:boycott_subscription/Ui/home.dart';
 import 'package:boycott_subscription/app/di/injection.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Shared background color retained for backwards compatibility with legacy UI files.
 const Color bgcolor = Colors.black;
@@ -26,33 +26,21 @@ class BoycottAppScope extends StatelessWidget {
   Widget build(BuildContext context) {
     return MultiBlocProvider(
       providers: [
-        BlocProvider<PlayIndex>(
-          create: (BuildContext context) => PlayIndex(),
-        ),
+        BlocProvider<PlayIndex>(create: (BuildContext context) => PlayIndex()),
         BlocProvider<ActiveColor>(
           create: (BuildContext context) => ActiveColor(),
         ),
-        BlocProvider<Apptheam>(
-          create: (BuildContext context) => Apptheam(),
-        ),
-        BlocProvider<Isplaying>(
-          create: (BuildContext context) => Isplaying(),
-        ),
+        BlocProvider<Apptheam>(create: (BuildContext context) => Apptheam()),
+        BlocProvider<Isplaying>(create: (BuildContext context) => Isplaying()),
         BlocProvider<Continueplaying>(
           create: (BuildContext context) => Continueplaying(),
         ),
-        BlocProvider<Position>(
-          create: (BuildContext context) => Position(),
-        ),
+        BlocProvider<Position>(create: (BuildContext context) => Position()),
         BlocProvider<SongDuration>(
           create: (BuildContext context) => SongDuration(),
         ),
-        BlocProvider<Seeker>(
-          create: (BuildContext context) => Seeker(),
-        ),
-        BlocProvider<Lyrices>(
-          create: (BuildContext context) => Lyrices(),
-        ),
+        BlocProvider<Seeker>(create: (BuildContext context) => Seeker()),
+        BlocProvider<Lyrices>(create: (BuildContext context) => Lyrices()),
         BlocProvider<SongDownloads>(
           create: (BuildContext context) => SongDownloads(songPipelineService),
         ),

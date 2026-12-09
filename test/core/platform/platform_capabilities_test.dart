@@ -18,7 +18,9 @@ void main() {
     });
 
     test('models Android and iOS mobile capabilities accurately', () {
-      final android = PlatformCapabilities.forPlatform(AppTargetPlatform.android);
+      final android = PlatformCapabilities.forPlatform(
+        AppTargetPlatform.android,
+      );
       final ios = PlatformCapabilities.forPlatform(AppTargetPlatform.ios);
 
       expect(android.isMobile, isTrue);
@@ -35,7 +37,9 @@ void main() {
     });
 
     test('models Windows, macOS, and Linux desktop audio capabilities', () {
-      final windows = PlatformCapabilities.forPlatform(AppTargetPlatform.windows);
+      final windows = PlatformCapabilities.forPlatform(
+        AppTargetPlatform.windows,
+      );
       final macos = PlatformCapabilities.forPlatform(AppTargetPlatform.macos);
       final linux = PlatformCapabilities.forPlatform(AppTargetPlatform.linux);
 

@@ -4,8 +4,6 @@ import 'package:boycott_subscription/Models/song_model.dart';
 import 'package:http/http.dart' as http;
 
 class JioSaavnAPI {
-  
-
   static Future<JiosaavnPlaylist> fetchPlaylist(String playlistcode) async {
     final baseUrl =
         "https://www.jiosaavn.com/api.php?__call=webapi.get&token=$playlistcode&type=playlist&includeMetaTags=0&_format=json&_marker=0";
@@ -28,7 +26,6 @@ class JioSaavnAPI {
     return JiosaavnPlaylist.fromJson(jsonData);
   }
 }
-
 
 class PlaylistSongAPI {
   static const baseUrl =
@@ -62,8 +59,8 @@ class PlaylistSongAPI {
         .toList();
   }
 }
+
 void joisong() async {
-  
   // final songs = await PlaylistSongAPI.fetchSongs(playlist.id);
   // final playlist = await JioSaavnAPI.fetchPlaylist();
   // print("Playlist: ${playlist.title}");

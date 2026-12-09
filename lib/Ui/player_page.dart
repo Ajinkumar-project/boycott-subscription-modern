@@ -7,7 +7,7 @@ import 'package:boycott_subscription/Models/song_model.dart';
 import 'package:boycott_subscription/Song_Data/playingSong.dart';
 import 'package:boycott_subscription/Ui/lyric_page.dart';
 import 'package:boycott_subscription/main.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:html_unescape/html_unescape.dart';
 import 'package:just_audio/just_audio.dart';
@@ -33,8 +33,6 @@ class _PlayerPageState extends State<PlayerPage> {
     String to500(String url) {
       return url.replaceAll(RegExp(r'\d+x\d+'), '500x500');
     }
-
-    
 
     String formatTime(Duration d) {
       final minutes = d.inMinutes.remainder(60).toString().padLeft(2, '0');
@@ -65,14 +63,14 @@ class _PlayerPageState extends State<PlayerPage> {
       return completer.future;
     }
 
-    return BlocBuilder<ActiveColor,int>(
+    return BlocBuilder<ActiveColor, int>(
       builder: (context, activeColor) {
-        return BlocBuilder<Apptheam , bool>(
-          builder: (context , isdark) {
+        return BlocBuilder<Apptheam, bool>(
+          builder: (context, isdark) {
             return Scaffold(
-              backgroundColor: isdark ? bgcolor:Colors.white,
+              backgroundColor: isdark ? bgcolor : Colors.white,
               appBar: AppBar(
-                backgroundColor: isdark ? bgcolor:Colors.white,
+                backgroundColor: isdark ? bgcolor : Colors.white,
                 centerTitle: true,
                 title: Text(
                   "Now Playing",
@@ -101,10 +99,9 @@ class _PlayerPageState extends State<PlayerPage> {
                 child: BlocBuilder<PlayIndex, int>(
                   builder: (context, playindex) {
                     context.read<PlayIndex>().current(widget.player);
-                     context.read<SongDownloads>().
-                     checkIfDownloaded(
-                    widget.unescape.convert(nowplayingdata[playindex].title),
-                  );
+                    context.read<SongDownloads>().checkIfDownloaded(
+                      widget.unescape.convert(nowplayingdata[playindex].title),
+                    );
                     context.read<Seeker>().isfav(nowplayingdata[playindex].id);
                     return Column(
                       children: [
@@ -163,7 +160,12 @@ class _PlayerPageState extends State<PlayerPage> {
                                                 context,
                                                 MaterialPageRoute(
                                                   builder: (context) =>
-                                                      LyricPage(color: Color(activeColor), player: widget.player,),
+                                                      LyricPage(
+                                                        color: Color(
+                                                          activeColor,
+                                                        ),
+                                                        player: widget.player,
+                                                      ),
                                                 ),
                                               );
                                             },
@@ -184,29 +186,43 @@ class _PlayerPageState extends State<PlayerPage> {
                                       builder: (context, duration) {
                                         return Row(
                                           children: [
-                                            Text(formatTime(position),
-                                    style: TextStyle(
-                                      color: isdark? Color(activeColor):null,
-                                    )),
+                                            Text(
+                                              formatTime(position),
+                                              style: TextStyle(
+                                                color: isdark
+                                                    ? Color(activeColor)
+                                                    : null,
+                                              ),
+                                            ),
                                             Expanded(
                                               child: Slider(
                                                 thumbColor: Colors.transparent,
-                                                inactiveColor: isdark? Colors.white38: null,
+                                                inactiveColor: isdark
+                                                    ? Colors.white38
+                                                    : null,
                                                 activeColor: Color(activeColor),
                                                 min: 0,
-                                                max: duration.inSeconds.toDouble(),
-                                                value: position.inSeconds.toDouble(),
+                                                max: duration.inSeconds
+                                                    .toDouble(),
+                                                value: position.inSeconds
+                                                    .toDouble(),
                                                 onChanged: (value) {
                                                   widget.player.seek(
-                                                    Duration(seconds: value.toInt()),
+                                                    Duration(
+                                                      seconds: value.toInt(),
+                                                    ),
                                                   );
                                                 },
                                               ),
                                             ),
-                                            Text(formatTime(duration) ,
-                                    style: TextStyle(
-                                      color: isdark? Color(activeColor):null,
-                                    )),
+                                            Text(
+                                              formatTime(duration),
+                                              style: TextStyle(
+                                                color: isdark
+                                                    ? Color(activeColor)
+                                                    : null,
+                                              ),
+                                            ),
                                           ],
                                         );
                                       },
@@ -225,20 +241,26 @@ class _PlayerPageState extends State<PlayerPage> {
                                               onPressed: () {
                                                 if (stat) {
                                                   removeFromFavorite(
-                                                    nowplayingdata[playindex].id,
+                                                    nowplayingdata[playindex]
+                                                        .id,
                                                   );
                                                   context.read<Seeker>().isfav(
-                                                    nowplayingdata[playindex].id,
+                                                    nowplayingdata[playindex]
+                                                        .id,
                                                   );
                                                 } else {
                                                   addfavorite(
                                                     nowplayingdata[playindex],
                                                   );
                                                   context.read<Seeker>().isfav(
-                                                    nowplayingdata[playindex].id,
+                                                    nowplayingdata[playindex]
+                                                        .id,
                                                   );
                                                 }
-                                                print(nowplayingdata[playindex].decryptedMediaUrl320kbps);
+                                                print(
+                                                  nowplayingdata[playindex]
+                                                      .decryptedMediaUrl320kbps,
+                                                );
                                               },
                                               icon: stat
                                                   ? Icon(Icons.favorite)
@@ -250,29 +272,34 @@ class _PlayerPageState extends State<PlayerPage> {
                                               onPressed: () {
                                                 widget.player.seekToPrevious();
                                                 context.read<Lyrices>().empty();
-                                                context.read<PlayIndex>().current(
-                                                  widget.player,
-                                                );
+                                                context
+                                                    .read<PlayIndex>()
+                                                    .current(widget.player);
                                               },
-                                              icon: Icon(Icons.skip_previous_rounded),
+                                              icon: Icon(
+                                                Icons.skip_previous_rounded,
+                                              ),
                                               iconSize: 50,
                                               color: Color(activeColor),
                                             ),
                                             IconButton(
                                               onPressed: () {
-                                                if (widget.player.playing == true) {
+                                                if (widget.player.playing ==
+                                                    true) {
                                                   widget.player.pause();
                                                 } else {
                                                   widget.player.play();
                                                 }
                                               },
                                               icon: StreamBuilder(
-                                                stream: widget.player.playingStream,
+                                                stream:
+                                                    widget.player.playingStream,
                                                 builder: (context, asyncSnapshot) {
                                                   return Icon(
                                                     asyncSnapshot.data ?? false
                                                         ? Icons.pause
-                                                        : Icons.play_arrow_rounded,
+                                                        : Icons
+                                                              .play_arrow_rounded,
                                                   );
                                                 },
                                               ),
@@ -280,15 +307,16 @@ class _PlayerPageState extends State<PlayerPage> {
                                               color: Color(activeColor),
                                             ),
                                             IconButton(
-                                              onPressed: ()async {
-                                                
+                                              onPressed: () async {
                                                 widget.player.seekToNext();
                                                 context.read<Lyrices>().empty();
-                                                context.read<PlayIndex>().current(
-                                                  widget.player,
-                                                );
+                                                context
+                                                    .read<PlayIndex>()
+                                                    .current(widget.player);
                                               },
-                                              icon: Icon(Icons.skip_next_rounded),
+                                              icon: Icon(
+                                                Icons.skip_next_rounded,
+                                              ),
                                               iconSize: 50,
                                               color: Color(activeColor),
                                             ),
@@ -300,11 +328,13 @@ class _PlayerPageState extends State<PlayerPage> {
                                                 switch (state.status) {
                                                   case DownloadState.downloaded:
                                                     return Icon(
-                                                      Icons.download_done_rounded,
+                                                      Icons
+                                                          .download_done_rounded,
                                                       size: 30,
-                                              color: Color(activeColor),
+                                                      color: Color(activeColor),
                                                     );
-                                                  case DownloadState.downloading:
+                                                  case DownloadState
+                                                      .downloading:
                                                     return SizedBox(
                                                       width: 20,
                                                       height: 20,
@@ -320,34 +350,39 @@ class _PlayerPageState extends State<PlayerPage> {
                                                           audioUrl:
                                                               nowplayingdata[playindex]
                                                                   .decryptedMediaUrl320kbps,
-                                                          title: widget.unescape.convert(
-                                                            nowplayingdata[playindex]
-                                                                .title,
-                                                          ),
-                                                          primaryArtist: widget.unescape
+                                                          title: widget.unescape
+                                                              .convert(
+                                                                nowplayingdata[playindex]
+                                                                    .title,
+                                                              ),
+                                                          primaryArtist: widget
+                                                              .unescape
                                                               .convert(
                                                                 nowplayingdata[playindex]
                                                                     .primaryArtists,
                                                               ),
-                                                          album: widget.unescape.convert(
-                                                            nowplayingdata[playindex]
-                                                                .album,
-                                                          ),
+                                                          album: widget.unescape
+                                                              .convert(
+                                                                nowplayingdata[playindex]
+                                                                    .album,
+                                                              ),
                                                           featuredArtist: widget
                                                               .unescape
                                                               .convert(
                                                                 nowplayingdata[playindex]
                                                                     .featuredArtists,
                                                               ),
-                                                          language: widget.unescape
+                                                          language: widget
+                                                              .unescape
                                                               .convert(
                                                                 nowplayingdata[playindex]
                                                                     .language,
                                                               ),
-                                                          year: widget.unescape.convert(
-                                                            nowplayingdata[playindex]
-                                                                .year,
-                                                          ),
+                                                          year: widget.unescape
+                                                              .convert(
+                                                                nowplayingdata[playindex]
+                                                                    .year,
+                                                              ),
                                                           imageUrl: to500(
                                                             widget
                                                                 .songdata[playindex]
@@ -355,11 +390,14 @@ class _PlayerPageState extends State<PlayerPage> {
                                                           ),
                                                         );
                                                       },
-                                                      icon: Icon(Icons.refresh_rounded),
-                                              iconSize: 30,
-                                              color: Color(activeColor),
+                                                      icon: Icon(
+                                                        Icons.refresh_rounded,
+                                                      ),
+                                                      iconSize: 30,
+                                                      color: Color(activeColor),
                                                     );
-                                                  case DownloadState.notDownloaded:
+                                                  case DownloadState
+                                                      .notDownloaded:
                                                     return IconButton(
                                                       onPressed: () {
                                                         context.read<SongDownloads>().downloadSong(
@@ -368,34 +406,39 @@ class _PlayerPageState extends State<PlayerPage> {
                                                           audioUrl:
                                                               nowplayingdata[playindex]
                                                                   .decryptedMediaUrl320kbps,
-                                                          title: widget.unescape.convert(
-                                                            nowplayingdata[playindex]
-                                                                .title,
-                                                          ),
-                                                          primaryArtist: widget.unescape
+                                                          title: widget.unescape
+                                                              .convert(
+                                                                nowplayingdata[playindex]
+                                                                    .title,
+                                                              ),
+                                                          primaryArtist: widget
+                                                              .unescape
                                                               .convert(
                                                                 nowplayingdata[playindex]
                                                                     .primaryArtists,
                                                               ),
-                                                          album: widget.unescape.convert(
-                                                            nowplayingdata[playindex]
-                                                                .album,
-                                                          ),
+                                                          album: widget.unescape
+                                                              .convert(
+                                                                nowplayingdata[playindex]
+                                                                    .album,
+                                                              ),
                                                           featuredArtist: widget
                                                               .unescape
                                                               .convert(
                                                                 nowplayingdata[playindex]
                                                                     .featuredArtists,
                                                               ),
-                                                          language: widget.unescape
+                                                          language: widget
+                                                              .unescape
                                                               .convert(
                                                                 nowplayingdata[playindex]
                                                                     .language,
                                                               ),
-                                                          year: widget.unescape.convert(
-                                                            nowplayingdata[playindex]
-                                                                .year,
-                                                          ),
+                                                          year: widget.unescape
+                                                              .convert(
+                                                                nowplayingdata[playindex]
+                                                                    .year,
+                                                              ),
                                                           imageUrl: to500(
                                                             widget
                                                                 .songdata[playindex]
@@ -403,9 +446,11 @@ class _PlayerPageState extends State<PlayerPage> {
                                                           ),
                                                         );
                                                       },
-                                                      icon: Icon(Icons.download),
-                                              iconSize: 30,
-                                              color: Color(activeColor),
+                                                      icon: Icon(
+                                                        Icons.download,
+                                                      ),
+                                                      iconSize: 30,
+                                                      color: Color(activeColor),
                                                     );
                                                 }
                                               },
@@ -426,9 +471,9 @@ class _PlayerPageState extends State<PlayerPage> {
                 ),
               ),
             );
-          }
+          },
         );
-      }
+      },
     );
   }
 }

@@ -1,6 +1,5 @@
-
 import 'package:boycott_subscription/Lyrics/id&lrc_convertor.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class CenterLyricsView extends StatefulWidget {
   final List<LyricLine> lyrics;
@@ -10,7 +9,7 @@ class CenterLyricsView extends StatefulWidget {
   const CenterLyricsView({
     super.key,
     required this.lyrics,
-    required this.position, 
+    required this.position,
     required this.color,
   });
 
@@ -28,18 +27,20 @@ class _CenterLyricsViewState extends State<CenterLyricsView> {
         return i;
       }
     }
-    return widget.lyrics.isNotEmpty
-        ? 0
-        : 0;
+    return widget.lyrics.isNotEmpty ? 0 : 0;
   }
 
   @override
   Widget build(BuildContext context) {
     if (widget.lyrics.isEmpty) {
       return Center(
-        child:  Text(
+        child: Text(
           "No Lyrics Available",
-          style: TextStyle(color:widget. color , fontWeight: FontWeight.bold,fontSize: 20 ),
+          style: TextStyle(
+            color: widget.color,
+            fontWeight: FontWeight.bold,
+            fontSize: 20,
+          ),
         ),
       );
     }
@@ -48,8 +49,7 @@ class _CenterLyricsViewState extends State<CenterLyricsView> {
     final isForward = activeIndex >= _lastIndex;
     _lastIndex = activeIndex;
 
-    
-    final current = widget.lyrics[activeIndex].text ;
+    final current = widget.lyrics[activeIndex].text;
     final next = activeIndex < widget.lyrics.length - 1
         ? widget.lyrics[activeIndex + 1].text
         : "";
@@ -59,21 +59,12 @@ class _CenterLyricsViewState extends State<CenterLyricsView> {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          
           const SizedBox(height: 10),
 
-          _seamlessLine(
-            text: current,
-            isActive: true,
-            isForward: isForward,
-          ),
+          _seamlessLine(text: current, isActive: true, isForward: isForward),
           const SizedBox(height: 10),
 
-          _seamlessLine(
-            text: next,
-            isActive: false,
-            isForward: isForward,
-          ),
+          _seamlessLine(text: next, isActive: false, isForward: isForward),
         ],
       ),
     );
@@ -105,17 +96,15 @@ class _CenterLyricsViewState extends State<CenterLyricsView> {
         style: TextStyle(
           fontSize: isActive ? 20 : 14,
           fontWeight: isActive ? FontWeight.bold : FontWeight.normal,
-          color: isActive ? widget. color : Colors.grey.shade500,
+          color: isActive ? widget.color : Colors.grey.shade500,
         ),
         child: Text(
           text,
           textAlign: TextAlign.center,
-          maxLines: isActive ? 2 :1 ,
+          maxLines: isActive ? 2 : 1,
           overflow: TextOverflow.fade,
         ),
       ),
     );
   }
 }
-
-

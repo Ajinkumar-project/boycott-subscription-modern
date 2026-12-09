@@ -127,7 +127,8 @@ abstract final class AppFailureMapper {
 
     if (statusCode != null && statusCode >= 500 && statusCode < 600) {
       return ServerFailure(
-        message: message ?? 'The server encountered an error (HTTP $statusCode).',
+        message:
+            message ?? 'The server encountered an error (HTTP $statusCode).',
         code: code ?? ApiErrorCodes.providerUpstreamError,
         statusCode: statusCode,
         cause: cause,
@@ -135,7 +136,8 @@ abstract final class AppFailureMapper {
     }
 
     return UnexpectedFailure(
-      message: message ??
+      message:
+          message ??
           (statusCode != null
               ? 'Unexpected HTTP response ($statusCode).'
               : 'Unexpected response received.'),
@@ -146,7 +148,7 @@ abstract final class AppFailureMapper {
   }
 
   static ({String? code, String? message, Map<String, dynamic>? details})
-      _extractBackendEnvelope(dynamic data) {
+  _extractBackendEnvelope(dynamic data) {
     if (data is! Map) {
       return (code: null, message: null, details: null);
     }
@@ -159,14 +161,17 @@ abstract final class AppFailureMapper {
       return (
         code: errMap['code']?.toString(),
         message: _nonEmpty(errMap['message']?.toString()),
-        details: rawDetails is Map ? Map<String, dynamic>.from(rawDetails) : null,
+        details: rawDetails is Map
+            ? Map<String, dynamic>.from(rawDetails)
+            : null,
       );
     }
 
     // Fallback for standard DRF detail payloads (e.g., {"detail": "..."}).
     return (
       code: map['code']?.toString(),
-      message: _nonEmpty(map['message']?.toString()) ??
+      message:
+          _nonEmpty(map['message']?.toString()) ??
           _nonEmpty(map['detail']?.toString()),
       details: null,
     );

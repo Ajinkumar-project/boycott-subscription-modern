@@ -8,7 +8,8 @@ import 'package:http/http.dart' as http;
 Future<int?> fetchTrackId(String title, String artist) async {
   final query = Uri.encodeComponent('$title $artist');
   final url = Uri.parse(
-      'https://itunes.apple.com/search?term=$query&entity=song&limit=1');
+    'https://itunes.apple.com/search?term=$query&entity=song&limit=1',
+  );
 
   try {
     final response = await http.get(url);
@@ -32,14 +33,12 @@ Future<int?> fetchTrackId(String title, String artist) async {
   }
 }
 
-
 class LyricLine {
   final Duration timestamp;
   final String text;
 
   LyricLine({required this.timestamp, required this.text});
 }
-
 
 List<LyricLine> parseLRC(String lrc) {
   final lines = lrc.split('\n');
@@ -50,7 +49,9 @@ List<LyricLine> parseLRC(String lrc) {
     if (line.isEmpty) continue;
 
     // Match [mm:ss.xx] or [mm:ss.xxx]
-    final match = RegExp(r'\[(\d{2}):(\d{2})\.(\d{2,3})\](.*)').firstMatch(line);
+    final match = RegExp(
+      r'\[(\d{2}):(\d{2})\.(\d{2,3})\](.*)',
+    ).firstMatch(line);
     if (match != null) {
       final minutes = int.parse(match.group(1)!);
       final seconds = int.parse(match.group(2)!);
@@ -66,11 +67,16 @@ List<LyricLine> parseLRC(String lrc) {
 
       final text = match.group(4)!.trim();
 
-      result.add(LyricLine(
-        timestamp: Duration(
-            minutes: minutes, seconds: seconds, milliseconds: milliseconds),
-        text: text,
-      ));
+      result.add(
+        LyricLine(
+          timestamp: Duration(
+            minutes: minutes,
+            seconds: seconds,
+            milliseconds: milliseconds,
+          ),
+          text: text,
+        ),
+      );
     }
   }
 

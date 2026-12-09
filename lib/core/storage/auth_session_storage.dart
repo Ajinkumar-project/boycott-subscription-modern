@@ -31,8 +31,9 @@ class InMemoryAccessTokenStore implements AccessTokenStore {
   @override
   void writeAccessToken(String? token) {
     final normalized = token?.trim();
-    _accessToken =
-        (normalized == null || normalized.isEmpty) ? null : normalized;
+    _accessToken = (normalized == null || normalized.isEmpty)
+        ? null
+        : normalized;
   }
 
   @override

@@ -24,7 +24,7 @@ List<DownloadLink>? createDownloadLinks(String encryptedMediaUrl) {
     mode: DESMode.ECB,
     paddingType: DESPaddingType.PKCS7,
   );
-  
+
   final decryptedBytes = des.decrypt(encryptedBytes);
   final decryptedUrl = utf8.decode(decryptedBytes);
 
@@ -52,6 +52,7 @@ class DownloadLink {
 
   DownloadLink({required this.quality, required this.link});
 }
+
 List<DownloadLink>? createDownloadLinks320kbps(String encryptedMediaUrl) {
   if (encryptedMediaUrl.isEmpty) return null;
 
@@ -66,7 +67,7 @@ List<DownloadLink>? createDownloadLinks320kbps(String encryptedMediaUrl) {
     mode: DESMode.ECB,
     paddingType: DESPaddingType.PKCS7,
   );
-  
+
   final decryptedBytes = des.decrypt(encryptedBytes);
   final decryptedUrl = utf8.decode(decryptedBytes);
 
@@ -87,7 +88,6 @@ List<DownloadLink>? createDownloadLinks320kbps(String encryptedMediaUrl) {
   }).toList();
 }
 
-
 List<DownloadLink>? createDownloadLinks320kbps1(String encryptedMediaUrl) {
   if (encryptedMediaUrl.isEmpty) return null;
 
@@ -95,8 +95,7 @@ List<DownloadLink>? createDownloadLinks320kbps1(String encryptedMediaUrl) {
 
   try {
     // FIX BASE64
-    final encryptedBytes =
-        base64.decode(normalizeBase64(encryptedMediaUrl));
+    final encryptedBytes = base64.decode(normalizeBase64(encryptedMediaUrl));
 
     // DES decrypt
     final des = DES(
@@ -114,24 +113,19 @@ List<DownloadLink>? createDownloadLinks320kbps1(String encryptedMediaUrl) {
       '_320',
     );
 
-    return [
-      DownloadLink(
-        quality: '320kbps',
-        link: url320,
-      )
-    ];
+    return [DownloadLink(quality: '320kbps', link: url320)];
   } catch (e) {
     return null;
   }
 }
+
 List<DownloadLink> createDownloadLinksMaxQuality(String encryptedMediaUrl) {
   const key = '38346591';
 
   final List<DownloadLink> links = [];
 
   try {
-    final encryptedBytes =
-        base64.decode(normalizeBase64(encryptedMediaUrl));
+    final encryptedBytes = base64.decode(normalizeBase64(encryptedMediaUrl));
 
     final des = DES(
       key: key.codeUnits,
@@ -139,8 +133,7 @@ List<DownloadLink> createDownloadLinksMaxQuality(String encryptedMediaUrl) {
       paddingType: DESPaddingType.PKCS7,
     );
 
-    final decryptedUrl =
-        utf8.decode(des.decrypt(encryptedBytes));
+    final decryptedUrl = utf8.decode(des.decrypt(encryptedBytes));
 
     const qualities = [
       ('_320', '320kbps'),
@@ -151,15 +144,9 @@ List<DownloadLink> createDownloadLinksMaxQuality(String encryptedMediaUrl) {
     ];
 
     for (final q in qualities) {
-      final url = decryptedUrl.replaceAll(
-        RegExp(r'_(12|48|96|160|320)'),
-        q.$1,
-      );
+      final url = decryptedUrl.replaceAll(RegExp(r'_(12|48|96|160|320)'), q.$1);
 
-      links.add(DownloadLink(
-        quality: q.$2,
-        link: url,
-      ));
+      links.add(DownloadLink(quality: q.$2, link: url));
     }
   } catch (_) {}
 
