@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Boycott Sub - Feature-Rich Flutter Music Player</title>
+    <!-- SEO Meta Tags -->
+    <meta name="description" content="Boycott Sub is a premium Flutter online music player built with clean architecture and Bloc state management. Stream online, download offline, view synced lyrics.">
+    <meta name="keywords" content="Flutter, Music Player, Bloc, State Management, Clean Architecture, Android, iOS, Offline Music, Synced Lyrics">
+    <meta name="author" content="Ajinkumar-project">
+    
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- CSS Stylesheet -->
+    <link rel="stylesheet" href="styles.css">
+    
+    <!-- GSAP for Animations -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/ScrollTrigger.min.js"></script>
+</head>
+<body>
+
+    <!-- Glowing Background blobs for premium styling -->
+    <div class="glow-bg">
+        <div class="blob blob-1"></div>
+        <div class="blob blob-2"></div>
+        <div class="blob blob-3"></div>
+    </div>
+
+    <!-- Navigation Header -->
+    <header id="main-header" class="glass-nav">
+        <div class="nav-container">
+            <a href="#" class="logo">
+                <svg class="logo-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M12 2C6.48 2 2 6.48 2 12C2 17.52 6.48 22 12 22C17.52 22 22 17.52 22 12C22 6.48 17.52 2 12 2ZM10 16.5V7.5L16 12L10 16.5Z" fill="url(#logo-grad)"/>
+                    <defs>
+                        <linearGradient id="logo-grad" x1="2" y1="2" x2="22" y2="22" gradientUnits="userSpaceOnUse">
+                            <stop offset="0%" stop-color="#8a2be2"/>
+                            <stop offset="100%" stop-color="#00ffff"/>
+                        </linearGradient>
+                    </defs>
+                </svg>
+                <span>Boycott Sub</span>
+            </a>
+            <nav class="nav-menu">
+                <a href="#hero">Home</a>
+                <a href="#showcase-pin">Features</a>
+                <a href="#screenshots">Gallery</a>
+                <a href="#interactive">Interactive Player</a>
+                <a href="#tech-stack">Tech Stack</a>
+            </nav>
+            <div class="nav-cta">
+                <a href="https://github.com/Ajinkumar-project/Boycott-subscription/releases/download/v1.0.0/app-release.apk" class="btn btn-outline nav-dl-btn" id="nav-download-btn">
+                    <span>Download APK</span>
+                </a>
+            </div>
+            <button class="mobile-menu-toggle" id="menu-toggle" aria-label="Toggle Menu">
+                <span class="bar"></span>
+                <span class="bar"></span>
+                <span class="bar"></span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Mobile Navigation Drawer -->
+    <div class="mobile-nav" id="mobile-nav-drawer">
+        <a href="#hero" class="mobile-link">Home</a>
+        <a href="#showcase-pin" class="mobile-link">Features</a>
+        <a href="#screenshots" class="mobile-link">Gallery</a>
+        <a href="#interactive" class="mobile-link">Interactive Player</a>
+        <a href="#tech-stack" class="mobile-link">Tech Stack</a>
+        <a href="https://github.com/Ajinkumar-project/Boycott-subscription/releases/download/v1.0.0/app-release.apk" class="btn btn-primary" style="margin-top: 2rem;">Download APK</a>
+    </div>
+
+    <!-- Hero Section -->
+    <section id="hero" class="hero-section">
+        <div class="container hero-grid">
+            <div class="hero-content">
+                <div class="badge-row">
+                    <span class="badge badge-indigo">Flutter Music App</span>
+                    <span class="badge badge-cyan">Bloc State</span>
+                    <span class="badge badge-purple">Clean Architecture</span>
+                </div>
+                <h1 class="hero-title">Reclaim Your <span class="text-gradient">Music Flow</span></h1>
+                <p class="hero-description">
+                    A feature-rich Flutter online music player built for premium audio experiences. Zero subscription constraints, lightning-fast searches, high-quality audio downloads, and real-time lyrics syncing.
+                </p>
+                <div class="cta-row">
+                    <a href="https://github.com/Ajinkumar-project/Boycott-subscription/releases/download/v1.0.0/app-release.apk" class="btn btn-primary btn-glow" id="hero-download-btn">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                        <span>Download APK (v1.0.0)</span>
+                    </a>
+                    <a href="https://github.com/Ajinkumar-project/Boycott-subscription" target="_blank" rel="noopener" class="btn btn-secondary" id="hero-github-btn">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg>
+                        <span>GitHub Repository</span>
+                    </a>
+                </div>
+                
+                <div class="stats-row">
+                    <div class="stat-item">
+                        <span class="stat-num">HQ</span>
+                        <span class="stat-label">Online Streaming</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-num">⬇️</span>
+                        <span class="stat-label">Offline Downloads</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-num">📝</span>
+                        <span class="stat-label">Synced Lyrics</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="hero-showcase">
+                <!-- Floating 3D Phone Container for Hero -->
+                <div class="phone-3d-wrapper" id="hero-phone-wrapper">
+                    <div class="phone-3d" id="hero-phone">
+                        <div class="phone-shadow-3d"></div>
+                        <div class="phone-front">
+                            <div class="phone-screen-container">
+                                <img src="assets/screenshot/Screenshot_2026-07-11-13-00-12-558_com.example.boycott_subscription.jpg" alt="Boycott Sub Screen Mockup" class="phone-screen-img">
+                                <div class="phone-notch"></div>
+                            </div>
+                        </div>
+                        <div class="phone-back"></div>
+                        <div class="phone-left"></div>
+                        <div class="phone-right"></div>
+                        <div class="phone-top"></div>
+                        <div class="phone-bottom"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="scroll-indicator">
+            <span class="mouse-icon"><span class="wheel"></span></span>
+            <span class="scroll-text">Scroll to Explore App Features</span>
+        </div>
+    </section>
+
+    <!-- 3D Scroll Showcase Section (PINNED BY GSAP) -->
+    <div id="showcase-pin" class="pin-container">
+        <div class="showcase-layout">
+            
+            <!-- Left Side: Dynamic Sticky Info Cards -->
+            <div class="showcase-content-wrapper">
+                <div class="showcase-slide active" data-slide="0">
+                    <span class="step-num">01</span>
+                    <h2 class="slide-title">Online Music Streaming</h2>
+                    <p class="slide-text">
+                        Explore an extensive catalog of music. Search and stream high-quality audio feeds instantly without boundaries. The custom Flutter player buffers seamlessly for an uninterrupted stream.
+                    </p>
+                </div>
+                
+                <div class="showcase-slide" data-slide="1">
+                    <span class="step-num">02</span>
+                    <h2 class="slide-title">Offline Downloader</h2>
+                    <p class="slide-text">
+                        Save data and listen anywhere. Download tracks in high quality directly to organized local storage. Boycott Sub sorts downloads neatly into folders for offline playback anytime, anywhere.
+                    </p>
+                </div>
+                
+                <div class="showcase-slide" data-slide="2">
+                    <span class="step-num">03</span>
+                    <h2 class="slide-title">Real-Time Synced Lyrics</h2>
+                    <p class="slide-text">
+                        Sing along effortlessly. The app parses synced plain-text lyrics, automatically tracking the audio progress. View real-time timed lyrics scrolls or plain-text layouts matching the artist's tempo.
+                    </p>
+                </div>
+                
+                <div class="showcase-slide" data-slide="3">
+                    <span class="step-num">04</span>
+                    <h2 class="slide-title">Favorites Library & Search</h2>
+                    <p class="slide-text">
+                        Curate your vibe. Instantly search trending releases and add your favorite tracks to a custom bookmark list. Keep your personal music library updated with a single tap.
+                    </p>
+                </div>
+                
+                <div class="showcase-slide" data-slide="4">
+                    <span class="step-num">05</span>
+                    <h2 class="slide-title">Bloc State Management</h2>
+                    <p class="slide-text">
+                        Smooth and predictable transitions. Utilizing Flutter's Bloc state management, the UI updates instantly in response to network status, local file reading, or audio player actions.
+                    </p>
+                </div>
+            </div>
+
+            <!-- Right Side: Scroll-Scrubbed 3D CSS Phone Mockup -->
+            <div class="showcase-visual-wrapper">
+                <div class="phone-3d-showcase" id="scroll-phone-container">
+                    <div class="phone-3d" id="scroll-phone">
+                        <div class="phone-shadow-3d"></div>
+                        <div class="phone-front">
+                            <!-- Screen displaying video frame frames using canvas -->
+                            <div class="phone-screen-container">
+                                <canvas id="frame-canvas" width="540" height="1178"></canvas>
+                                <div class="phone-notch"></div>
+                                <div class="canvas-loading" id="canvas-loader">
+                                    <div class="loader-spinner"></div>
+                                    <span>Syncing App Demo...</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="phone-back"></div>
+                        <div class="phone-left"></div>
+                        <div class="phone-right"></div>
+                        <div class="phone-top"></div>
+                        <div class="phone-bottom"></div>
+                    </div>
+                </div>
+            </div>
+            
+        </div>
+    </div>
+
+    <!-- Gallery / Screenshot Showcase Section -->
+    <section id="screenshots" class="section gallery-section">
+        <div class="container">
+            <h2 class="section-title text-center">App <span class="text-gradient">Screenshots</span></h2>
+            <p class="section-subtitle text-center">Take a closer look at the stunning clean UI design of Boycott Sub</p>
+            
+            <div class="gallery-container">
+                <button class="gallery-nav prev" id="gallery-prev" aria-label="Previous Screenshot">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+                </button>
+                
+                <div class="gallery-slider-wrapper">
+                    <div class="gallery-slider" id="screenshot-slider">
+                        <!-- We will populate this with the 19 screenshots dynamically or write them here directly -->
+                        <div class="gallery-item active">
+                            <img src="assets/screenshot/Screenshot_2026-07-11-13-00-12-558_com.example.boycott_subscription.jpg" alt="App Screen Home">
+                            <span class="gallery-label">Home Screen</span>
+                        </div>
+                        <div class="gallery-item">
+                            <img src="assets/screenshot/Screenshot_2026-07-11-13-00-17-245_com.example.boycott_subscription.jpg" alt="App Screen Search">
+                            <span class="gallery-label">Lyrics Screen</span>
+                        </div>
+                        <div class="gallery-item">
+                            <img src="assets/screenshot/Screenshot_2026-07-11-13-00-22-741_com.example.boycott_subscription.jpg" alt="App Screen Lyrics">
+                            <span class="gallery-label">Play Queue</span>
+                        </div>
+                        <div class="gallery-item">
+                            <img src="assets/screenshot/Screenshot_2026-07-11-13-00-27-749_com.example.boycott_subscription.jpg" alt="App Screen Library">
+                            <span class="gallery-label">Downloads Folder</span>
+                        </div>
+                        <div class="gallery-item">
+                            <img src="assets/screenshot/Screenshot_2026-07-11-13-00-30-556_com.example.boycott_subscription.jpg" alt="App Screen Player">
+                            <span class="gallery-label">Favorites List</span>
+                        </div>
+                        <div class="gallery-item">
+                            <img src="assets/screenshot/Screenshot_2026-07-11-13-00-34-393_com.example.boycott_subscription.jpg" alt="App Screen Favorites">
+                            <span class="gallery-label">Latest Hits</span>
+                        </div>
+                        <div class="gallery-item">
+                            <img src="assets/screenshot/Screenshot_2026-07-11-13-00-38-448_com.example.boycott_subscription.jpg" alt="App Screen Downloads">
+                            <span class="gallery-label">Storage Details</span>
+                        </div>
+                        <div class="gallery-item">
+                            <img src="assets/screenshot/Screenshot_2026-07-11-13-02-08-144_com.example.boycott_subscription.jpg" alt="App Screen Settings">
+                            <span class="gallery-label">Search Latest</span>
+                        </div>
+                        <div class="gallery-item">
+                            <img src="assets/screenshot/Screenshot_2026-07-11-13-02-19-169_com.example.boycott_subscription.jpg" alt="App Screen Player Details">
+                            <span class="gallery-label">Clean Player Mode</span>
+                        </div>
+                        <div class="gallery-item">
+                            <img src="assets/screenshot/Screenshot_2026-07-11-13-03-09-676_com.example.boycott_subscription.jpg" alt="App Screen Audio Adjuster">
+                            <span class="gallery-label">Offline List</span>
+                        </div>
+                    </div>
+                </div>
+                
+                <button class="gallery-nav next" id="gallery-next" aria-label="Next Screenshot">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+                </button>
+            </div>
+            <div class="gallery-dots" id="gallery-dots"></div>
+        </div>
+    </section>
+
+    <!-- Interactive Live Mockup Section -->
+    <section id="interactive" class="section interactive-section">
+        <div class="container interactive-grid">
+            <div class="interactive-info">
+                <span class="badge badge-cyan">Try It Out</span>
+                <h2 class="section-title">Play With the <span class="text-gradient">Mockup</span></h2>
+                <p class="section-text">
+                    Experience the responsive flow of the Boycott Sub media interface right in your browser. Click the phone's player buttons to test offline interactions!
+                </p>
+                <div class="interactive-controls">
+                    <button class="interactive-btn" id="btn-mock-play">
+                        <span class="btn-play-text">Simulate Streaming Audio</span>
+                        <div class="pulse-ring"></div>
+                    </button>
+                    <button class="interactive-btn btn-secondary-mock" id="btn-mock-theme">
+                        <span>Toggle Screen Theme</span>
+                    </button>
+                    <button class="interactive-btn btn-secondary-mock" id="btn-mock-lyrics">
+                        <span>Show Synced Lyrics</span>
+                    </button>
+                </div>
+                <div class="mockup-status">
+                    <p>Status: <span id="mock-status-text" class="status-offline">Idle</span></p>
+                    <!-- Audio element for simulated play (royalty free synthesized or ambient sound via javascript Web Audio) -->
+                </div>
+            </div>
+            
+            <div class="interactive-visual">
+                <div class="interactive-phone-wrapper">
+                    <!-- Interactive CSS Phone Model -->
+                    <div class="phone-3d interactive-phone" id="demo-phone">
+                        <div class="phone-shadow-3d"></div>
+                        <div class="phone-front">
+                            <div class="phone-screen-container" id="mock-screen">
+                                <!-- Mock Music Player UI -->
+                                <div class="mock-player-app dark-theme">
+                                    <div class="mock-header">
+                                        <span class="mock-wifi">📶 🔋 100%</span>
+                                        <span class="mock-title">Now Playing</span>
+                                        <span class="mock-more">⋮</span>
+                                    </div>
+                                    <div class="mock-body">
+                                        <!-- Screen View 1: Player -->
+                                        <div class="view-player active" id="mock-view-player">
+                                            <div class="mock-album-art">
+                                                <div class="album-circle">
+                                                    <span class="music-note-icon">🎵</span>
+                                                </div>
+                                                <div class="wave-equalizer" id="mock-equalizer">
+                                                    <span class="bar-eq"></span>
+                                                    <span class="bar-eq"></span>
+                                                    <span class="bar-eq"></span>
+                                                    <span class="bar-eq"></span>
+                                                    <span class="bar-eq"></span>
+                                                </div>
+                                            </div>
+                                            <div class="mock-song-info">
+                                                <h4 class="mock-song-name">Boycott Sub Grooves</h4>
+                                                <p class="mock-artist-name">Antigravity Beats</p>
+                                            </div>
+                                            <div class="mock-timeline">
+                                                <div class="time-bar">
+                                                    <div class="time-progress" id="mock-progress-bar"></div>
+                                                </div>
+                                                <div class="time-labels">
+                                                    <span id="time-current">0:00</span>
+                                                    <span id="time-total">2:30</span>
+                                                </div>
+                                            </div>
+                                            <div class="mock-controls">
+                                                <button class="mock-icon-btn">🔀</button>
+                                                <button class="mock-icon-btn font-lg">⏮</button>
+                                                <button class="mock-play-btn" id="mock-screen-play-btn">▶</button>
+                                                <button class="mock-icon-btn font-lg">⏭</button>
+                                                <button class="mock-icon-btn">🔁</button>
+                                            </div>
+                                        </div>
+                                        <!-- Screen View 2: Lyrics -->
+                                        <div class="view-lyrics" id="mock-view-lyrics">
+                                            <div class="lyrics-scroll-container" id="lyrics-scroller">
+                                                <p class="lyric-line" data-time="0">✨ Playing Boycott Sub Jam...</p>
+                                                <p class="lyric-line" data-time="5">Running smooth in Flutter framework</p>
+                                                <p class="lyric-line" data-time="10">State managed clean by Bloc bloc bloc</p>
+                                                <p class="lyric-line" data-time="15">Downloading offline, zero subs today</p>
+                                                <p class="lyric-line" data-time="20">We boycott subscriptions all the way!</p>
+                                                <p class="lyric-line" data-time="25">No logins, no paywalls, just the beats</p>
+                                                <p class="lyric-line" data-time="30">Clean architecture on the city streets</p>
+                                                <p class="lyric-line" data-time="35">Real-time lyrics sync'd and timing neat</p>
+                                                <p class="lyric-line" data-time="40">Offline playback is our favorite feat!</p>
+                                            </div>
+                                            <button class="close-lyrics-btn" id="close-lyrics">Back to Player</button>
+                                        </div>
+                                    </div>
+                                    <div class="phone-notch"></div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="phone-back"></div>
+                        <div class="phone-left"></div>
+                        <div class="phone-right"></div>
+                        <div class="phone-top"></div>
+                        <div class="phone-bottom"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Tech Stack details Section -->
+    <section id="tech-stack" class="section tech-stack-section">
+        <div class="container">
+            <h2 class="section-title text-center">Engineered with <span class="text-gradient">Precision</span></h2>
+            <p class="section-subtitle text-center">Built using Flutter clean architecture design patterns</p>
+            
+            <div class="tech-grid">
+                <div class="tech-card">
+                    <div class="tech-icon-container">
+                        <img src="https://tse2.mm.bing.net/th/id/OIP.IO0f-vYEfeJ_FSEk0RQSfAHaHa?r=0&rs=1&pid=ImgDetMain&o=7&rm=3" alt="Flutter logo" class="tech-logo-img">
+                    </div>
+                    <h3>Flutter SDK</h3>
+                    <p>Enables cross-platform performance, delivering custom layout compilation at 60/120fps with a single codebase.</p>
+                </div>
+                
+                <div class="tech-card">
+                    <div class="tech-icon-container">
+                        <img src="https://tse2.mm.bing.net/th/id/OIP.7DXf66e7AcR99VNRNn9nAAHaHv?r=0&rs=1&pid=ImgDetMain&o=7&rm=3" alt="Dart logo" class="tech-logo-img">
+                    </div>
+                    <h3>Dart Language</h3>
+                    <p>Highly optimized asynchronous runtime supporting asynchronous channels, offline stream buffering, and quick database writes.</p>
+                </div>
+                
+                <div class="tech-card">
+                    <div class="tech-icon-container text-icon-style">
+                        <span>Bloc</span>
+                    </div>
+                    <h3>Bloc State</h3>
+                    <p>Ensures predictable UI states with reactive architectures, separating logic operations cleanly from visual assets.</p>
+                </div>
+                
+                <div class="tech-card">
+                    <div class="tech-icon-container text-icon-style">
+                        <span>Clean</span>
+                    </div>
+                    <h3>Clean Architecture</h3>
+                    <p>Modularized layers separating Core Data Sources, Domain Repositories, and UI Presentation modules seamlessly.</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Footer Area / Final Call To Action -->
+    <footer class="site-footer" id="download">
+        <div class="container footer-content">
+            <div class="footer-brand">
+                <div class="footer-logo">
+                    <svg class="logo-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M12 2C6.48 2 2 6.48 2 12C2 17.52 6.48 22 12 22C17.52 22 22 17.52 22 12C22 6.48 17.52 2 12 2ZM10 16.5V7.5L16 12L10 16.5Z" fill="#8a2be2"/>
+                    </svg>
+                    <span>Boycott Sub</span>
+                </div>
+                <p>Enjoy restriction-free online music streaming and offline playback in a state-of-the-art Flutter client application.</p>
+            </div>
+            
+            <div class="footer-links">
+                <h4>GitHub Navigation</h4>
+                <ul>
+                    <li><a href="https://github.com/Ajinkumar-project/Boycott-subscription" target="_blank" rel="noopener">Repository Source</a></li>
+                    <li><a href="https://github.com/Ajinkumar-project/Boycott-subscription/releases" target="_blank" rel="noopener">Releases & Releases APK</a></li>
+                    <li><a href="https://github.com/Ajinkumar-project/Boycott-subscription/issues" target="_blank" rel="noopener">Report Issue</a></li>
+                </ul>
+            </div>
+            
+            <div class="footer-download">
+                <h4>Get the App</h4>
+                <p>Download the production APK installer directly and load it on your Android phone.</p>
+                <a href="https://github.com/Ajinkumar-project/Boycott-subscription/releases/download/v1.0.0/app-release.apk" class="btn btn-primary footer-dl-btn">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                    <span>Download APK installer</span>
+                </a>
+            </div>
+        </div>
+        <div class="footer-bottom">
+            <p>&copy; 2026 Boycott Sub. Built with Flutter, Bloc, and Clean Architecture. Project by Ajinkumar.</p>
+        </div>
+    </footer>
+
+    <!-- App Script -->
+    <script src="app.js"></script>
+</body>
+</html>
