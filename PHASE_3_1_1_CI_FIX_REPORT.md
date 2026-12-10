@@ -16,10 +16,12 @@
 | Gradle Wrapper | `9.5.0` (`gradle-9.5.0-all.zip`) | Required by Flutter `3.50.2` (`>= 9.3.1` error, `9.5.0` recommended) |
 | Android Gradle Plugin (AGP) | `9.3.1` | Configured in `android/settings.gradle.kts` |
 | Kotlin Gradle Plugin (KGP) | `2.4.20` | Configured in `android/settings.gradle.kts` |
+| App Android SDK Config | `compileSdk = 36`, `minSdk = 24`, `targetSdk = 36` | Via `flutter.*` in `android/app/build.gradle.kts` |
+| Android Compatibility Flags | `android.newDsl=false`, `android.builtInKotlin=false` | Intentionally retained in `android/gradle.properties` |
 | Previous Metadata Plugin | `metadata_god: ^1.1.0` | Latest release on `pub.dev` (published `2025-08-18`) |
-| Replacement Metadata Plugin | `flutter_taglib: ^1.7.0` | TagLib `2.3` via Dart Native Assets (`hooks`) |
-| Audio Session Plugin | `audio_session: 0.2.2` | Transitive dependency of `just_audio: ^0.10.5` |
-| MediaStore Export Plugin | `media_store_plus: 0.1.3` | Latest release on `pub.dev` |
+| Replacement Metadata Plugin | `flutter_taglib: ^1.7.0` | TagLib `2.3` via Dart Native Assets (`hooks`); `compileSdk = 34` |
+| Audio Session Plugin | `audio_session: 0.2.2` | Transitive dependency of `just_audio: ^0.10.5`; `compileSdk = 35` |
+| MediaStore Export Plugin | `media_store_plus: 0.1.3` | Latest release on `pub.dev` (`SNNafi/media_store_plus` `main` `7d3760c`); `compileSdkVersion 33` |
 
 ---
 
@@ -42,6 +44,16 @@
 - Flutter `3.50.2` deprecated `package:flutter/material.dart` in favor of `package:material_ui/material_ui.dart` (`13` analyzer warnings). Resolved cleanly by adding `material_ui: ^1.13.0` and updating imports without suppressing analyzer checks.
 - Replaced obsolete counter-template assertions in `test/widget_test.dart` with an offline, leak-free smoke test for `configureDependencies(...)`, `BoycottAppScope`, and `MyApp`.
 - Formatted all Dart sources in `lib/` and `test/` with `dart format`.
+
+### D. Android Failure: `:media_store_plus:checkDebugAarMetadata` (`compileSdk 33` vs AndroidX `>= 34`)
+- **Error:** `15 issues were found when checking AAR metadata` — `:media_store_plus` compiled against `android-33`, while resolved AndroidX dependencies (`androidx.core:core:1.13.1`, `androidx.exifinterface:exifinterface:1.4.1`, `androidx.fragment:fragment:1.7.1`, `androidx.lifecycle:*:2.7.0`, and transitive AndroidX artifacts pulled via `io.flutter:flutter_embedding_debug` and app plugins) declare `minCompileSdk=34` in `aar-metadata.properties`.
+- **Why `:app`'s `compileSdk = 36` did not cover `:media_store_plus`:** In Flutter/Gradle multi-module Android builds, `:app`'s `compileSdk = flutter.compileSdkVersion` (`36`) applies only to `:app`; each plugin subproject configures its own `compileSdk`. Meanwhile, `media_store_plus 0.1.3` (already the latest release on `pub.dev` and `SNNafi/media_store_plus` `main` `7d3760c`) hardcodes `compileSdkVersion 33` in `android/build.gradle`.
+- **Other plugin `compileSdk` values inspected:** `sqflite_android: 36`, `path_provider_android: flutter.compileSdkVersion (36)`, `audio_service: 35`, `audio_session: 35`, `just_audio: 35`, `flutter_native_splash: 35`, `flutter_taglib: 34`, `media_store_plus: 33`.
+- **Fix applied in `android/build.gradle.kts`:** Added a `subprojects` hook (before `project.evaluationDependsOn(":app")`) for `com.android.library` using `LibraryAndroidComponentsExtension.finalizeDsl` to raise any library plugin's `compileSdk` below `35` up to `35` (when `compileSdkPreview == null`).
+  - Raises `media_store_plus` (`33 -> 35`) and `flutter_taglib` (`34 -> 35`) while leaving `35`/`36` plugins untouched and staying `<= :app`'s `36`.
+  - Verified `MediaStorePlusPlugin.kt`, `DocumentTreeInfo.kt`, and `SaveInfo.kt` use standard Android `MediaStore`, `ContentResolver`, `DocumentFile`, and Flutter plugin APIs compatible with API 35, preserving all public-Downloads audio and lyrics saving behavior.
+  - Preserved `minSdk`, `targetSdk`, AndroidX dependency versions, `android.newDsl=false`, `android.builtInKotlin=false`, and `:checkDebugAarMetadata` validation (no checks disabled or downgraded).
+- **CI SDK provisioning in `.github/workflows/flutter-ci.yml`:** Added an explicit `sdkmanager` step to `build_android` to accept Android SDK licenses and install `platforms;android-35`, `platforms;android-36`, `build-tools;35.0.0`, and `build-tools;36.0.0` before `flutter build apk --debug`.
 
 ---
 
@@ -84,22 +96,21 @@ Flutter `3.50.2`'s `DependencyVersionChecker` / `FlutterPluginUtils.detectApplyi
 
 | Check | Status | Details |
 |---|---|---|
-| `flutter pub get` | Passed | Resolved `flutter_taglib 1.7.0`, removed `metadata_god 1.1.0` & `flutter_rust_bridge` |
-| `dart format --output=none --set-exit-if-changed lib test` | Passed | 46 files checked, 0 changed |
+| `flutter pub get` | Passed | Resolved `flutter_taglib 1.7.0`, `media_store_plus 0.1.3`, removed `metadata_god 1.1.0` & `flutter_rust_bridge` |
+| `dart format --output=none --set-exit-if-changed lib test` | Passed | `Formatted 46 files (0 changed) in 0.39 seconds.` |
 | `flutter analyze` | Passed | `No issues found!` |
-| `flutter test test/core test/app` | Passed | 21/21 focused Phase 3.1 tests passed |
-| `flutter test` | Passed | 24/24 tests passed (includes real native TagLib write/read test & `widget_test.dart`) |
-| `flutter build web` | Passed | `Built build/web` (`Wasm dry run succeeded`) |
-| `flutter build apk --debug` | Pending CI Runner | Java / Android SDK unavailable in local container; verified on GitHub Actions `build_android` |
+| `flutter test` | Passed | `24/24` tests passed (includes real native TagLib write/read test & `widget_test.dart`) |
+| `flutter build web` | Passed (prior run) | Not re-run after Android-only `android/build.gradle.kts` and `.github/workflows/flutter-ci.yml` edits |
+| `flutter build apk --debug` | Blocked Locally (Pending CI Runner) | Failed locally with `[!] No Android SDK found. Try setting the ANDROID_HOME environment variable.` (`java` and Android SDK are not installed in this container); must run on GitHub Actions `build_android` |
 | `flutter build windows / linux / macos / ios` | Pending CI Runner | Native toolchains (`clang`, `cmake`, `ninja`, Visual Studio, Xcode) unavailable in local container |
 
 ### Separate Runner Note (macOS Capacity)
-- In Run `48323251291`, `build_macos` was cancelled due to GitHub Actions macOS runner capacity/acquisition rather than a code compilation error. That runner-capacity issue is independent of the `metadata_god` / Gradle 9 / Web fixes and should be retried in the subsequent Actions run if `macos-latest` experiences queueing.
+- In Run `48323251291`, `build_macos` was cancelled due to GitHub Actions macOS runner capacity/acquisition rather than a code compilation error. That runner-capacity issue is independent of the `metadata_god` / Gradle 9 / `media_store_plus` / Web fixes and should be retried in the subsequent Actions run if `macos-latest` experiences queueing.
 
 ---
 
 ## 6. Commit & Push Status
 
-- Committed cleanly on branch `fix/phase-3-1-ci-failures`.
-- `git push -u origin fix/phase-3-1-ci-failures` could not run from this container because GitHub credentials are not configured (`fatal: could not read Username for 'https://github.com': terminal prompts disabled`).
-- Run `git push -u origin fix/phase-3-1-ci-failures` from your authenticated environment to trigger `.github/workflows/flutter-ci.yml` across all 7 CI jobs.
+- `git status` in this container reports `fatal: not a git repository (or any of the parent directories): .git` (the workspace snapshot does not include `.git` metadata or remote credentials).
+- Consequently, committing and pushing to `fix/phase-3-1-ci-failures` and triggering live GitHub Actions verification could not be executed from this container.
+- Stage and push the updated workspace files (`android/build.gradle.kts`, `.github/workflows/flutter-ci.yml`, `PHASE_3_1_1_CI_FIX_REPORT.md`, and prior Phase 3.1.1 changes) on branch `fix/phase-3-1-ci-failures` from your local Git clone to trigger `.github/workflows/flutter-ci.yml` across all 7 CI jobs (`quality_checks`, `build_android`, `build_web`, `build_windows`, `build_linux`, `build_macos`, `build_ios`).
