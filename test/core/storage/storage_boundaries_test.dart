@@ -1,3 +1,5 @@
+import 'package:boycott_subscription/core/platform/platform_capabilities.dart';
+import 'package:boycott_subscription/core/storage/auth_credential_storage_factory.dart';
 import 'package:boycott_subscription/core/storage/auth_session_storage.dart';
 import 'package:boycott_subscription/core/storage/offline_media_storage.dart';
 import 'package:boycott_subscription/core/storage/preferences_storage.dart';
@@ -57,6 +59,47 @@ void main() {
       store.writeAccessToken('token-2');
       store.clear();
       expect(store.readAccessToken(), isNull);
+    });
+  });
+
+  group('AuthCredentialStorage implementations', () {
+    test(
+      'WebAuthCredentialStorage never stores or reads client secrets',
+      () async {
+        final webStorage = createAuthCredentialStorage(
+          PlatformCapabilities.forPlatform(AppTargetPlatform.web),
+        );
+
+        expect(webStorage, isA<WebAuthCredentialStorage>());
+        expect(
+          webStorage.mechanism,
+          AuthSessionMechanism.webMemoryAndHttpOnlyCookie,
+        );
+        expect(webStorage.persistsClientRefreshCredentials, isFalse);
+
+        await webStorage.writeRefreshCredential('should-not-persist');
+        expect(await webStorage.readRefreshCredential(), isNull);
+        await webStorage.clearSession();
+      },
+    );
+
+    test('native factory selects secure storage strategy', () {
+      final androidStorage = createAuthCredentialStorage(
+        PlatformCapabilities.forPlatform(AppTargetPlatform.android),
+      );
+      expect(
+        androidStorage.mechanism,
+        AuthSessionMechanism.nativeSecureAndCookieStore,
+      );
+      expect(androidStorage.persistsClientRefreshCredentials, isTrue);
+    });
+
+    test('InMemoryAuthCredentialStorage persists, trims, and clears', () async {
+      final storage = InMemoryAuthCredentialStorage();
+      await storage.writeRefreshCredential('  refresh-abc  ');
+      expect(await storage.readRefreshCredential(), 'refresh-abc');
+      await storage.clearSession();
+      expect(await storage.readRefreshCredential(), isNull);
     });
   });
 

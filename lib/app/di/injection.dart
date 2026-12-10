@@ -2,9 +2,14 @@ import 'dart:async';
 
 import 'package:boycott_subscription/Downloads/song_pipeline_service.dart';
 import 'package:boycott_subscription/core/config/app_config.dart';
+import 'package:boycott_subscription/core/network/api_client.dart';
+import 'package:boycott_subscription/core/network/auth_api_service.dart';
+import 'package:boycott_subscription/core/network/auth_refresh_coordinator.dart';
 import 'package:boycott_subscription/core/platform/platform_capabilities.dart';
+import 'package:boycott_subscription/core/storage/auth_credential_storage_factory.dart';
 import 'package:boycott_subscription/core/storage/auth_session_storage.dart';
 import 'package:boycott_subscription/core/storage/preferences_storage.dart';
+import 'package:dio/dio.dart';
 import 'package:just_audio/just_audio.dart';
 
 /// Application-wide dependency-injection locator instance.
@@ -13,7 +18,7 @@ final ServiceLocator sl = ServiceLocator.instance;
 /// Lightweight, zero-dependency typed service locator.
 ///
 /// Evaluated as a temporary zero-lockfile-drift entry point until Phase 3.2
-/// introduces `get_it` alongside `flutter pub get` verification.
+/// or a subsequent phase switches to `get_it` if needed.
 class ServiceLocator {
   ServiceLocator._();
 
@@ -127,24 +132,52 @@ final class _FactoryRegistration<T extends Object> extends _Registration<T> {
   T resolve() => _factory();
 }
 
-/// Registers all core foundation dependencies and existing runtime services
-/// outside widgets before `runApp`.
+/// Registers all core foundation dependencies, networking services, and
+/// existing runtime services outside widgets before `runApp`.
 Future<void> configureDependencies({
   required AppConfig config,
   PlatformCapabilities? capabilities,
   AccessTokenStore? accessTokenStore,
+  AuthCredentialStorage? authCredentialStorage,
+  HttpClientAdapter? httpClientAdapter,
+  ApiClient? apiClient,
+  AuthApiService? authApiService,
   PreferencesStorage? preferencesStorage,
   AudioPlayer? audioPlayer,
   SongPipelineService? songPipelineService,
 }) async {
   await sl.reset();
 
+  final resolvedCapabilities = capabilities ?? PlatformCapabilities.current();
+  final resolvedAccessTokenStore =
+      accessTokenStore ?? InMemoryAccessTokenStore();
+  final resolvedCredentialStorage =
+      authCredentialStorage ??
+      createAuthCredentialStorage(resolvedCapabilities);
+
   sl.registerSingleton<AppConfig>(config);
-  sl.registerSingleton<PlatformCapabilities>(
-    capabilities ?? PlatformCapabilities.current(),
+  sl.registerSingleton<PlatformCapabilities>(resolvedCapabilities);
+  sl.registerSingleton<AccessTokenStore>(resolvedAccessTokenStore);
+  sl.registerSingleton<AuthCredentialStorage>(resolvedCredentialStorage);
+
+  final resolvedApiClient =
+      apiClient ??
+      ApiClient(
+        config: config,
+        capabilities: resolvedCapabilities,
+        accessTokenStore: resolvedAccessTokenStore,
+        credentialStorage: resolvedCredentialStorage,
+        httpClientAdapter: httpClientAdapter,
+      );
+  sl.registerSingleton<ApiClient>(
+    resolvedApiClient,
+    onDispose: (client) => client.close(),
   );
-  sl.registerSingleton<AccessTokenStore>(
-    accessTokenStore ?? InMemoryAccessTokenStore(),
+  sl.registerSingleton<AuthRefreshCoordinator>(
+    resolvedApiClient.refreshCoordinator,
+  );
+  sl.registerSingleton<AuthApiService>(
+    authApiService ?? AuthApiService(apiClient: resolvedApiClient),
   );
 
   if (preferencesStorage != null) {

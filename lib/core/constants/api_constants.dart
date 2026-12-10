@@ -62,3 +62,21 @@ abstract final class ApiErrorCodes {
   static const String streamUnavailable = 'STREAM_UNAVAILABLE';
   static const String downloadTransferFailed = 'DOWNLOAD_TRANSFER_FAILED';
 }
+
+/// Centralized Django REST API endpoint paths (`[PDF-Verified]`).
+///
+/// All path-based endpoints preserve the backend's trailing-slash requirement.
+/// No forgot-password / password-reset endpoint exists in the backend spec.
+abstract final class ApiEndpoints {
+  static const String health = '/api/health/';
+
+  static const String authRegister = '/api/auth/register/';
+  static const String authLogin = '/api/auth/login/';
+  static const String authTokenRefresh = '/api/auth/token/refresh/';
+  static const String authLogout = '/api/auth/logout/';
+  static const String authMe = '/api/auth/me/';
+  static const String authChangePassword = '/api/auth/change-password/';
+  static const String authPreferences = '/api/auth/preferences/';
+  static const String authPreferencesReset = '/api/auth/preferences/reset/';
+  static const String authSupportReport = '/api/auth/support/report/';
+}

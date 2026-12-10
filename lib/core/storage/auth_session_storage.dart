@@ -42,11 +42,8 @@ class InMemoryAccessTokenStore implements AccessTokenStore {
   }
 }
 
-/// Boundary for native secure secret/cookie persistence vs. Web `HttpOnly`
+/// Boundary for native secure secret persistence vs. Web `HttpOnly`
 /// cookie delegation.
-///
-/// Concrete native secure-storage and cookie-jar implementations will be wired
-/// in a later phase after platform dependency compatibility is finalized.
 abstract interface class AuthCredentialStorage {
   AuthSessionMechanism get mechanism;
 
@@ -58,4 +55,60 @@ abstract interface class AuthCredentialStorage {
   Future<void> writeRefreshCredential(String? value);
   Future<String?> readRefreshCredential();
   Future<void> clearSession();
+}
+
+/// Web implementation of [AuthCredentialStorage] that delegates refresh state
+/// strictly to the browser-managed `HttpOnly` `boycott_refresh` cookie and
+/// never persists credentials in `localStorage` or `sessionStorage`.
+class WebAuthCredentialStorage implements AuthCredentialStorage {
+  const WebAuthCredentialStorage();
+
+  @override
+  AuthSessionMechanism get mechanism =>
+      AuthSessionMechanism.webMemoryAndHttpOnlyCookie;
+
+  @override
+  bool get persistsClientRefreshCredentials => false;
+
+  @override
+  Future<void> writeRefreshCredential(String? value) async {}
+
+  @override
+  Future<String?> readRefreshCredential() async => null;
+
+  @override
+  Future<void> clearSession() async {}
+}
+
+/// In-memory [AuthCredentialStorage] suitable for isolated unit tests on native
+/// flows without touching platform channels.
+class InMemoryAuthCredentialStorage implements AuthCredentialStorage {
+  InMemoryAuthCredentialStorage({
+    this.mechanism = AuthSessionMechanism.nativeSecureAndCookieStore,
+    this.persistsClientRefreshCredentials = true,
+  });
+
+  String? _refreshCredential;
+
+  @override
+  final AuthSessionMechanism mechanism;
+
+  @override
+  final bool persistsClientRefreshCredentials;
+
+  @override
+  Future<void> writeRefreshCredential(String? value) async {
+    final normalized = value?.trim();
+    _refreshCredential = (normalized == null || normalized.isEmpty)
+        ? null
+        : normalized;
+  }
+
+  @override
+  Future<String?> readRefreshCredential() async => _refreshCredential;
+
+  @override
+  Future<void> clearSession() async {
+    _refreshCredential = null;
+  }
 }

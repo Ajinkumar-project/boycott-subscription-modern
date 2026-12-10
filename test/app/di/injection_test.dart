@@ -1,5 +1,8 @@
 import 'package:boycott_subscription/app/di/injection.dart';
 import 'package:boycott_subscription/core/config/app_config.dart';
+import 'package:boycott_subscription/core/network/api_client.dart';
+import 'package:boycott_subscription/core/network/auth_api_service.dart';
+import 'package:boycott_subscription/core/network/auth_refresh_coordinator.dart';
 import 'package:boycott_subscription/core/platform/platform_capabilities.dart';
 import 'package:boycott_subscription/core/storage/auth_session_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -23,6 +26,14 @@ void main() {
         expect(sl.isRegistered<AppConfig>(), isTrue);
         expect(sl.isRegistered<PlatformCapabilities>(), isTrue);
         expect(sl.isRegistered<AccessTokenStore>(), isTrue);
+        expect(sl.isRegistered<AuthCredentialStorage>(), isTrue);
+        expect(sl.isRegistered<ApiClient>(), isTrue);
+        expect(sl.isRegistered<AuthRefreshCoordinator>(), isTrue);
+        expect(sl.isRegistered<AuthApiService>(), isTrue);
+        expect(
+          sl<AuthCredentialStorage>().persistsClientRefreshCredentials,
+          isTrue,
+        );
         expect(identical(sl<AppConfig>(), config), isTrue);
         expect(identical(sl<PlatformCapabilities>(), caps), isTrue);
       },

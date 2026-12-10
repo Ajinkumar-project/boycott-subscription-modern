@@ -71,10 +71,10 @@ class AppConfig {
     final env = AppEnvironment.parse(environmentRaw);
     final trimmedUrl = apiBaseUrlRaw?.trim() ?? '';
 
-    if (env.isProduction && trimmedUrl.isEmpty) {
-      throw const ConfigurationFailure(
+    if ((env.isProduction || env.isStaging) && trimmedUrl.isEmpty) {
+      throw ConfigurationFailure(
         message:
-            'Missing API_BASE_URL for production build. Supply a confirmed HTTPS origin via --dart-define=API_BASE_URL=https://<your-domain>.',
+            'Missing API_BASE_URL for ${env.name} build. Supply a confirmed HTTPS origin via --dart-define=API_BASE_URL=https://<your-domain>.',
         code: 'MISSING_API_BASE_URL',
       );
     }
@@ -83,12 +83,13 @@ class AppConfig {
         ? trimmedUrl
         : defaultDevelopmentApiBaseUrl;
 
+    final normalizedPrefix = _normalizeApiPrefix(apiPrefix);
+
     final parsedUri = _validateAndNormalizeBaseUrl(
       rawUrl: effectiveUrl,
       environment: env,
+      apiPrefix: normalizedPrefix,
     );
-
-    final normalizedPrefix = _normalizeApiPrefix(apiPrefix);
 
     return AppConfig._(
       environment: env,
@@ -97,7 +98,7 @@ class AppConfig {
       connectTimeout: connectTimeout,
       receiveTimeout: receiveTimeout,
       sendTimeout: sendTimeout,
-      enableHttpLogging: enableHttpLogging ?? env.isDevelopment,
+      enableHttpLogging: enableHttpLogging ?? !env.isProduction,
     );
   }
 
@@ -138,9 +139,44 @@ class AppConfig {
     );
   }
 
+  /// Resolves a backend-supplied relative path (e.g., `/api/playback/stream/...?st=...`)
+  /// or absolute HTTP(S) URL against [apiBaseUrl] without altering query parameters.
+  Uri resolveUrl(String pathOrUrl) {
+    final trimmed = pathOrUrl.trim();
+    if (trimmed.isEmpty) {
+      throw const ConfigurationFailure(
+        message: 'URL path must not be empty.',
+        code: 'INVALID_ENDPOINT_PATH',
+      );
+    }
+
+    final parsed = Uri.tryParse(trimmed);
+    if (parsed == null) {
+      throw ConfigurationFailure(
+        message: 'Malformed URL "$pathOrUrl".',
+        code: 'INVALID_ENDPOINT_PATH',
+      );
+    }
+
+    if (parsed.hasScheme) {
+      final scheme = parsed.scheme.toLowerCase();
+      if (scheme != 'http' && scheme != 'https') {
+        throw ConfigurationFailure(
+          message: 'Unsupported URL scheme "$scheme".',
+          code: 'INVALID_API_BASE_URL_SCHEME',
+        );
+      }
+      return parsed;
+    }
+
+    final origin = apiBaseUrl.replace(path: '');
+    return origin.resolveUri(parsed);
+  }
+
   static Uri _validateAndNormalizeBaseUrl({
     required String rawUrl,
     required AppEnvironment environment,
+    required String apiPrefix,
   }) {
     final uri = Uri.tryParse(rawUrl);
     if (uri == null || !uri.hasScheme || uri.host.trim().isEmpty) {
@@ -191,11 +227,30 @@ class AppConfig {
           code: 'LOOPBACK_PRODUCTION_BASE_URL',
         );
       }
+    } else if (environment.isStaging) {
+      if (scheme != 'https') {
+        throw ConfigurationFailure(
+          message:
+              'Staging builds require an HTTPS API_BASE_URL (received "$rawUrl").',
+          code: 'INSECURE_STAGING_BASE_URL',
+        );
+      }
     }
 
     var normalizedPath = uri.path;
     while (normalizedPath.endsWith('/')) {
       normalizedPath = normalizedPath.substring(0, normalizedPath.length - 1);
+    }
+
+    final prefixWithoutTrailing = apiPrefix.endsWith('/')
+        ? apiPrefix.substring(0, apiPrefix.length - 1)
+        : apiPrefix;
+    if (prefixWithoutTrailing.isNotEmpty &&
+        normalizedPath.endsWith(prefixWithoutTrailing)) {
+      normalizedPath = normalizedPath.substring(
+        0,
+        normalizedPath.length - prefixWithoutTrailing.length,
+      );
     }
 
     return uri.replace(

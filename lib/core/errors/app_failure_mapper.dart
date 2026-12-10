@@ -1,5 +1,6 @@
 import 'package:boycott_subscription/core/constants/api_constants.dart';
 import 'package:boycott_subscription/core/errors/app_failure.dart';
+import 'package:boycott_subscription/core/errors/network_error_classifier.dart';
 import 'package:dio/dio.dart';
 
 /// Maps raw exceptions, [DioException]s, and Django REST error payloads
@@ -13,6 +14,21 @@ abstract final class AppFailureMapper {
     }
     if (error is DioException) {
       return fromDioException(error);
+    }
+    if (error is FormatException) {
+      return UnexpectedFailure(
+        message: 'Received an invalid or malformed response from the server.',
+        code: 'INVALID_RESPONSE_FORMAT',
+        cause: error,
+        stackTrace: stackTrace,
+      );
+    }
+    if (isNativeNetworkTransportError(error)) {
+      return NetworkFailure(
+        message: 'Unable to establish a network connection.',
+        code: 'NETWORK_CONNECTION_ERROR',
+        cause: error,
+      );
     }
     return UnexpectedFailure(
       message: 'An unexpected error occurred.',
@@ -57,6 +73,21 @@ abstract final class AppFailureMapper {
         final nested = error.error;
         if (nested is AppFailure) {
           return nested;
+        }
+        if (nested is FormatException) {
+          return UnexpectedFailure(
+            message:
+                'Received an invalid or malformed response from the server.',
+            code: 'INVALID_RESPONSE_FORMAT',
+            cause: error,
+          );
+        }
+        if (isNativeNetworkTransportError(nested)) {
+          return NetworkFailure(
+            message: 'Unable to establish a network connection.',
+            code: 'NETWORK_CONNECTION_ERROR',
+            cause: error,
+          );
         }
         return UnexpectedFailure(
           message: error.message ?? 'An unexpected network error occurred.',

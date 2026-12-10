@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:boycott_subscription/core/constants/api_constants.dart';
 import 'package:boycott_subscription/core/errors/app_failure.dart';
 import 'package:boycott_subscription/core/errors/app_failure_mapper.dart';
@@ -13,20 +15,39 @@ void main() {
         requestOptions: requestOptions,
         type: DioExceptionType.connectionTimeout,
       );
+      final receiveTimeout = DioException(
+        requestOptions: requestOptions,
+        type: DioExceptionType.receiveTimeout,
+      );
       final connectionError = DioException(
         requestOptions: requestOptions,
         type: DioExceptionType.connectionError,
       );
+      final dnsSocketError = DioException(
+        requestOptions: requestOptions,
+        type: DioExceptionType.unknown,
+        error: const SocketException('Failed host lookup'),
+      );
 
       final mappedTimeout = AppFailureMapper.fromDioException(timeoutError);
+      final mappedReceive = AppFailureMapper.fromDioException(receiveTimeout);
       final mappedConn = AppFailureMapper.fromDioException(connectionError);
+      final mappedDns = AppFailureMapper.fromDioException(dnsSocketError);
 
       expect(
         mappedTimeout,
         isA<NetworkFailure>().having((e) => e.isTimeout, 'isTimeout', isTrue),
       );
       expect(
+        mappedReceive,
+        isA<NetworkFailure>().having((e) => e.isTimeout, 'isTimeout', isTrue),
+      );
+      expect(
         mappedConn,
+        isA<NetworkFailure>().having((e) => e.isTimeout, 'isTimeout', isFalse),
+      );
+      expect(
+        mappedDns,
         isA<NetworkFailure>().having((e) => e.isTimeout, 'isTimeout', isFalse),
       );
     });
@@ -97,7 +118,7 @@ void main() {
       );
     });
 
-    test('maps 404, 429 with Retry-After, and 502 server errors', () {
+    test('maps 404, 429 with Retry-After, and 500/502 server errors', () {
       final notFound = AppFailureMapper.fromHttpResponse(
         statusCode: 404,
         data: {
@@ -125,6 +146,7 @@ void main() {
           },
         },
       );
+      final internalErr = AppFailureMapper.fromHttpResponse(statusCode: 500);
 
       expect(notFound, isA<NotFoundFailure>());
       expect(
@@ -136,11 +158,22 @@ void main() {
         ),
       );
       expect(serverErr, isA<ServerFailure>());
+      expect(internalErr, isA<ServerFailure>());
     });
 
-    test('maps unknown objects to UnexpectedFailure', () {
-      final failure = AppFailureMapper.mapError(const FormatException('bad'));
-      expect(failure, isA<UnexpectedFailure>());
-    });
+    test(
+      'maps FormatException to INVALID_RESPONSE_FORMAT UnexpectedFailure',
+      () {
+        final failure = AppFailureMapper.mapError(const FormatException('bad'));
+        expect(
+          failure,
+          isA<UnexpectedFailure>().having(
+            (e) => e.code,
+            'code',
+            'INVALID_RESPONSE_FORMAT',
+          ),
+        );
+      },
+    );
   });
 }
