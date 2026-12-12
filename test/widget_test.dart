@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:boycott_subscription/Bloc/bloc_model.dart';
 import 'package:boycott_subscription/Downloads/song_pipeline_service.dart';
 import 'package:boycott_subscription/Song_Data/playingSong.dart';
 import 'package:boycott_subscription/Song_Data/playlist_collection.dart';
@@ -10,6 +11,9 @@ import 'package:boycott_subscription/app/di/injection.dart';
 import 'package:boycott_subscription/core/config/app_config.dart';
 import 'package:boycott_subscription/core/platform/platform_capabilities.dart';
 import 'package:boycott_subscription/core/storage/preferences_storage.dart';
+import 'package:boycott_subscription/features/auth/cubit/auth_cubit.dart';
+import 'package:boycott_subscription/features/auth/cubit/auth_state.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 import 'package:just_audio/just_audio.dart';
@@ -286,7 +290,13 @@ void main() {
     expect(find.text('Trending Playlist'), findsOneWidget);
     expect(find.byIcon(Icons.search), findsOneWidget);
 
+    final materialAppContext = tester.element(find.byType(MaterialApp));
+    expect(materialAppContext.read<AuthCubit>().state, isA<AuthInitial>());
+    expect(materialAppContext.read<PlayIndex>(), isNotNull);
+    expect(materialAppContext.read<SongDownloads>(), isNotNull);
+
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(milliseconds: 50));
+    expect(sl<AuthCubit>().isClosed, isFalse);
   });
 }

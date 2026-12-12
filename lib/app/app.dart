@@ -4,6 +4,7 @@ import 'package:boycott_subscription/Bloc/bloc_model.dart';
 import 'package:boycott_subscription/Downloads/song_pipeline_service.dart';
 import 'package:boycott_subscription/Ui/home.dart';
 import 'package:boycott_subscription/app/di/injection.dart';
+import 'package:boycott_subscription/features/auth/cubit/auth_cubit.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:material_ui/material_ui.dart';
@@ -11,21 +12,29 @@ import 'package:material_ui/material_ui.dart';
 /// Shared background color retained for backwards compatibility with legacy UI files.
 const Color bgcolor = Colors.black;
 
-/// Root Bloc scope preserving all existing application Cubits.
+/// Root Bloc scope preserving all existing application Cubits and exposing
+/// [AuthCubit] state across the widget tree.
 class BoycottAppScope extends StatelessWidget {
   const BoycottAppScope({
     super.key,
     required this.songPipelineService,
+    this.authCubit,
     required this.child,
   });
 
   final SongPipelineService songPipelineService;
+  final AuthCubit? authCubit;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
+    final resolvedAuthCubit =
+        authCubit ?? (sl.isRegistered<AuthCubit>() ? sl<AuthCubit>() : null);
+
     return MultiBlocProvider(
       providers: [
+        if (resolvedAuthCubit != null)
+          BlocProvider<AuthCubit>.value(value: resolvedAuthCubit),
         BlocProvider<PlayIndex>(create: (BuildContext context) => PlayIndex()),
         BlocProvider<ActiveColor>(
           create: (BuildContext context) => ActiveColor(),

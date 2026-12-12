@@ -9,6 +9,7 @@ import 'package:boycott_subscription/core/platform/platform_capabilities.dart';
 import 'package:boycott_subscription/core/storage/auth_credential_storage_factory.dart';
 import 'package:boycott_subscription/core/storage/auth_session_storage.dart';
 import 'package:boycott_subscription/core/storage/preferences_storage.dart';
+import 'package:boycott_subscription/features/auth/cubit/auth_cubit.dart';
 import 'package:dio/dio.dart';
 import 'package:just_audio/just_audio.dart';
 
@@ -142,6 +143,7 @@ Future<void> configureDependencies({
   HttpClientAdapter? httpClientAdapter,
   ApiClient? apiClient,
   AuthApiService? authApiService,
+  AuthCubit? authCubit,
   PreferencesStorage? preferencesStorage,
   AudioPlayer? audioPlayer,
   SongPipelineService? songPipelineService,
@@ -176,8 +178,17 @@ Future<void> configureDependencies({
   sl.registerSingleton<AuthRefreshCoordinator>(
     resolvedApiClient.refreshCoordinator,
   );
-  sl.registerSingleton<AuthApiService>(
-    authApiService ?? AuthApiService(apiClient: resolvedApiClient),
+  final resolvedAuthApiService =
+      authApiService ?? AuthApiService(apiClient: resolvedApiClient);
+  sl.registerSingleton<AuthApiService>(resolvedAuthApiService);
+  sl.registerSingleton<AuthCubit>(
+    authCubit ??
+        AuthCubit(
+          authApiService: resolvedAuthApiService,
+          clearLocalSession:
+              resolvedApiClient.refreshCoordinator.clearLocalSession,
+        ),
+    onDispose: (cubit) => cubit.close(),
   );
 
   if (preferencesStorage != null) {
