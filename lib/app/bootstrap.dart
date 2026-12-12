@@ -8,8 +8,10 @@ import 'package:boycott_subscription/app/platform_bootstrap.dart';
 import 'package:boycott_subscription/core/config/app_config.dart';
 import 'package:boycott_subscription/core/network/auth_api_service.dart';
 import 'package:boycott_subscription/core/platform/platform_capabilities.dart';
+import 'package:boycott_subscription/core/storage/offline_media_storage.dart';
 import 'package:boycott_subscription/core/storage/preferences_storage.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_cubit.dart';
+import 'package:boycott_subscription/features/downloads/services/offline_download_service.dart';
 import 'package:flutter/widgets.dart';
 import 'package:hive_flutter/adapters.dart';
 import 'package:just_audio/just_audio.dart';
@@ -21,6 +23,7 @@ Future<void> bootstrap({
   PlatformCapabilities? capabilities,
   AuthApiService? authApiService,
   AuthCubit? authCubit,
+  OfflineMediaStorage? offlineMediaStorage,
   AudioPlayer? audioPlayer,
   SongPipelineService? songPipelineService,
   String? hiveDirectoryPath,
@@ -49,6 +52,7 @@ Future<void> bootstrap({
     capabilities: resolvedCapabilities,
     authApiService: authApiService,
     authCubit: authCubit,
+    offlineMediaStorage: offlineMediaStorage,
     preferencesStorage: HivePreferencesStorage(settingsBox),
     audioPlayer: audioPlayer,
     songPipelineService: songPipelineService,
@@ -62,6 +66,8 @@ Future<void> bootstrap({
   final app = BoycottAppScope(
     songPipelineService: sl<SongPipelineService>(),
     authCubit: resolvedAuthCubit,
+    offlineStorage: sl<OfflineMediaStorage>(),
+    downloadCoordinator: sl<OfflineDownloadCoordinator>(),
     child: MyApp(player: sl<AudioPlayer>()),
   );
   (appRunner ?? runApp)(app);

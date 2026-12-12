@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:boycott_subscription/core/constants/api_constants.dart';
 import 'package:boycott_subscription/core/errors/app_failure.dart';
 import 'package:boycott_subscription/core/errors/network_error_classifier.dart';
@@ -180,11 +182,29 @@ abstract final class AppFailureMapper {
 
   static ({String? code, String? message, Map<String, dynamic>? details})
   _extractBackendEnvelope(dynamic data) {
-    if (data is! Map) {
+    dynamic normalized = data;
+    if (normalized is List<int>) {
+      try {
+        normalized = utf8.decode(normalized, allowMalformed: true);
+      } catch (_) {
+        return (code: null, message: null, details: null);
+      }
+    }
+    if (normalized is String) {
+      final trimmed = normalized.trim();
+      if (trimmed.startsWith('{')) {
+        try {
+          normalized = jsonDecode(trimmed);
+        } catch (_) {
+          return (code: null, message: null, details: null);
+        }
+      }
+    }
+    if (normalized is! Map) {
       return (code: null, message: null, details: null);
     }
 
-    final map = Map<String, dynamic>.from(data);
+    final map = Map<String, dynamic>.from(normalized);
     final errorObj = map['error'];
     if (errorObj is Map) {
       final errMap = Map<String, dynamic>.from(errorObj);

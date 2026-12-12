@@ -12,8 +12,25 @@ import 'package:boycott_subscription/core/network/auth_refresh_coordinator.dart'
 import 'package:boycott_subscription/core/network/models/auth_models.dart';
 import 'package:boycott_subscription/core/platform/platform_capabilities.dart';
 import 'package:boycott_subscription/core/storage/auth_session_storage.dart';
+import 'package:boycott_subscription/core/storage/offline_media_storage.dart';
+import 'package:boycott_subscription/core/storage/offline_media_storage_io.dart';
+import 'package:boycott_subscription/core/storage/offline_media_storage_web.dart';
+import 'package:boycott_subscription/features/account/repositories/account_repository.dart';
+import 'package:boycott_subscription/features/analytics/repositories/analytics_repository.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_cubit.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_state.dart';
+import 'package:boycott_subscription/features/catalog/repositories/catalog_repository.dart';
+import 'package:boycott_subscription/features/downloads/repositories/downloads_repository.dart';
+import 'package:boycott_subscription/features/downloads/services/offline_download_service.dart';
+import 'package:boycott_subscription/features/health/repositories/health_repository.dart';
+import 'package:boycott_subscription/features/history/repositories/history_repository.dart';
+import 'package:boycott_subscription/features/home/repositories/home_repository.dart';
+import 'package:boycott_subscription/features/library/repositories/library_repository.dart';
+import 'package:boycott_subscription/features/lyrics/repositories/lyrics_repository.dart';
+import 'package:boycott_subscription/features/playback/repositories/playback_repository.dart';
+import 'package:boycott_subscription/features/playlists/repositories/playlists_repository.dart';
+import 'package:boycott_subscription/features/recommendations/repositories/recommendations_repository.dart';
+import 'package:boycott_subscription/features/search/repositories/search_repository.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -58,7 +75,7 @@ void main() {
 
   group('ServiceLocator & configureDependencies', () {
     test(
-      'registers core dependencies outside widgets and resolves singletons',
+      'registers core dependencies, offline storage, and all 13 backend repositories outside widgets',
       () async {
         final config = AppConfig.validated(environmentRaw: 'development');
         final caps = PlatformCapabilities.forPlatform(
@@ -71,10 +88,27 @@ void main() {
         expect(sl.isRegistered<PlatformCapabilities>(), isTrue);
         expect(sl.isRegistered<AccessTokenStore>(), isTrue);
         expect(sl.isRegistered<AuthCredentialStorage>(), isTrue);
+        expect(sl.isRegistered<OfflineMediaStorage>(), isTrue);
+        expect(sl<OfflineMediaStorage>(), isA<NativeOfflineMediaStorage>());
         expect(sl.isRegistered<ApiClient>(), isTrue);
         expect(sl.isRegistered<AuthRefreshCoordinator>(), isTrue);
         expect(sl.isRegistered<AuthApiService>(), isTrue);
         expect(sl.isRegistered<AuthCubit>(), isTrue);
+        expect(sl.isRegistered<HealthRepository>(), isTrue);
+        expect(sl.isRegistered<AccountRepository>(), isTrue);
+        expect(sl.isRegistered<HomeRepository>(), isTrue);
+        expect(sl.isRegistered<SearchRepository>(), isTrue);
+        expect(sl.isRegistered<CatalogRepository>(), isTrue);
+        expect(sl.isRegistered<LyricsRepository>(), isTrue);
+        expect(sl.isRegistered<PlaybackRepository>(), isTrue);
+        expect(sl.isRegistered<DownloadsRepository>(), isTrue);
+        expect(sl.isRegistered<LibraryRepository>(), isTrue);
+        expect(sl.isRegistered<PlaylistsRepository>(), isTrue);
+        expect(sl.isRegistered<HistoryRepository>(), isTrue);
+        expect(sl.isRegistered<RecommendationsRepository>(), isTrue);
+        expect(sl.isRegistered<AnalyticsRepository>(), isTrue);
+        expect(sl.isRegistered<OfflineDownloadCoordinator>(), isTrue);
+        expect(sl.isRegistered<SongPipelineService>(), isTrue);
         expect(
           sl<AuthCredentialStorage>().persistsClientRefreshCredentials,
           isTrue,
@@ -85,6 +119,12 @@ void main() {
         final registeredAuthCubit = sl<AuthCubit>();
         await sl.reset();
         expect(registeredAuthCubit.isClosed, isTrue);
+
+        await configureDependencies(
+          config: config,
+          capabilities: PlatformCapabilities.forPlatform(AppTargetPlatform.web),
+        );
+        expect(sl<OfflineMediaStorage>(), isA<WebOfflineMediaStorage>());
       },
     );
 

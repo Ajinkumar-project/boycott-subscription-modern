@@ -8,8 +8,24 @@ import 'package:boycott_subscription/core/network/auth_refresh_coordinator.dart'
 import 'package:boycott_subscription/core/platform/platform_capabilities.dart';
 import 'package:boycott_subscription/core/storage/auth_credential_storage_factory.dart';
 import 'package:boycott_subscription/core/storage/auth_session_storage.dart';
+import 'package:boycott_subscription/core/storage/offline_media_storage.dart';
+import 'package:boycott_subscription/core/storage/offline_media_storage_factory.dart';
 import 'package:boycott_subscription/core/storage/preferences_storage.dart';
+import 'package:boycott_subscription/features/account/repositories/account_repository.dart';
+import 'package:boycott_subscription/features/analytics/repositories/analytics_repository.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_cubit.dart';
+import 'package:boycott_subscription/features/catalog/repositories/catalog_repository.dart';
+import 'package:boycott_subscription/features/downloads/repositories/downloads_repository.dart';
+import 'package:boycott_subscription/features/downloads/services/offline_download_service.dart';
+import 'package:boycott_subscription/features/health/repositories/health_repository.dart';
+import 'package:boycott_subscription/features/history/repositories/history_repository.dart';
+import 'package:boycott_subscription/features/home/repositories/home_repository.dart';
+import 'package:boycott_subscription/features/library/repositories/library_repository.dart';
+import 'package:boycott_subscription/features/lyrics/repositories/lyrics_repository.dart';
+import 'package:boycott_subscription/features/playback/repositories/playback_repository.dart';
+import 'package:boycott_subscription/features/playlists/repositories/playlists_repository.dart';
+import 'package:boycott_subscription/features/recommendations/repositories/recommendations_repository.dart';
+import 'package:boycott_subscription/features/search/repositories/search_repository.dart';
 import 'package:dio/dio.dart';
 import 'package:just_audio/just_audio.dart';
 
@@ -17,9 +33,6 @@ import 'package:just_audio/just_audio.dart';
 final ServiceLocator sl = ServiceLocator.instance;
 
 /// Lightweight, zero-dependency typed service locator.
-///
-/// Evaluated as a temporary zero-lockfile-drift entry point until Phase 3.2
-/// or a subsequent phase switches to `get_it` if needed.
 class ServiceLocator {
   ServiceLocator._();
 
@@ -133,8 +146,8 @@ final class _FactoryRegistration<T extends Object> extends _Registration<T> {
   T resolve() => _factory();
 }
 
-/// Registers all core foundation dependencies, networking services, and
-/// existing runtime services outside widgets before `runApp`.
+/// Registers all core foundation dependencies, networking services, storage
+/// strategies, backend repositories, and runtime services outside widgets.
 Future<void> configureDependencies({
   required AppConfig config,
   PlatformCapabilities? capabilities,
@@ -145,6 +158,21 @@ Future<void> configureDependencies({
   AuthApiService? authApiService,
   AuthCubit? authCubit,
   PreferencesStorage? preferencesStorage,
+  OfflineMediaStorage? offlineMediaStorage,
+  HealthRepository? healthRepository,
+  AccountRepository? accountRepository,
+  HomeRepository? homeRepository,
+  SearchRepository? searchRepository,
+  CatalogRepository? catalogRepository,
+  LyricsRepository? lyricsRepository,
+  PlaybackRepository? playbackRepository,
+  DownloadsRepository? downloadsRepository,
+  LibraryRepository? libraryRepository,
+  PlaylistsRepository? playlistsRepository,
+  HistoryRepository? historyRepository,
+  RecommendationsRepository? recommendationsRepository,
+  AnalyticsRepository? analyticsRepository,
+  OfflineDownloadCoordinator? offlineDownloadCoordinator,
   AudioPlayer? audioPlayer,
   SongPipelineService? songPipelineService,
 }) async {
@@ -156,11 +184,14 @@ Future<void> configureDependencies({
   final resolvedCredentialStorage =
       authCredentialStorage ??
       createAuthCredentialStorage(resolvedCapabilities);
+  final resolvedOfflineStorage =
+      offlineMediaStorage ?? createOfflineMediaStorage(resolvedCapabilities);
 
   sl.registerSingleton<AppConfig>(config);
   sl.registerSingleton<PlatformCapabilities>(resolvedCapabilities);
   sl.registerSingleton<AccessTokenStore>(resolvedAccessTokenStore);
   sl.registerSingleton<AuthCredentialStorage>(resolvedCredentialStorage);
+  sl.registerSingleton<OfflineMediaStorage>(resolvedOfflineStorage);
 
   final resolvedApiClient =
       apiClient ??
@@ -191,6 +222,65 @@ Future<void> configureDependencies({
     onDispose: (cubit) => cubit.close(),
   );
 
+  // Module repositories sharing the single ApiClient and AuthApiService.
+  sl.registerSingleton<HealthRepository>(
+    healthRepository ?? BackendHealthRepository(apiClient: resolvedApiClient),
+  );
+  sl.registerSingleton<AccountRepository>(
+    accountRepository ??
+        BackendAccountRepository(
+          apiClient: resolvedApiClient,
+          authApiService: resolvedAuthApiService,
+        ),
+  );
+  sl.registerSingleton<HomeRepository>(
+    homeRepository ?? BackendHomeRepository(apiClient: resolvedApiClient),
+  );
+  sl.registerSingleton<SearchRepository>(
+    searchRepository ?? BackendSearchRepository(apiClient: resolvedApiClient),
+  );
+  sl.registerSingleton<CatalogRepository>(
+    catalogRepository ?? BackendCatalogRepository(apiClient: resolvedApiClient),
+  );
+  final resolvedLyricsRepository =
+      lyricsRepository ?? BackendLyricsRepository(apiClient: resolvedApiClient);
+  sl.registerSingleton<LyricsRepository>(resolvedLyricsRepository);
+  sl.registerSingleton<PlaybackRepository>(
+    playbackRepository ??
+        BackendPlaybackRepository(apiClient: resolvedApiClient),
+  );
+  final resolvedDownloadsRepository =
+      downloadsRepository ??
+      BackendDownloadsRepository(apiClient: resolvedApiClient);
+  sl.registerSingleton<DownloadsRepository>(resolvedDownloadsRepository);
+  sl.registerSingleton<LibraryRepository>(
+    libraryRepository ?? BackendLibraryRepository(apiClient: resolvedApiClient),
+  );
+  sl.registerSingleton<PlaylistsRepository>(
+    playlistsRepository ??
+        BackendPlaylistsRepository(apiClient: resolvedApiClient),
+  );
+  sl.registerSingleton<HistoryRepository>(
+    historyRepository ?? BackendHistoryRepository(apiClient: resolvedApiClient),
+  );
+  sl.registerSingleton<RecommendationsRepository>(
+    recommendationsRepository ??
+        BackendRecommendationsRepository(apiClient: resolvedApiClient),
+  );
+  sl.registerSingleton<AnalyticsRepository>(
+    analyticsRepository ??
+        BackendAnalyticsRepository(apiClient: resolvedApiClient),
+  );
+
+  sl.registerSingleton<OfflineDownloadCoordinator>(
+    offlineDownloadCoordinator ??
+        OfflineDownloadCoordinator(
+          downloadsRepository: resolvedDownloadsRepository,
+          lyricsRepository: resolvedLyricsRepository,
+          offlineStorage: resolvedOfflineStorage,
+        ),
+  );
+
   if (preferencesStorage != null) {
     sl.registerSingleton<PreferencesStorage>(preferencesStorage);
   }
@@ -207,6 +297,8 @@ Future<void> configureDependencies({
   if (songPipelineService != null) {
     sl.registerSingleton<SongPipelineService>(songPipelineService);
   } else {
-    sl.registerLazySingleton<SongPipelineService>(SongPipelineService.new);
+    sl.registerLazySingleton<SongPipelineService>(
+      () => SongPipelineService(offlineStorage: resolvedOfflineStorage),
+    );
   }
 }

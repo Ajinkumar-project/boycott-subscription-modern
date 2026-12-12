@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 /// Sanitizes HTTP headers, URLs, and request/response payloads before logging
 /// so credentials, tokens, cookies, and signed stream tickets are never leaked.
@@ -99,6 +100,12 @@ abstract final class NetworkLogSanitizer {
         }
       });
       return result;
+    }
+    if (data is Uint8List) {
+      return '[BINARY ${data.length} bytes]';
+    }
+    if (data is List<int>) {
+      return '[BINARY ${data.length} bytes]';
     }
     if (data is List) {
       return data.map(sanitizePayload).toList(growable: false);

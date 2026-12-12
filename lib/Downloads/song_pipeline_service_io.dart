@@ -1,5 +1,5 @@
-import 'dart:io';
-
+import 'package:boycott_subscription/core/storage/offline_media_storage.dart';
+import 'package:boycott_subscription/core/storage/offline_media_storage_io.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_taglib/flutter_taglib.dart' as taglib;
@@ -14,16 +14,36 @@ class Picture {
 }
 
 class SongPipelineService {
-  final Dio _dio = Dio();
-  final MediaStore _mediaStore = MediaStore();
+  SongPipelineService({
+    OfflineMediaStorage? offlineStorage,
+    Dio? dio,
+    MediaStore? mediaStore,
+  }) : _offlineStorage = offlineStorage ?? NativeOfflineMediaStorage(),
+       _dio = dio ?? Dio(),
+       _mediaStore = mediaStore;
 
-  Future<String> downloadToTemp(String url, String filename) async {
+  final OfflineMediaStorage _offlineStorage;
+  final Dio _dio;
+  MediaStore? _mediaStore;
+
+  OfflineMediaStorage get offlineStorage => _offlineStorage;
+  MediaStore get _resolvedMediaStore => _mediaStore ??= MediaStore();
+
+  Future<String> downloadToTemp(
+    String url,
+    String filename, {
+    CancelToken? cancelToken,
+    ProgressCallback? onReceiveProgress,
+  }) async {
     final tempDir = await getTemporaryDirectory();
-    final path = '${tempDir.path}/$filename.m4a';
+    final safeName = OfflinePathSanitizer.sanitizeSegment(filename);
+    final path = '${tempDir.path}/$safeName.m4a';
 
     await _dio.download(
       url,
       path,
+      cancelToken: cancelToken,
+      onReceiveProgress: onReceiveProgress,
       options: Options(
         followRedirects: true,
         receiveTimeout: const Duration(minutes: 5),
@@ -34,17 +54,24 @@ class SongPipelineService {
     return path;
   }
 
-  Future<Picture?> fetchArtworkBytes(String? imageurl) async {
+  Future<Picture?> fetchArtworkBytes(
+    String? imageurl, {
+    CancelToken? cancelToken,
+  }) async {
     if (imageurl == null || imageurl.isEmpty) {
       return null;
-    } else {
-      final responce = await _dio.get(
-        imageurl,
-        options: Options(responseType: ResponseType.bytes),
-      );
-      final bytes = Uint8List.fromList(responce.data);
-      return Picture(mimeType: _detectImageMimeType(bytes), data: bytes);
     }
+    final response = await _dio.get<List<int>>(
+      imageurl,
+      cancelToken: cancelToken,
+      options: Options(responseType: ResponseType.bytes),
+    );
+    final data = response.data;
+    if (data == null || data.isEmpty) {
+      return null;
+    }
+    final bytes = data is Uint8List ? data : Uint8List.fromList(data);
+    return Picture(mimeType: _detectImageMimeType(bytes), data: bytes);
   }
 
   Future<void> tagfile({
@@ -101,10 +128,10 @@ class SongPipelineService {
   }
 
   Future<String> saveToDownloads(String filePath) async {
-    final uri = await _mediaStore.saveFile(
+    final uri = await _resolvedMediaStore.saveFile(
       tempFilePath: filePath,
       dirType: DirType.download,
-      dirName: DirName.download, // optional subfolder
+      dirName: DirName.download,
     );
 
     return uri.toString();
@@ -113,21 +140,30 @@ class SongPipelineService {
   Future<String> writeLrcToTemp({
     required String title,
     required String lrcContent,
+    String? providerId,
   }) async {
-    final tempDir = await getTemporaryDirectory();
+    final trimmed = lrcContent.trim();
+    if (trimmed.isEmpty || trimmed == 'null') {
+      return '';
+    }
+    final key = (providerId != null && providerId.trim().isNotEmpty)
+        ? providerId.trim()
+        : OfflinePathSanitizer.safeTrackId(title);
 
-    final lrcPath = '${tempDir.path}/$title.lrc';
-
-    final file = File(lrcPath);
-    await file.writeAsString(lrcContent, flush: true);
-    debugPrint('LRC path: $lrcPath');
-    debugPrint('LRC size: ${await File(lrcPath).length()}');
-
-    return saveLrcToMusicFolder(lrcPath);
+    await _offlineStorage.saveLyricsSidecar(
+      key,
+      OfflineLyricsPayload(
+        content: trimmed,
+        format: OfflineLyricsFormat.lrc,
+        filename: '${OfflinePathSanitizer.sanitizeSegment(title)}.lrc',
+      ),
+    );
+    final record = await _offlineStorage.getTrack(key);
+    return record?.lyricsLocation ?? key;
   }
 
   Future<String> saveLrcToMusicFolder(String tempLrcPath) async {
-    final uri = await _mediaStore.saveFile(
+    final uri = await _resolvedMediaStore.saveFile(
       tempFilePath: tempLrcPath,
       dirType: DirType.download,
       dirName: DirName.download,
@@ -149,24 +185,84 @@ class SongPipelineService {
     int? track,
     int? totalTrack,
     required String artworkUrl,
+    String? providerId,
+    CancelToken? cancelToken,
+    ProgressCallback? onReceiveProgress,
   }) async {
-    final tempPath = await downloadToTemp(audioUrl, filename);
+    final key = (providerId != null && providerId.trim().isNotEmpty)
+        ? providerId.trim()
+        : OfflinePathSanitizer.safeTrackId(title);
 
-    print(tempPath);
-    final artwork = await fetchArtworkBytes(artworkUrl);
-    await tagfile(
-      title: title,
-      artist: artist,
-      album: album,
-      albumartist: albumArtist,
-      filePath: tempPath,
-      genre: genre,
-      track: track,
-      totaltrack: totalTrack,
-      artworkBytes: artwork,
-      year: year,
+    final existing = await _offlineStorage.resolveAudioLocation(key);
+    if (existing != null) {
+      return existing;
+    }
+    final existingByTitle = await _offlineStorage.resolveAudioLocationByTitle(
+      title,
     );
-    return await saveToDownloads(tempPath);
+    if (existingByTitle != null) {
+      return existingByTitle;
+    }
+
+    final stageHandle = await _offlineStorage.beginStagedAudio(
+      key,
+      extension: 'm4a',
+    );
+    try {
+      await _dio.download(
+        audioUrl,
+        stageHandle.stagingLocation,
+        cancelToken: cancelToken,
+        onReceiveProgress: onReceiveProgress,
+        options: Options(
+          followRedirects: true,
+          receiveTimeout: const Duration(minutes: 5),
+          sendTimeout: const Duration(minutes: 5),
+        ),
+      );
+
+      Picture? artwork;
+      try {
+        artwork = await fetchArtworkBytes(artworkUrl, cancelToken: cancelToken);
+      } on DioException catch (e) {
+        if (e.type == DioExceptionType.cancel) {
+          rethrow;
+        }
+        // Cover art failure should not block offline audio persistence.
+      }
+
+      if (taglib.TagLibFile.isSupported) {
+        await tagfile(
+          title: title,
+          artist: artist,
+          album: album,
+          albumartist: albumArtist,
+          filePath: stageHandle.stagingLocation,
+          genre: genre,
+          track: track,
+          totaltrack: totalTrack,
+          artworkBytes: artwork,
+          year: year,
+        );
+      }
+
+      final record = await _offlineStorage.commitStagedAudio(
+        stageHandle,
+        metadata: OfflineTrackMetadata(
+          providerId: key,
+          title: title,
+          artist: artist,
+          album: album,
+          container: 'm4a',
+          baseFilename: OfflinePathSanitizer.sanitizeSegment(filename),
+          createdAt: DateTime.now().toUtc(),
+        ),
+      );
+      return record.audioLocation;
+    } catch (_) {
+      await _offlineStorage.abortStagedAudio(stageHandle);
+      rethrow;
+    }
   }
 }
 

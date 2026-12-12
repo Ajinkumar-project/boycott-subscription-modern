@@ -4,6 +4,11 @@ import 'package:boycott_subscription/Downloads/download_lookup.dart';
 import 'package:boycott_subscription/Downloads/song_pipeline_service.dart';
 import 'package:boycott_subscription/Lyrics/id&lrc_convertor.dart';
 import 'package:boycott_subscription/Lyrics/lyric_provider.dart';
+import 'package:boycott_subscription/core/network/models/catalog_models.dart';
+import 'package:boycott_subscription/core/storage/offline_media_storage.dart';
+import 'package:boycott_subscription/features/account/models/user_preferences.dart';
+import 'package:boycott_subscription/features/downloads/services/offline_download_service.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hive/hive.dart';
 import 'package:just_audio/just_audio.dart';
@@ -145,29 +150,135 @@ enum DownloadState { notDownloaded, downloading, downloaded, failed }
 
 class SongDownloadStatus {
   final DownloadState status;
+  final double? progress;
+  final String? errorMessage;
+  final String? activeProviderId;
 
-  const SongDownloadStatus({required this.status});
+  const SongDownloadStatus({
+    required this.status,
+    this.progress,
+    this.errorMessage,
+    this.activeProviderId,
+  });
 
   factory SongDownloadStatus.initial() {
-    return SongDownloadStatus(status: DownloadState.notDownloaded);
+    return const SongDownloadStatus(status: DownloadState.notDownloaded);
   }
 }
 
 class SongDownloads extends Cubit<SongDownloadStatus> {
   final SongPipelineService service;
+  final OfflineMediaStorage? offlineStorage;
+  final OfflineDownloadCoordinator? downloadCoordinator;
 
-  SongDownloads(this.service) : super(SongDownloadStatus.initial());
+  CancelToken? _activeCancelToken;
+  final Set<String> _inFlightKeys = <String>{};
 
-  /// Check if song already exists
-  Future<void> checkIfDownloaded(String title) async {
-    final exists = await isTrackDownloadedLocally(title);
-    if (exists == null) {
+  SongDownloads(this.service, {this.offlineStorage, this.downloadCoordinator})
+    : super(SongDownloadStatus.initial());
+
+  OfflineMediaStorage get _storage => offlineStorage ?? service.offlineStorage;
+
+  /// Checks if song already exists in app-managed [OfflineMediaStorage] or
+  /// non-destructive legacy storage.
+  Future<void> checkIfDownloaded(String title, {String? providerId}) async {
+    if (state.status == DownloadState.downloading) {
       return;
     }
-    if (exists == true) {
-      emit(SongDownloadStatus(status: DownloadState.downloaded));
-    } else {
-      emit(SongDownloadStatus(status: DownloadState.notDownloaded));
+    final exists = await isTrackDownloadedLocally(
+      title,
+      providerId: providerId,
+      storage: _storage,
+    );
+    if (isClosed || exists == null) {
+      return;
+    }
+    final nextStatus = exists
+        ? DownloadState.downloaded
+        : DownloadState.notDownloaded;
+    if (state.status != nextStatus) {
+      emit(SongDownloadStatus(status: nextStatus));
+    }
+  }
+
+  /// Cancels any active in-flight download and cleans up staged `.part` data.
+  void cancelActiveDownload() {
+    _activeCancelToken?.cancel('Cancelled by user.');
+    _activeCancelToken = null;
+  }
+
+  /// Downloads backend-managed track + optional lyrics sidecar via
+  /// [OfflineDownloadCoordinator].
+  Future<void> downloadBackendTrack({
+    required String providerId,
+    PlaybackQuality? quality,
+    NormalizedSong? fallbackSong,
+  }) async {
+    final coordinator = downloadCoordinator;
+    if (coordinator == null) {
+      throw StateError(
+        'OfflineDownloadCoordinator is not configured for SongDownloads.',
+      );
+    }
+    if (_inFlightKeys.contains(providerId)) {
+      return;
+    }
+    _inFlightKeys.add(providerId);
+    final cancelToken = CancelToken();
+    _activeCancelToken = cancelToken;
+
+    try {
+      emit(
+        SongDownloadStatus(
+          status: DownloadState.downloading,
+          progress: 0,
+          activeProviderId: providerId,
+        ),
+      );
+      await coordinator.downloadTrack(
+        providerId: providerId,
+        quality: quality,
+        fallbackSong: fallbackSong,
+        cancelToken: cancelToken,
+        onProgress: (progress) {
+          if (!isClosed) {
+            emit(
+              SongDownloadStatus(
+                status: DownloadState.downloading,
+                progress: progress,
+                activeProviderId: providerId,
+              ),
+            );
+          }
+        },
+      );
+      if (!isClosed) {
+        emit(
+          SongDownloadStatus(
+            status: DownloadState.downloaded,
+            progress: 1,
+            activeProviderId: providerId,
+          ),
+        );
+      }
+    } catch (error) {
+      if (!isClosed) {
+        final nextStatus = cancelToken.isCancelled
+            ? DownloadState.notDownloaded
+            : DownloadState.failed;
+        emit(
+          SongDownloadStatus(
+            status: nextStatus,
+            errorMessage: cancelToken.isCancelled ? null : error.toString(),
+            activeProviderId: providerId,
+          ),
+        );
+      }
+    } finally {
+      _inFlightKeys.remove(providerId);
+      if (identical(_activeCancelToken, cancelToken)) {
+        _activeCancelToken = null;
+      }
     }
   }
 
@@ -182,9 +293,46 @@ class SongDownloads extends Cubit<SongDownloadStatus> {
     required String language,
     required String year,
     required String imageUrl,
+    String? providerId,
   }) async {
+    final trackKey = (providerId != null && providerId.trim().isNotEmpty)
+        ? providerId.trim()
+        : OfflinePathSanitizer.safeTrackId(title);
+
+    if (_inFlightKeys.contains(trackKey)) {
+      return;
+    }
+
+    final alreadyDownloaded = await isTrackDownloadedLocally(
+      title,
+      providerId: providerId,
+      storage: _storage,
+    );
+    if (alreadyDownloaded == true) {
+      if (!isClosed && state.status != DownloadState.downloaded) {
+        emit(
+          SongDownloadStatus(
+            status: DownloadState.downloaded,
+            progress: 1,
+            activeProviderId: trackKey,
+          ),
+        );
+      }
+      return;
+    }
+
+    _inFlightKeys.add(trackKey);
+    final cancelToken = CancelToken();
+    _activeCancelToken = cancelToken;
+
     try {
-      emit(const SongDownloadStatus(status: DownloadState.downloading));
+      emit(
+        SongDownloadStatus(
+          status: DownloadState.downloading,
+          progress: 0,
+          activeProviderId: trackKey,
+        ),
+      );
 
       // 1️⃣ Audio + metadata
       await service.processSong(
@@ -197,30 +345,80 @@ class SongDownloads extends Cubit<SongDownloadStatus> {
         genre: language,
         year: parseYear(year),
         artworkUrl: imageUrl,
+        providerId: trackKey,
+        cancelToken: cancelToken,
+        onReceiveProgress: (received, total) {
+          if (!isClosed && total > 0) {
+            emit(
+              SongDownloadStatus(
+                status: DownloadState.downloading,
+                progress: received / total,
+                activeProviderId: trackKey,
+              ),
+            );
+          }
+        },
       );
 
-      // 2️⃣ Lyrics
-
-      Future fetchlrc() async {
-        final lrc = await fetchLyricLinesFromTitleArtist3(
-          title,
-          primaryArtist.length >= 15 ? language : primaryArtist,
-        );
-        if (lrc.toString() == "null") {
-          final lyx = await fetchLyricsFromQuery1(title);
-          return lyx;
+      // 2️⃣ Lyrics (missing lyrics never fail audio download)
+      try {
+        Future<dynamic> fetchlrc() async {
+          final lrc = await fetchLyricLinesFromTitleArtist3(
+            title,
+            primaryArtist.length >= 15 ? language : primaryArtist,
+          );
+          if (lrc.toString() == "null") {
+            final lyx = await fetchLyricsFromQuery1(title);
+            return lyx;
+          }
+          return lrc;
         }
-        return lrc;
+
+        final lrc = await fetchlrc();
+        if (lrc is String && lrc.trim().isNotEmpty) {
+          await service.writeLrcToTemp(
+            title: title,
+            lrcContent: lrc,
+            providerId: trackKey,
+          );
+        }
+      } catch (_) {
+        // Gracefully skip lyrics when unavailable.
       }
 
-      final lrc = await fetchlrc();
-
-      await service.writeLrcToTemp(title: title, lrcContent: lrc.toString());
-
-      emit(const SongDownloadStatus(status: DownloadState.downloaded));
+      if (!isClosed) {
+        emit(
+          SongDownloadStatus(
+            status: DownloadState.downloaded,
+            progress: 1,
+            activeProviderId: trackKey,
+          ),
+        );
+      }
     } catch (e) {
-      emit(const SongDownloadStatus(status: DownloadState.failed));
+      if (!isClosed) {
+        emit(
+          SongDownloadStatus(
+            status: cancelToken.isCancelled
+                ? DownloadState.notDownloaded
+                : DownloadState.failed,
+            errorMessage: cancelToken.isCancelled ? null : e.toString(),
+            activeProviderId: trackKey,
+          ),
+        );
+      }
+    } finally {
+      _inFlightKeys.remove(trackKey);
+      if (identical(_activeCancelToken, cancelToken)) {
+        _activeCancelToken = null;
+      }
     }
+  }
+
+  @override
+  Future<void> close() {
+    cancelActiveDownload();
+    return super.close();
   }
 }
 

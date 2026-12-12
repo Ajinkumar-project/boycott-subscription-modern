@@ -207,10 +207,47 @@ class ApiClient {
     Map<String, dynamic>? headers,
     ResponseType responseType = ResponseType.json,
     CancelToken? cancelToken,
+    ProgressCallback? onReceiveProgress,
     Options? options,
   }) async {
     try {
       final uri = config.buildApiUri(path);
+      final effectiveOptions = _mergeOptions(
+        options: options,
+        method: method,
+        requiresAuth: requiresAuth,
+        headers: headers,
+        responseType: responseType,
+      );
+
+      return await _dio.request<T>(
+        uri.toString(),
+        data: data,
+        queryParameters: queryParameters,
+        options: effectiveOptions,
+        cancelToken: cancelToken,
+        onReceiveProgress: onReceiveProgress,
+      );
+    } catch (error, stackTrace) {
+      throw AppFailureMapper.mapError(error, stackTrace);
+    }
+  }
+
+  /// Executes a raw request against a pre-resolved [uri] (such as a signed
+  /// playback stream URL returned by `POST /api/playback/resolve/`) without
+  /// rewriting path or query parameters.
+  Future<Response<T>> requestRawUri<T>(
+    String method,
+    Uri uri, {
+    dynamic data,
+    bool requiresAuth = true,
+    Map<String, dynamic>? headers,
+    ResponseType responseType = ResponseType.json,
+    CancelToken? cancelToken,
+    ProgressCallback? onReceiveProgress,
+    Options? options,
+  }) async {
+    try {
       final effectiveOptions = _mergeOptions(
         options: options,
         method: method,
@@ -224,6 +261,7 @@ class ApiClient {
         data: data,
         options: effectiveOptions,
         cancelToken: cancelToken,
+        onReceiveProgress: onReceiveProgress,
       );
     } catch (error, stackTrace) {
       throw AppFailureMapper.mapError(error, stackTrace);

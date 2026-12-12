@@ -4,7 +4,9 @@ import 'package:boycott_subscription/Bloc/bloc_model.dart';
 import 'package:boycott_subscription/Downloads/song_pipeline_service.dart';
 import 'package:boycott_subscription/Ui/home.dart';
 import 'package:boycott_subscription/app/di/injection.dart';
+import 'package:boycott_subscription/core/storage/offline_media_storage.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_cubit.dart';
+import 'package:boycott_subscription/features/downloads/services/offline_download_service.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:material_ui/material_ui.dart';
@@ -19,17 +21,31 @@ class BoycottAppScope extends StatelessWidget {
     super.key,
     required this.songPipelineService,
     this.authCubit,
+    this.offlineStorage,
+    this.downloadCoordinator,
     required this.child,
   });
 
   final SongPipelineService songPipelineService;
   final AuthCubit? authCubit;
+  final OfflineMediaStorage? offlineStorage;
+  final OfflineDownloadCoordinator? downloadCoordinator;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     final resolvedAuthCubit =
         authCubit ?? (sl.isRegistered<AuthCubit>() ? sl<AuthCubit>() : null);
+    final resolvedOfflineStorage =
+        offlineStorage ??
+        (sl.isRegistered<OfflineMediaStorage>()
+            ? sl<OfflineMediaStorage>()
+            : null);
+    final resolvedCoordinator =
+        downloadCoordinator ??
+        (sl.isRegistered<OfflineDownloadCoordinator>()
+            ? sl<OfflineDownloadCoordinator>()
+            : null);
 
     return MultiBlocProvider(
       providers: [
@@ -51,7 +67,11 @@ class BoycottAppScope extends StatelessWidget {
         BlocProvider<Seeker>(create: (BuildContext context) => Seeker()),
         BlocProvider<Lyrices>(create: (BuildContext context) => Lyrices()),
         BlocProvider<SongDownloads>(
-          create: (BuildContext context) => SongDownloads(songPipelineService),
+          create: (BuildContext context) => SongDownloads(
+            songPipelineService,
+            offlineStorage: resolvedOfflineStorage,
+            downloadCoordinator: resolvedCoordinator,
+          ),
         ),
       ],
       child: child,
