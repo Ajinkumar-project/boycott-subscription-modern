@@ -1,8 +1,12 @@
 import 'package:boycott_subscription/Bloc/bloc_model.dart';
 import 'package:boycott_subscription/Song_Data/playingSong.dart';
+import 'package:boycott_subscription/Ui/history_page.dart';
+import 'package:boycott_subscription/Ui/library_page.dart';
 import 'package:boycott_subscription/Ui/miniPlayer.dart';
 import 'package:boycott_subscription/Ui/player_page.dart';
+import 'package:boycott_subscription/Ui/playlists_page.dart';
 import 'package:boycott_subscription/Ui/search.dart';
+import 'package:boycott_subscription/Ui/user_playlist_detail_page.dart';
 import 'package:boycott_subscription/app/di/injection.dart';
 import 'package:boycott_subscription/core/network/models/catalog_models.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_cubit.dart';
@@ -11,6 +15,9 @@ import 'package:boycott_subscription/features/catalog/repositories/catalog_repos
 import 'package:boycott_subscription/features/catalog/utils/catalog_item_helpers.dart';
 import 'package:boycott_subscription/features/home/cubit/home_cubit.dart';
 import 'package:boycott_subscription/features/home/cubit/home_state.dart';
+import 'package:boycott_subscription/features/library/cubit/library_cubit.dart';
+import 'package:boycott_subscription/features/library/cubit/library_state.dart';
+import 'package:boycott_subscription/features/playlists/cubit/playlists_cubit.dart';
 import 'package:boycott_subscription/features/search/cubit/search_cubit.dart';
 import 'package:boycott_subscription/main.dart';
 import 'package:boycott_subscription/Song_Data/playlist_collection.dart';
@@ -33,6 +40,8 @@ class _HomeState extends State<Home> {
   bool _initialized = false;
   HomeCubit? _homeCubit;
   AuthCubit? _authCubit;
+  LibraryCubit? _libraryCubit;
+  PlaylistsCubit? _playlistsCubit;
 
   static T? _maybeRead<T extends Object>(BuildContext context) {
     try {
@@ -55,9 +64,17 @@ class _HomeState extends State<Home> {
     _authCubit =
         _maybeRead<AuthCubit>(context) ??
         (sl.isRegistered<AuthCubit>() ? sl<AuthCubit>() : null);
+    _libraryCubit =
+        _maybeRead<LibraryCubit>(context) ??
+        (sl.isRegistered<LibraryCubit>() ? sl<LibraryCubit>() : null);
+    _playlistsCubit =
+        _maybeRead<PlaylistsCubit>(context) ??
+        (sl.isRegistered<PlaylistsCubit>() ? sl<PlaylistsCubit>() : null);
 
     if (_authCubit?.state is AuthAuthenticated) {
       _homeCubit?.loadInitial();
+      _libraryCubit?.loadLibrary();
+      _playlistsCubit?.loadPlaylists();
     }
   }
 
@@ -348,6 +365,56 @@ class _HomeState extends State<Home> {
       );
     }
 
+    if (homeState.userPlaylists.isNotEmpty) {
+      widgets.add(_buildSectionTitle('Your Playlists', activeColor));
+      widgets.add(
+        SizedBox(
+          height: 290,
+          child: GridView.builder(
+            scrollDirection: Axis.horizontal,
+            itemCount: homeState.userPlaylists.length,
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              mainAxisExtent: 200,
+              crossAxisCount: 1,
+            ),
+            itemBuilder: (context, index) {
+              final playlist = homeState.userPlaylists[index];
+              return GestureDetector(
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => UserPlaylistDetailPage(
+                        playlistId: playlist.id,
+                        player: widget.player,
+                        initialPlaylist: playlist,
+                      ),
+                    ),
+                  );
+                },
+                child: Column(
+                  children: [
+                    _buildCardArtwork(playlist.coverImage, activeColor),
+                    Text(
+                      playlist.title,
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Color(activeColor),
+                        fontWeight: FontWeight.bold,
+                        fontSize: 18,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+      );
+    }
+
     return widgets;
   }
 
@@ -382,67 +449,135 @@ class _HomeState extends State<Home> {
                             "Active Color",
                             style: TextStyle(color: Color(activeColor)),
                           ),
-                          trailing: DropdownButton(
-                            dropdownColor: isdark
-                                ? Colors.black
-                                : Colors.purple[50],
-                            underline: Container(
-                              height: 0,
-                              color: Color(activeColor),
+                          trailing: SizedBox(
+                            width: 150,
+                            child: DropdownButton<int>(
+                              isExpanded: true,
+                              dropdownColor: isdark
+                                  ? Colors.black
+                                  : Colors.purple[50],
+                              underline: Container(
+                                height: 0,
+                                color: Color(activeColor),
+                              ),
+                              value: activeColor,
+                              items: [
+                                DropdownMenuItem(
+                                  value: Colors.pinkAccent.toARGB32(),
+                                  child: Text(
+                                    "PinkAccent",
+                                    style: TextStyle(color: Colors.pinkAccent),
+                                  ),
+                                ),
+                                DropdownMenuItem(
+                                  value: Colors.redAccent.toARGB32(),
+                                  child: Text(
+                                    "RedAccent",
+                                    style: TextStyle(color: Colors.redAccent),
+                                  ),
+                                ),
+                                DropdownMenuItem(
+                                  value: Colors.indigoAccent.toARGB32(),
+                                  child: Text(
+                                    "indigoAccent",
+                                    style: TextStyle(
+                                      color: Colors.indigoAccent,
+                                    ),
+                                  ),
+                                ),
+                                DropdownMenuItem(
+                                  value: Colors.deepPurpleAccent.toARGB32(),
+                                  child: Text(
+                                    "deepPurpleAccent",
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: Colors.deepPurpleAccent,
+                                    ),
+                                  ),
+                                ),
+                                DropdownMenuItem(
+                                  value: Colors.cyanAccent.toARGB32(),
+                                  child: Text(
+                                    "cyanAccent",
+                                    style: TextStyle(color: Colors.cyanAccent),
+                                  ),
+                                ),
+                                DropdownMenuItem(
+                                  value: Colors.greenAccent.shade400.toARGB32(),
+                                  child: Text(
+                                    "greenAccent",
+                                    style: TextStyle(
+                                      color: Colors.greenAccent.shade400,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                              onChanged: (n) {
+                                context.read<ActiveColor>().activeColor(n!);
+                              },
                             ),
-                            value: activeColor,
-                            items: [
-                              DropdownMenuItem(
-                                value: Colors.pinkAccent.toARGB32(),
-                                child: Text(
-                                  "PinkAccent",
-                                  style: TextStyle(color: Colors.pinkAccent),
-                                ),
-                              ),
-                              DropdownMenuItem(
-                                value: Colors.redAccent.toARGB32(),
-                                child: Text(
-                                  "RedAccent",
-                                  style: TextStyle(color: Colors.redAccent),
-                                ),
-                              ),
-                              DropdownMenuItem(
-                                value: Colors.indigoAccent.toARGB32(),
-                                child: Text(
-                                  "indigoAccent",
-                                  style: TextStyle(color: Colors.indigoAccent),
-                                ),
-                              ),
-                              DropdownMenuItem(
-                                value: Colors.deepPurpleAccent.toARGB32(),
-                                child: Text(
-                                  "deepPurpleAccent",
-                                  style: TextStyle(
-                                    color: Colors.deepPurpleAccent,
-                                  ),
-                                ),
-                              ),
-                              DropdownMenuItem(
-                                value: Colors.cyanAccent.toARGB32(),
-                                child: Text(
-                                  "cyanAccent",
-                                  style: TextStyle(color: Colors.cyanAccent),
-                                ),
-                              ),
-                              DropdownMenuItem(
-                                value: Colors.greenAccent.shade400.toARGB32(),
-                                child: Text(
-                                  "greenAccent",
-                                  style: TextStyle(
-                                    color: Colors.greenAccent.shade400,
-                                  ),
-                                ),
-                              ),
-                            ],
-                            onChanged: (n) {
-                              context.read<ActiveColor>().activeColor(n!);
-                            },
                           ),
+                        ),
+                        const Divider(),
+                        ListTile(
+                          leading: Icon(
+                            Icons.library_music,
+                            color: Color(activeColor),
+                          ),
+                          title: Text(
+                            'Personal Library',
+                            style: TextStyle(color: Color(activeColor)),
+                          ),
+                          onTap: () {
+                            Navigator.pop(context);
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) =>
+                                    LibraryPage(player: widget.player),
+                              ),
+                            );
+                          },
+                        ),
+                        ListTile(
+                          leading: Icon(
+                            Icons.queue_music,
+                            color: Color(activeColor),
+                          ),
+                          title: Text(
+                            'My Playlists',
+                            style: TextStyle(color: Color(activeColor)),
+                          ),
+                          onTap: () {
+                            Navigator.pop(context);
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) =>
+                                    PlaylistsPage(player: widget.player),
+                              ),
+                            );
+                          },
+                        ),
+                        ListTile(
+                          leading: Icon(
+                            Icons.history,
+                            color: Color(activeColor),
+                          ),
+                          title: Text(
+                            'Listening History',
+                            style: TextStyle(color: Color(activeColor)),
+                          ),
+                          onTap: () {
+                            Navigator.pop(context);
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) =>
+                                    HistoryPage(player: widget.player),
+                              ),
+                            );
+                          },
                         ),
                       ],
                     );
@@ -525,6 +660,8 @@ class _HomeState extends State<Home> {
           previous is! AuthAuthenticated && current is AuthAuthenticated,
       listener: (context, state) {
         _homeCubit?.loadInitial();
+        _libraryCubit?.loadLibrary();
+        _playlistsCubit?.loadPlaylists();
       },
       child: scaffold,
     );
@@ -632,14 +769,30 @@ class _HomeState extends State<Home> {
                             fontSize: 20,
                           ),
                         ),
-                        Text(
-                          "Song Count- ${favoriteSongs.length}",
-                          style: TextStyle(
-                            color: Color(activeColor),
-                            fontWeight: FontWeight.bold,
-                            fontSize: 18,
+                        if (_libraryCubit != null &&
+                            _authCubit?.state is AuthAuthenticated)
+                          BlocBuilder<LibraryCubit, LibraryState>(
+                            bloc: _libraryCubit,
+                            builder: (context, libraryState) {
+                              return Text(
+                                "Song Count- ${libraryState.favorites.length}",
+                                style: TextStyle(
+                                  color: Color(activeColor),
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 18,
+                                ),
+                              );
+                            },
+                          )
+                        else
+                          Text(
+                            "Song Count- ${favoriteSongs.length}",
+                            style: TextStyle(
+                              color: Color(activeColor),
+                              fontWeight: FontWeight.bold,
+                              fontSize: 18,
+                            ),
                           ),
-                        ),
                       ],
                     ),
                   ),

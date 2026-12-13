@@ -4,14 +4,18 @@ import 'package:boycott_subscription/Models/song_model.dart';
 import 'package:boycott_subscription/Song_Data/playingSong.dart';
 import 'package:boycott_subscription/Ui/miniPlayer.dart';
 import 'package:boycott_subscription/Ui/player_page.dart';
+import 'package:boycott_subscription/Ui/playlist_picker_dialog.dart';
 import 'package:boycott_subscription/app/di/injection.dart';
 import 'package:boycott_subscription/core/network/models/catalog_models.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_cubit.dart';
+import 'package:boycott_subscription/features/auth/cubit/auth_state.dart';
 import 'package:boycott_subscription/features/catalog/cubit/catalog_detail_status.dart';
 import 'package:boycott_subscription/features/catalog/cubit/provider_playlist_detail_cubit.dart';
 import 'package:boycott_subscription/features/catalog/cubit/provider_playlist_detail_state.dart';
 import 'package:boycott_subscription/features/catalog/repositories/catalog_repository.dart';
 import 'package:boycott_subscription/features/catalog/utils/catalog_item_helpers.dart';
+import 'package:boycott_subscription/features/library/cubit/library_cubit.dart';
+import 'package:boycott_subscription/features/library/cubit/library_state.dart';
 import 'package:boycott_subscription/features/library/repositories/library_repository.dart';
 import 'package:boycott_subscription/features/playback/bloc/player_bloc.dart';
 import 'package:boycott_subscription/features/playback/bloc/player_event.dart';
@@ -48,6 +52,8 @@ class _SongListViewState extends State<SongListView> {
   final HtmlUnescape _unescape = HtmlUnescape();
   ProviderPlaylistDetailCubit? _ownedPlaylistCubit;
   ProviderPlaylistDetailCubit? _activePlaylistCubit;
+  LibraryCubit? _libraryCubit;
+  AuthCubit? _authCubit;
   Future<List<JioSaavnSong>>? _legacyFallbackFuture;
   bool _initialized = false;
 
@@ -67,6 +73,19 @@ class _SongListViewState extends State<SongListView> {
     }
     _initialized = true;
 
+    _authCubit =
+        _maybeRead<AuthCubit>(context) ??
+        (sl.isRegistered<AuthCubit>() ? sl<AuthCubit>() : null);
+    _libraryCubit =
+        _maybeRead<LibraryCubit>(context) ??
+        (sl.isRegistered<LibraryCubit>() ? sl<LibraryCubit>() : null);
+
+    if (widget.playlistid == 'FAV' &&
+        _libraryCubit != null &&
+        _authCubit?.state is AuthAuthenticated) {
+      _libraryCubit!.loadLibrary();
+    }
+
     if (widget.playlistid != 'FAV' && widget.playlistid != 'Search') {
       final providedCubit =
           widget.playlistDetailCubit ??
@@ -84,9 +103,7 @@ class _SongListViewState extends State<SongListView> {
           libraryRepository: sl.isRegistered<LibraryRepository>()
               ? sl<LibraryRepository>()
               : null,
-          authCubit:
-              _maybeRead<AuthCubit>(context) ??
-              (sl.isRegistered<AuthCubit>() ? sl<AuthCubit>() : null),
+          authCubit: _authCubit,
           playerBloc:
               _maybeRead<PlayerBloc>(context) ??
               (sl.isRegistered<PlayerBloc>() ? sl<PlayerBloc>() : null),
@@ -235,84 +252,251 @@ class _SongListViewState extends State<SongListView> {
                     ),
                   ),
                 ),
-                body: FutureBuilder(
-                  future: Future(loadFavoriteSongs),
-                  builder: (context, snapshot) {
-                    if (favoriteSongs.isEmpty) {
-                      return const Center(child: Text('No song found'));
-                    }
-                    return BlocBuilder<PlayIndex, int>(
-                      builder: (context, playIndex) {
-                        return Stack(
-                          children: [
-                            ListView.builder(
-                              itemCount: favoriteSongs.length,
-                              itemBuilder: (context, int index) {
-                                return Padding(
-                                  padding: const EdgeInsets.all(8),
-                                  child: Material(
-                                    borderRadius: BorderRadius.circular(8),
-                                    color: isdark
-                                        ? Colors.white10
-                                        : Colors.purple[50],
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(8),
-                                      child: ListTile(
-                                        title: Text(
-                                          _unescape.convert(
-                                            favoriteSongs[index].title,
-                                          ),
-                                          maxLines: 1,
-                                          style: TextStyle(
-                                            color: Color(activeColor),
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
-                                        subtitle: Text(
-                                          favoriteSongs[index].primaryArtists,
-                                          maxLines: 2,
-                                        ),
-                                        leading: _buildLeadingArtwork(
-                                          favoriteSongs[index].image,
-                                          Color(activeColor),
-                                        ),
-                                        onTap: () async {
-                                          await _playQueueFromSongs(
-                                            context,
-                                            favoriteSongs,
-                                            index,
-                                            sourceContext: 'favorites',
-                                          );
-                                          if (!context.mounted) return;
-                                          Navigator.push(
-                                            context,
-                                            MaterialPageRoute(
-                                              builder: (context) => PlayerPage(
-                                                songdata: nowplayingdata,
-                                                player: widget.player,
-                                              ),
+                body:
+                    (_libraryCubit != null &&
+                        _authCubit?.state is AuthAuthenticated)
+                    ? BlocConsumer<LibraryCubit, LibraryState>(
+                        bloc: _libraryCubit,
+                        listenWhen: (prev, curr) =>
+                            prev.mutationError != curr.mutationError &&
+                            curr.mutationError != null,
+                        listener: (context, state) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(state.mutationError!.message),
+                            ),
+                          );
+                          _libraryCubit!.clearMutationError();
+                        },
+                        builder: (context, libraryState) {
+                          if (libraryState.isLoading &&
+                              libraryState.favorites.isEmpty) {
+                            return const Center(
+                              child: CircularProgressIndicator(),
+                            );
+                          }
+                          if (libraryState.favorites.isEmpty &&
+                              (libraryState.status == LibraryStatus.error ||
+                                  libraryState.status ==
+                                      LibraryStatus.offline)) {
+                            return Center(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    libraryState.error?.message ??
+                                        'Unable to load favorites.',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(color: Color(activeColor)),
+                                  ),
+                                  const SizedBox(height: 12),
+                                  ElevatedButton(
+                                    onPressed: () => _libraryCubit!.refresh(),
+                                    child: const Text('Retry'),
+                                  ),
+                                ],
+                              ),
+                            );
+                          }
+                          if (libraryState.favorites.isEmpty) {
+                            return const Center(child: Text('No song found'));
+                          }
+                          return Stack(
+                            children: [
+                              ListView.builder(
+                                padding: const EdgeInsets.only(bottom: 90),
+                                itemCount: libraryState.favorites.length,
+                                itemBuilder: (context, int index) {
+                                  final item = libraryState.favorites[index];
+                                  final song = item.song;
+                                  final artists = song.artists
+                                      .map((a) => a.name)
+                                      .where((name) => name.isNotEmpty)
+                                      .join(', ');
+                                  return Padding(
+                                    padding: const EdgeInsets.all(8),
+                                    child: Material(
+                                      borderRadius: BorderRadius.circular(8),
+                                      color: isdark
+                                          ? Colors.white10
+                                          : Colors.purple[50],
+                                      child: Padding(
+                                        padding: const EdgeInsets.all(8),
+                                        child: ListTile(
+                                          title: Text(
+                                            _unescape.convert(song.title),
+                                            maxLines: 1,
+                                            style: TextStyle(
+                                              color: Color(activeColor),
+                                              fontWeight: FontWeight.bold,
                                             ),
-                                          );
-                                        },
+                                          ),
+                                          subtitle: Text(
+                                            artists.isEmpty
+                                                ? (song.album?.title ?? '')
+                                                : artists,
+                                            maxLines: 2,
+                                          ),
+                                          leading: _buildLeadingArtwork(
+                                            song.artworkUrl ?? '',
+                                            Color(activeColor),
+                                          ),
+                                          trailing: PopupMenuButton<String>(
+                                            onSelected: (action) {
+                                              if (action == 'queue') {
+                                                _libraryCubit!
+                                                    .addFavoriteToQueue(song);
+                                              } else if (action == 'playlist') {
+                                                showAddToUserPlaylistDialog(
+                                                  context,
+                                                  song: song,
+                                                );
+                                              } else if (action == 'remove') {
+                                                _libraryCubit!.removeFavorite(
+                                                  item.id?.toString() ??
+                                                      song.effectiveProviderId,
+                                                  matchingSong: song,
+                                                );
+                                              }
+                                            },
+                                            itemBuilder: (_) => const [
+                                              PopupMenuItem(
+                                                value: 'queue',
+                                                child: Text('Add to Queue'),
+                                              ),
+                                              PopupMenuItem(
+                                                value: 'playlist',
+                                                child: Text('Add to Playlist'),
+                                              ),
+                                              PopupMenuItem(
+                                                value: 'remove',
+                                                child: Text('Remove Favorite'),
+                                              ),
+                                            ],
+                                          ),
+                                          onTap: () async {
+                                            final songs = libraryState.favorites
+                                                .map((f) => f.song)
+                                                .toList(growable: false);
+                                            await _playQueueFromNormalizedSongs(
+                                              context,
+                                              songs,
+                                              index,
+                                              sourceContext:
+                                                  'library_favorites',
+                                            );
+                                            if (!context.mounted) return;
+                                            Navigator.push(
+                                              context,
+                                              MaterialPageRoute(
+                                                builder: (context) =>
+                                                    PlayerPage(
+                                                      songdata: nowplayingdata,
+                                                      player: widget.player,
+                                                    ),
+                                              ),
+                                            );
+                                          },
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                );
-                              },
-                            ),
-                            Align(
-                              alignment: const Alignment(0.0, 0.95),
-                              child: Miniplayer(
-                                player: widget.player,
-                                color: Color(activeColor),
+                                  );
+                                },
                               ),
-                            ),
-                          ],
-                        );
-                      },
-                    );
-                  },
-                ),
+                              Align(
+                                alignment: const Alignment(0.0, 0.95),
+                                child: Miniplayer(
+                                  player: widget.player,
+                                  color: Color(activeColor),
+                                ),
+                              ),
+                            ],
+                          );
+                        },
+                      )
+                    : FutureBuilder(
+                        future: Future(loadFavoriteSongs),
+                        builder: (context, snapshot) {
+                          if (favoriteSongs.isEmpty) {
+                            return const Center(child: Text('No song found'));
+                          }
+                          return BlocBuilder<PlayIndex, int>(
+                            builder: (context, playIndex) {
+                              return Stack(
+                                children: [
+                                  ListView.builder(
+                                    itemCount: favoriteSongs.length,
+                                    itemBuilder: (context, int index) {
+                                      return Padding(
+                                        padding: const EdgeInsets.all(8),
+                                        child: Material(
+                                          borderRadius: BorderRadius.circular(
+                                            8,
+                                          ),
+                                          color: isdark
+                                              ? Colors.white10
+                                              : Colors.purple[50],
+                                          child: Padding(
+                                            padding: const EdgeInsets.all(8),
+                                            child: ListTile(
+                                              title: Text(
+                                                _unescape.convert(
+                                                  favoriteSongs[index].title,
+                                                ),
+                                                maxLines: 1,
+                                                style: TextStyle(
+                                                  color: Color(activeColor),
+                                                  fontWeight: FontWeight.bold,
+                                                ),
+                                              ),
+                                              subtitle: Text(
+                                                favoriteSongs[index]
+                                                    .primaryArtists,
+                                                maxLines: 2,
+                                              ),
+                                              leading: _buildLeadingArtwork(
+                                                favoriteSongs[index].image,
+                                                Color(activeColor),
+                                              ),
+                                              onTap: () async {
+                                                await _playQueueFromSongs(
+                                                  context,
+                                                  favoriteSongs,
+                                                  index,
+                                                  sourceContext: 'favorites',
+                                                );
+                                                if (!context.mounted) return;
+                                                Navigator.push(
+                                                  context,
+                                                  MaterialPageRoute(
+                                                    builder: (context) =>
+                                                        PlayerPage(
+                                                          songdata:
+                                                              nowplayingdata,
+                                                          player: widget.player,
+                                                        ),
+                                                  ),
+                                                );
+                                              },
+                                            ),
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                  Align(
+                                    alignment: const Alignment(0.0, 0.95),
+                                    child: Miniplayer(
+                                      player: widget.player,
+                                      color: Color(activeColor),
+                                    ),
+                                  ),
+                                ],
+                              );
+                            },
+                          );
+                        },
+                      ),
               );
             },
           );
@@ -363,6 +547,37 @@ class _SongListViewState extends State<SongListView> {
                             leading: _buildLeadingArtwork(
                               song.artworkUrl ?? '',
                               Color(activeColor),
+                            ),
+                            trailing: PopupMenuButton<String>(
+                              onSelected: (action) {
+                                final playerBloc =
+                                    _maybeRead<PlayerBloc>(context) ??
+                                    (sl.isRegistered<PlayerBloc>()
+                                        ? sl<PlayerBloc>()
+                                        : null);
+                                if (action == 'queue') {
+                                  CatalogItemHelpers.enqueueSong(
+                                    playerBloc,
+                                    song,
+                                    sourceContext: 'search',
+                                  );
+                                } else if (action == 'playlist') {
+                                  showAddToUserPlaylistDialog(
+                                    context,
+                                    song: song,
+                                  );
+                                }
+                              },
+                              itemBuilder: (_) => const [
+                                PopupMenuItem(
+                                  value: 'queue',
+                                  child: Text('Add to Queue'),
+                                ),
+                                PopupMenuItem(
+                                  value: 'playlist',
+                                  child: Text('Add to Playlist'),
+                                ),
+                              ],
                             ),
                             onTap: () async {
                               await _playQueueFromNormalizedSongs(
@@ -467,6 +682,34 @@ class _SongListViewState extends State<SongListView> {
                     fontSize: 22,
                   ),
                 ),
+                actions: [
+                  if (playlistCubit != null)
+                    BlocBuilder<
+                      ProviderPlaylistDetailCubit,
+                      ProviderPlaylistDetailState
+                    >(
+                      bloc: playlistCubit,
+                      builder: (context, playlistState) {
+                        if (!playlistState.hasPlaylist) {
+                          return const SizedBox.shrink();
+                        }
+                        return IconButton(
+                          tooltip: playlistState.isSaved
+                              ? 'Remove Saved Playlist'
+                              : 'Save Playlist',
+                          onPressed: playlistState.isTogglingSaved
+                              ? null
+                              : () => playlistCubit.toggleSaved(),
+                          icon: Icon(
+                            playlistState.isSaved
+                                ? Icons.bookmark
+                                : Icons.bookmark_border,
+                            color: Color(activeColor),
+                          ),
+                        );
+                      },
+                    ),
+                ],
               ),
               body: Stack(
                 children: [
@@ -544,6 +787,38 @@ class _SongListViewState extends State<SongListView> {
                                     leading: _buildLeadingArtwork(
                                       song.artworkUrl ?? '',
                                       Color(activeColor),
+                                    ),
+                                    trailing: PopupMenuButton<String>(
+                                      onSelected: (action) {
+                                        final playerBloc =
+                                            _maybeRead<PlayerBloc>(context) ??
+                                            (sl.isRegistered<PlayerBloc>()
+                                                ? sl<PlayerBloc>()
+                                                : null);
+                                        if (action == 'queue') {
+                                          CatalogItemHelpers.enqueueSong(
+                                            playerBloc,
+                                            song,
+                                            sourceContext:
+                                                'provider_playlist:${widget.playlistid}',
+                                          );
+                                        } else if (action == 'playlist') {
+                                          showAddToUserPlaylistDialog(
+                                            context,
+                                            song: song,
+                                          );
+                                        }
+                                      },
+                                      itemBuilder: (_) => const [
+                                        PopupMenuItem(
+                                          value: 'queue',
+                                          child: Text('Add to Queue'),
+                                        ),
+                                        PopupMenuItem(
+                                          value: 'playlist',
+                                          child: Text('Add to Playlist'),
+                                        ),
+                                      ],
                                     ),
                                     onTap: () async {
                                       await _playQueueFromNormalizedSongs(

@@ -4,6 +4,13 @@ import 'package:boycott_subscription/Lyrics/lyric_model.dart';
 import 'package:boycott_subscription/Models/song_model.dart';
 import 'package:boycott_subscription/Song_Data/playingSong.dart';
 import 'package:boycott_subscription/Ui/lyric_page.dart';
+import 'package:boycott_subscription/Ui/playlist_picker_dialog.dart';
+import 'package:boycott_subscription/app/di/injection.dart';
+import 'package:boycott_subscription/core/network/models/catalog_models.dart';
+import 'package:boycott_subscription/features/auth/cubit/auth_cubit.dart';
+import 'package:boycott_subscription/features/auth/cubit/auth_state.dart';
+import 'package:boycott_subscription/features/library/cubit/library_cubit.dart';
+import 'package:boycott_subscription/features/library/cubit/library_state.dart';
 import 'package:boycott_subscription/features/lyrics/cubit/lyrics_cubit.dart';
 import 'package:boycott_subscription/features/lyrics/cubit/lyrics_state.dart';
 import 'package:boycott_subscription/features/playback/bloc/player_bloc.dart';
@@ -11,6 +18,7 @@ import 'package:boycott_subscription/features/playback/bloc/player_event.dart';
 import 'package:boycott_subscription/features/playback/bloc/player_state.dart'
     as playback;
 import 'package:boycott_subscription/features/playback/models/queue_item.dart';
+import 'package:boycott_subscription/features/playlists/cubit/playlists_cubit.dart';
 import 'package:boycott_subscription/main.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:html_unescape/html_unescape.dart';
@@ -162,10 +170,58 @@ class _PlayerPageState extends State<PlayerPage> {
     );
   }
 
+  NormalizedSong _normalizedSongFromLegacy(JioSaavnSong song) {
+    final artists = song.primaryArtists
+        .split(',')
+        .map((name) => name.trim())
+        .where((name) => name.isNotEmpty)
+        .map((name) => SongArtistRef(id: '', name: name))
+        .toList(growable: false);
+    return NormalizedSong(
+      id: song.id,
+      provider: song.origin.isEmpty ? 'jiosaavn' : song.origin,
+      providerId: song.id,
+      title: widget.unescape.convert(song.title),
+      artists: artists,
+      album: song.album.isNotEmpty
+          ? SongAlbumRef(id: song.albumId, title: song.album)
+          : null,
+      artworkUrl: song.image.isNotEmpty ? song.image : null,
+      durationSeconds: int.tryParse(song.duration),
+      language: song.language.isNotEmpty ? song.language : null,
+      permaUrl: song.permaUrl.isNotEmpty ? song.permaUrl : null,
+      releaseYear: song.year.isNotEmpty ? song.year : null,
+      releaseDate: song.releaseDate.isNotEmpty ? song.releaseDate : null,
+      hasLyrics: song.hasLyrics,
+      supports320kbps: song.kbps320,
+      explicit: song.explicitContent == 1,
+    );
+  }
+
+  NormalizedSong? _resolveActiveNormalizedSong(BuildContext context) {
+    final playerBloc = _maybeRead<PlayerBloc>(context);
+    final track = playerBloc?.state.currentTrack;
+    if (track != null) {
+      return track.song;
+    }
+    final songs = widget.songdata.isNotEmpty ? widget.songdata : nowplayingdata;
+    final idx = _maybeRead<PlayIndex>(context)?.state ?? -1;
+    if (idx >= 0 && idx < songs.length) {
+      return _normalizedSongFromLegacy(songs[idx]);
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final playerBloc = _maybeRead<PlayerBloc>(context);
     final lyricsCubit = _maybeRead<LyricsCubit>(context);
+    final playlistsCubit =
+        _maybeRead<PlaylistsCubit>(context) ??
+        (sl.isRegistered<PlaylistsCubit>() ? sl<PlaylistsCubit>() : null);
+    final authCubit =
+        _maybeRead<AuthCubit>(context) ??
+        (sl.isRegistered<AuthCubit>() ? sl<AuthCubit>() : null);
 
     return BlocBuilder<ActiveColor, int>(
       builder: (context, activeColor) {
@@ -184,6 +240,26 @@ class _PlayerPageState extends State<PlayerPage> {
                     fontSize: 22,
                   ),
                 ),
+                actions: [
+                  if (playlistsCubit != null &&
+                      authCubit?.state is AuthAuthenticated)
+                    IconButton(
+                      tooltip: 'Add to Playlist',
+                      onPressed: () {
+                        final activeSong = _resolveActiveNormalizedSong(
+                          context,
+                        );
+                        if (activeSong != null) {
+                          showAddToUserPlaylistDialog(
+                            context,
+                            song: activeSong,
+                            playlistsCubit: playlistsCubit,
+                          );
+                        }
+                      },
+                      icon: Icon(Icons.playlist_add, color: Color(activeColor)),
+                    ),
+                ],
               ),
               body: playerBloc != null
                   ? BlocConsumer<PlayerBloc, playback.PlayerState>(
@@ -516,24 +592,65 @@ class _PlayerPageState extends State<PlayerPage> {
                   ),
                   BlocBuilder<Seeker, bool>(
                     builder: (context, stat) {
+                      final libraryCubit =
+                          _maybeRead<LibraryCubit>(context) ??
+                          (sl.isRegistered<LibraryCubit>()
+                              ? sl<LibraryCubit>()
+                              : null);
+                      final authCubit =
+                          _maybeRead<AuthCubit>(context) ??
+                          (sl.isRegistered<AuthCubit>()
+                              ? sl<AuthCubit>()
+                              : null);
+                      final useBackendLibrary =
+                          libraryCubit != null &&
+                          authCubit?.state is AuthAuthenticated;
+
+                      Widget buildFavoriteButton() {
+                        if (useBackendLibrary) {
+                          return BlocBuilder<LibraryCubit, LibraryState>(
+                            bloc: libraryCubit,
+                            builder: (context, libraryState) {
+                              final isFav = libraryState.isFavoriteSong(
+                                providerId,
+                              );
+                              return IconButton(
+                                onPressed: () {
+                                  final targetSong =
+                                      queueTrack?.song ??
+                                      _normalizedSongFromLegacy(legacySong);
+                                  libraryCubit.toggleFavorite(targetSong);
+                                },
+                                icon: isFav
+                                    ? const Icon(Icons.favorite)
+                                    : const Icon(Icons.favorite_border),
+                                iconSize: 30,
+                                color: Color(activeColor),
+                              );
+                            },
+                          );
+                        }
+                        return IconButton(
+                          onPressed: () {
+                            if (stat) {
+                              removeFromFavorite(providerId);
+                            } else {
+                              addfavorite(legacySong);
+                            }
+                            context.read<Seeker>().isfav(providerId);
+                          },
+                          icon: stat
+                              ? const Icon(Icons.favorite)
+                              : const Icon(Icons.favorite_border),
+                          iconSize: 30,
+                          color: Color(activeColor),
+                        );
+                      }
+
                       return Row(
                         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                         children: [
-                          IconButton(
-                            onPressed: () {
-                              if (stat) {
-                                removeFromFavorite(providerId);
-                              } else {
-                                addfavorite(legacySong);
-                              }
-                              context.read<Seeker>().isfav(providerId);
-                            },
-                            icon: stat
-                                ? const Icon(Icons.favorite)
-                                : const Icon(Icons.favorite_border),
-                            iconSize: 30,
-                            color: Color(activeColor),
-                          ),
+                          buildFavoriteButton(),
                           IconButton(
                             onPressed: onPrevious,
                             icon: const Icon(Icons.skip_previous_rounded),

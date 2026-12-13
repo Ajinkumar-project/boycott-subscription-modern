@@ -12,13 +12,19 @@ import 'package:boycott_subscription/core/storage/offline_media_storage.dart';
 import 'package:boycott_subscription/core/storage/preferences_storage.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_cubit.dart';
 import 'package:boycott_subscription/features/downloads/services/offline_download_service.dart';
+import 'package:boycott_subscription/features/history/cubit/history_cubit.dart';
+import 'package:boycott_subscription/features/history/services/history_cache_storage.dart';
 import 'package:boycott_subscription/features/home/cubit/home_cubit.dart';
 import 'package:boycott_subscription/features/home/services/home_cache_storage.dart';
+import 'package:boycott_subscription/features/library/cubit/library_cubit.dart';
+import 'package:boycott_subscription/features/library/services/library_cache_storage.dart';
 import 'package:boycott_subscription/features/lyrics/cubit/lyrics_cubit.dart';
 import 'package:boycott_subscription/features/playback/bloc/player_bloc.dart';
 import 'package:boycott_subscription/features/playback/bloc/player_event.dart';
 import 'package:boycott_subscription/features/playback/services/playback_queue_storage.dart';
 import 'package:boycott_subscription/features/playback/services/playback_telemetry_service.dart';
+import 'package:boycott_subscription/features/playlists/cubit/playlists_cubit.dart';
+import 'package:boycott_subscription/features/playlists/services/playlists_cache_storage.dart';
 import 'package:boycott_subscription/features/search/cubit/search_cubit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:hive_flutter/adapters.dart';
@@ -57,6 +63,15 @@ Future<void> bootstrap({
     HivePlaybackTelemetryQueueStorage.defaultBoxName,
   );
   final homeCacheBox = await Hive.openBox(HiveHomeCacheStorage.defaultBoxName);
+  final libraryCacheBox = await Hive.openBox(
+    HiveLibraryCacheStorage.defaultBoxName,
+  );
+  final playlistsCacheBox = await Hive.openBox(
+    HivePlaylistsCacheStorage.defaultBoxName,
+  );
+  final historyCacheBox = await Hive.openBox(
+    HiveHistoryCacheStorage.defaultBoxName,
+  );
 
   await initializeNativePlatformServices(resolvedCapabilities);
 
@@ -74,6 +89,9 @@ Future<void> bootstrap({
       box: telemetryQueueBox,
     ),
     homeCacheStorage: HiveHomeCacheStorage(box: homeCacheBox),
+    libraryCacheStorage: HiveLibraryCacheStorage(box: libraryCacheBox),
+    playlistsCacheStorage: HivePlaylistsCacheStorage(box: playlistsCacheBox),
+    historyCacheStorage: HiveHistoryCacheStorage(box: historyCacheBox),
     audioPlayer: audioPlayer,
     songPipelineService: songPipelineService,
   );
@@ -93,6 +111,9 @@ Future<void> bootstrap({
     lyricsCubit: sl<LyricsCubit>(),
     homeCubit: sl<HomeCubit>(),
     searchCubit: sl<SearchCubit>(),
+    libraryCubit: sl<LibraryCubit>(),
+    playlistsCubit: sl<PlaylistsCubit>(),
+    historyCubit: sl<HistoryCubit>(),
     offlineStorage: sl<OfflineMediaStorage>(),
     downloadCoordinator: sl<OfflineDownloadCoordinator>(),
     child: MyApp(player: sl<AudioPlayer>()),

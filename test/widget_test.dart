@@ -13,14 +13,20 @@ import 'package:boycott_subscription/core/platform/platform_capabilities.dart';
 import 'package:boycott_subscription/core/storage/preferences_storage.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_cubit.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_state.dart';
+import 'package:boycott_subscription/features/history/cubit/history_cubit.dart';
+import 'package:boycott_subscription/features/history/cubit/history_state.dart';
 import 'package:boycott_subscription/features/home/cubit/home_cubit.dart';
 import 'package:boycott_subscription/features/home/cubit/home_state.dart';
 import 'package:boycott_subscription/features/home/services/home_cache_storage.dart';
+import 'package:boycott_subscription/features/library/cubit/library_cubit.dart';
+import 'package:boycott_subscription/features/library/cubit/library_state.dart';
 import 'package:boycott_subscription/features/lyrics/cubit/lyrics_cubit.dart';
 import 'package:boycott_subscription/features/lyrics/cubit/lyrics_state.dart';
 import 'package:boycott_subscription/features/playback/bloc/player_bloc.dart';
 import 'package:boycott_subscription/features/playback/bloc/player_state.dart'
     as playback;
+import 'package:boycott_subscription/features/playlists/cubit/playlists_cubit.dart';
+import 'package:boycott_subscription/features/playlists/cubit/playlists_state.dart';
 import 'package:boycott_subscription/features/search/cubit/search_cubit.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -315,6 +321,18 @@ void main() {
       HomeStatus.initial,
     );
     expect(materialAppContext.read<SearchCubit>().state.query, isEmpty);
+    expect(
+      materialAppContext.read<LibraryCubit>().state.status,
+      LibraryStatus.initial,
+    );
+    expect(
+      materialAppContext.read<PlaylistsCubit>().state.status,
+      PlaylistsStatus.initial,
+    );
+    expect(
+      materialAppContext.read<HistoryCubit>().state.status,
+      HistoryStatus.initial,
+    );
     expect(materialAppContext.read<PlayIndex>(), isNotNull);
     expect(materialAppContext.read<SongDownloads>(), isNotNull);
 
