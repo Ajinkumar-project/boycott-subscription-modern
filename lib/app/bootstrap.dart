@@ -10,6 +10,8 @@ import 'package:boycott_subscription/core/network/auth_api_service.dart';
 import 'package:boycott_subscription/core/platform/platform_capabilities.dart';
 import 'package:boycott_subscription/core/storage/offline_media_storage.dart';
 import 'package:boycott_subscription/core/storage/preferences_storage.dart';
+import 'package:boycott_subscription/features/analytics/cubit/analytics_cubit.dart';
+import 'package:boycott_subscription/features/analytics/services/analytics_cache_storage.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_cubit.dart';
 import 'package:boycott_subscription/features/downloads/services/offline_download_service.dart';
 import 'package:boycott_subscription/features/history/cubit/history_cubit.dart';
@@ -21,10 +23,13 @@ import 'package:boycott_subscription/features/library/services/library_cache_sto
 import 'package:boycott_subscription/features/lyrics/cubit/lyrics_cubit.dart';
 import 'package:boycott_subscription/features/playback/bloc/player_bloc.dart';
 import 'package:boycott_subscription/features/playback/bloc/player_event.dart';
+import 'package:boycott_subscription/features/playback/cubit/smart_queue_cubit.dart';
 import 'package:boycott_subscription/features/playback/services/playback_queue_storage.dart';
 import 'package:boycott_subscription/features/playback/services/playback_telemetry_service.dart';
 import 'package:boycott_subscription/features/playlists/cubit/playlists_cubit.dart';
 import 'package:boycott_subscription/features/playlists/services/playlists_cache_storage.dart';
+import 'package:boycott_subscription/features/recommendations/cubit/recommendations_cubit.dart';
+import 'package:boycott_subscription/features/recommendations/services/recommendations_cache_storage.dart';
 import 'package:boycott_subscription/features/search/cubit/search_cubit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:hive_flutter/adapters.dart';
@@ -72,6 +77,12 @@ Future<void> bootstrap({
   final historyCacheBox = await Hive.openBox(
     HiveHistoryCacheStorage.defaultBoxName,
   );
+  final recommendationsCacheBox = await Hive.openBox(
+    HiveRecommendationsCacheStorage.defaultBoxName,
+  );
+  final analyticsCacheBox = await Hive.openBox(
+    HiveAnalyticsCacheStorage.defaultBoxName,
+  );
 
   await initializeNativePlatformServices(resolvedCapabilities);
 
@@ -92,6 +103,10 @@ Future<void> bootstrap({
     libraryCacheStorage: HiveLibraryCacheStorage(box: libraryCacheBox),
     playlistsCacheStorage: HivePlaylistsCacheStorage(box: playlistsCacheBox),
     historyCacheStorage: HiveHistoryCacheStorage(box: historyCacheBox),
+    recommendationsCacheStorage: HiveRecommendationsCacheStorage(
+      box: recommendationsCacheBox,
+    ),
+    analyticsCacheStorage: HiveAnalyticsCacheStorage(box: analyticsCacheBox),
     audioPlayer: audioPlayer,
     songPipelineService: songPipelineService,
   );
@@ -114,6 +129,9 @@ Future<void> bootstrap({
     libraryCubit: sl<LibraryCubit>(),
     playlistsCubit: sl<PlaylistsCubit>(),
     historyCubit: sl<HistoryCubit>(),
+    recommendationsCubit: sl<RecommendationsCubit>(),
+    smartQueueCubit: sl<SmartQueueCubit>(),
+    analyticsCubit: sl<AnalyticsCubit>(),
     offlineStorage: sl<OfflineMediaStorage>(),
     downloadCoordinator: sl<OfflineDownloadCoordinator>(),
     child: MyApp(player: sl<AudioPlayer>()),

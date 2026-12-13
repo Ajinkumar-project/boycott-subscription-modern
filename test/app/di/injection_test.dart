@@ -16,7 +16,9 @@ import 'package:boycott_subscription/core/storage/offline_media_storage.dart';
 import 'package:boycott_subscription/core/storage/offline_media_storage_io.dart';
 import 'package:boycott_subscription/core/storage/offline_media_storage_web.dart';
 import 'package:boycott_subscription/features/account/repositories/account_repository.dart';
+import 'package:boycott_subscription/features/analytics/cubit/analytics_cubit.dart';
 import 'package:boycott_subscription/features/analytics/repositories/analytics_repository.dart';
+import 'package:boycott_subscription/features/analytics/services/analytics_cache_storage.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_cubit.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_state.dart';
 import 'package:boycott_subscription/features/catalog/cubit/album_detail_cubit.dart';
@@ -41,6 +43,7 @@ import 'package:boycott_subscription/features/lyrics/repositories/lyrics_reposit
 import 'package:boycott_subscription/features/playback/bloc/player_bloc.dart';
 import 'package:boycott_subscription/features/playback/bloc/player_state.dart'
     as playback;
+import 'package:boycott_subscription/features/playback/cubit/smart_queue_cubit.dart';
 import 'package:boycott_subscription/features/playback/models/queue_item.dart';
 import 'package:boycott_subscription/features/playback/repositories/playback_repository.dart';
 import 'package:boycott_subscription/features/playback/services/audio_playback_driver.dart';
@@ -51,7 +54,9 @@ import 'package:boycott_subscription/features/playback/services/playback_telemet
 import 'package:boycott_subscription/features/playlists/cubit/playlists_cubit.dart';
 import 'package:boycott_subscription/features/playlists/repositories/playlists_repository.dart';
 import 'package:boycott_subscription/features/playlists/services/playlists_cache_storage.dart';
+import 'package:boycott_subscription/features/recommendations/cubit/recommendations_cubit.dart';
 import 'package:boycott_subscription/features/recommendations/repositories/recommendations_repository.dart';
+import 'package:boycott_subscription/features/recommendations/services/recommendations_cache_storage.dart';
 import 'package:boycott_subscription/features/search/cubit/search_cubit.dart';
 import 'package:boycott_subscription/features/search/repositories/search_repository.dart';
 import 'package:boycott_subscription/core/network/models/catalog_models.dart';
@@ -149,11 +154,16 @@ void main() {
         expect(sl.isRegistered<LibraryCacheStorage>(), isTrue);
         expect(sl.isRegistered<PlaylistsCacheStorage>(), isTrue);
         expect(sl.isRegistered<HistoryCacheStorage>(), isTrue);
+        expect(sl.isRegistered<RecommendationsCacheStorage>(), isTrue);
+        expect(sl.isRegistered<AnalyticsCacheStorage>(), isTrue);
         expect(sl.isRegistered<HomeCubit>(), isTrue);
         expect(sl.isRegistered<SearchCubit>(), isTrue);
         expect(sl.isRegistered<LibraryCubit>(), isTrue);
         expect(sl.isRegistered<PlaylistsCubit>(), isTrue);
         expect(sl.isRegistered<HistoryCubit>(), isTrue);
+        expect(sl.isRegistered<RecommendationsCubit>(), isTrue);
+        expect(sl.isRegistered<SmartQueueCubit>(), isTrue);
+        expect(sl.isRegistered<AnalyticsCubit>(), isTrue);
         expect(sl.isRegistered<SongDetailCubit>(), isTrue);
         expect(sl.isRegistered<AlbumDetailCubit>(), isTrue);
         expect(sl.isRegistered<ArtistDetailCubit>(), isTrue);
@@ -178,6 +188,9 @@ void main() {
         final registeredLibraryCubit = sl<LibraryCubit>();
         final registeredPlaylistsCubit = sl<PlaylistsCubit>();
         final registeredHistoryCubit = sl<HistoryCubit>();
+        final registeredRecommendationsCubit = sl<RecommendationsCubit>();
+        final registeredSmartQueueCubit = sl<SmartQueueCubit>();
+        final registeredAnalyticsCubit = sl<AnalyticsCubit>();
         await sl.reset();
         expect(registeredAuthCubit.isClosed, isTrue);
         expect(registeredLyricsCubit.isClosed, isTrue);
@@ -187,6 +200,9 @@ void main() {
         expect(registeredLibraryCubit.isClosed, isTrue);
         expect(registeredPlaylistsCubit.isClosed, isTrue);
         expect(registeredHistoryCubit.isClosed, isTrue);
+        expect(registeredRecommendationsCubit.isClosed, isTrue);
+        expect(registeredSmartQueueCubit.isClosed, isTrue);
+        expect(registeredAnalyticsCubit.isClosed, isTrue);
 
         await configureDependencies(
           config: config,

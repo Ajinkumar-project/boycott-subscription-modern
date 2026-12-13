@@ -5,6 +5,7 @@ import 'package:boycott_subscription/Models/song_model.dart';
 import 'package:boycott_subscription/Song_Data/playingSong.dart';
 import 'package:boycott_subscription/Ui/lyric_page.dart';
 import 'package:boycott_subscription/Ui/playlist_picker_dialog.dart';
+import 'package:boycott_subscription/Ui/smart_queue_sheet.dart';
 import 'package:boycott_subscription/app/di/injection.dart';
 import 'package:boycott_subscription/core/network/models/catalog_models.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_cubit.dart';
@@ -19,6 +20,8 @@ import 'package:boycott_subscription/features/playback/bloc/player_state.dart'
     as playback;
 import 'package:boycott_subscription/features/playback/models/queue_item.dart';
 import 'package:boycott_subscription/features/playlists/cubit/playlists_cubit.dart';
+import 'package:boycott_subscription/features/recommendations/cubit/recommendations_cubit.dart';
+import 'package:boycott_subscription/features/recommendations/models/recommendation_models.dart';
 import 'package:boycott_subscription/main.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:html_unescape/html_unescape.dart';
@@ -222,6 +225,11 @@ class _PlayerPageState extends State<PlayerPage> {
     final authCubit =
         _maybeRead<AuthCubit>(context) ??
         (sl.isRegistered<AuthCubit>() ? sl<AuthCubit>() : null);
+    final recommendationsCubit =
+        _maybeRead<RecommendationsCubit>(context) ??
+        (sl.isRegistered<RecommendationsCubit>()
+            ? sl<RecommendationsCubit>()
+            : null);
 
     return BlocBuilder<ActiveColor, int>(
       builder: (context, activeColor) {
@@ -241,6 +249,17 @@ class _PlayerPageState extends State<PlayerPage> {
                   ),
                 ),
                 actions: [
+                  if (playerBloc != null)
+                    IconButton(
+                      tooltip: 'Queue & Smart Queue',
+                      onPressed: () => showSmartQueueSheet(
+                        context,
+                        player: widget.player,
+                        playerBloc: playerBloc,
+                        recommendationsCubit: recommendationsCubit,
+                      ),
+                      icon: Icon(Icons.queue_music, color: Color(activeColor)),
+                    ),
                   if (playlistsCubit != null &&
                       authCubit?.state is AuthAuthenticated)
                     IconButton(
@@ -258,6 +277,61 @@ class _PlayerPageState extends State<PlayerPage> {
                         }
                       },
                       icon: Icon(Icons.playlist_add, color: Color(activeColor)),
+                    ),
+                  if (recommendationsCubit != null &&
+                      authCubit?.state is AuthAuthenticated)
+                    PopupMenuButton<String>(
+                      icon: Icon(Icons.more_vert, color: Color(activeColor)),
+                      onSelected: (action) {
+                        final activeSong = _resolveActiveNormalizedSong(
+                          context,
+                        );
+                        if (activeSong == null) {
+                          return;
+                        }
+                        if (action == 'more_like') {
+                          recommendationsCubit.submitFeedback(
+                            type: RecommendationFeedbackType.moreLike,
+                            song: activeSong,
+                          );
+                        } else if (action == 'less_like') {
+                          recommendationsCubit.submitFeedback(
+                            type: RecommendationFeedbackType.lessLike,
+                            song: activeSong,
+                          );
+                        } else if (action == 'dismiss') {
+                          recommendationsCubit.submitFeedback(
+                            type: RecommendationFeedbackType.dismiss,
+                            song: activeSong,
+                          );
+                        } else if (action == 'similar') {
+                          showSimilarTracksSheet(
+                            context,
+                            song: activeSong,
+                            player: widget.player,
+                            recommendationsCubit: recommendationsCubit,
+                            playerBloc: playerBloc,
+                          );
+                        }
+                      },
+                      itemBuilder: (_) => const [
+                        PopupMenuItem(
+                          value: 'similar',
+                          child: Text('Find Similar Songs'),
+                        ),
+                        PopupMenuItem(
+                          value: 'more_like',
+                          child: Text('More like this'),
+                        ),
+                        PopupMenuItem(
+                          value: 'less_like',
+                          child: Text('Less like this'),
+                        ),
+                        PopupMenuItem(
+                          value: 'dismiss',
+                          child: Text('Dismiss recommendation'),
+                        ),
+                      ],
                     ),
                 ],
               ),

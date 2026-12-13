@@ -12,7 +12,9 @@ import 'package:boycott_subscription/core/storage/offline_media_storage.dart';
 import 'package:boycott_subscription/core/storage/offline_media_storage_factory.dart';
 import 'package:boycott_subscription/core/storage/preferences_storage.dart';
 import 'package:boycott_subscription/features/account/repositories/account_repository.dart';
+import 'package:boycott_subscription/features/analytics/cubit/analytics_cubit.dart';
 import 'package:boycott_subscription/features/analytics/repositories/analytics_repository.dart';
+import 'package:boycott_subscription/features/analytics/services/analytics_cache_storage.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_cubit.dart';
 import 'package:boycott_subscription/features/catalog/cubit/album_detail_cubit.dart';
 import 'package:boycott_subscription/features/catalog/cubit/artist_detail_cubit.dart';
@@ -34,6 +36,7 @@ import 'package:boycott_subscription/features/library/services/library_cache_sto
 import 'package:boycott_subscription/features/lyrics/cubit/lyrics_cubit.dart';
 import 'package:boycott_subscription/features/lyrics/repositories/lyrics_repository.dart';
 import 'package:boycott_subscription/features/playback/bloc/player_bloc.dart';
+import 'package:boycott_subscription/features/playback/cubit/smart_queue_cubit.dart';
 import 'package:boycott_subscription/features/playback/repositories/playback_repository.dart';
 import 'package:boycott_subscription/features/playback/services/audio_playback_driver.dart';
 import 'package:boycott_subscription/features/playback/services/boycott_audio_handler.dart';
@@ -43,7 +46,9 @@ import 'package:boycott_subscription/features/playback/services/playback_telemet
 import 'package:boycott_subscription/features/playlists/cubit/playlists_cubit.dart';
 import 'package:boycott_subscription/features/playlists/repositories/playlists_repository.dart';
 import 'package:boycott_subscription/features/playlists/services/playlists_cache_storage.dart';
+import 'package:boycott_subscription/features/recommendations/cubit/recommendations_cubit.dart';
 import 'package:boycott_subscription/features/recommendations/repositories/recommendations_repository.dart';
+import 'package:boycott_subscription/features/recommendations/services/recommendations_cache_storage.dart';
 import 'package:boycott_subscription/features/search/cubit/search_cubit.dart';
 import 'package:boycott_subscription/features/search/repositories/search_repository.dart';
 import 'package:dio/dio.dart';
@@ -186,6 +191,8 @@ Future<void> configureDependencies({
   LibraryCacheStorage? libraryCacheStorage,
   PlaylistsCacheStorage? playlistsCacheStorage,
   HistoryCacheStorage? historyCacheStorage,
+  RecommendationsCacheStorage? recommendationsCacheStorage,
+  AnalyticsCacheStorage? analyticsCacheStorage,
   HealthRepository? healthRepository,
   AccountRepository? accountRepository,
   HomeRepository? homeRepository,
@@ -212,6 +219,9 @@ Future<void> configureDependencies({
   LibraryCubit? libraryCubit,
   PlaylistsCubit? playlistsCubit,
   HistoryCubit? historyCubit,
+  RecommendationsCubit? recommendationsCubit,
+  SmartQueueCubit? smartQueueCubit,
+  AnalyticsCubit? analyticsCubit,
   SongPipelineService? songPipelineService,
 }) async {
   await sl.reset();
@@ -235,6 +245,10 @@ Future<void> configureDependencies({
       playlistsCacheStorage ?? HivePlaylistsCacheStorage();
   final resolvedHistoryCacheStorage =
       historyCacheStorage ?? HiveHistoryCacheStorage();
+  final resolvedRecommendationsCacheStorage =
+      recommendationsCacheStorage ?? HiveRecommendationsCacheStorage();
+  final resolvedAnalyticsCacheStorage =
+      analyticsCacheStorage ?? HiveAnalyticsCacheStorage();
 
   sl.registerSingleton<AppConfig>(config);
   sl.registerSingleton<PlatformCapabilities>(resolvedCapabilities);
@@ -249,6 +263,10 @@ Future<void> configureDependencies({
   sl.registerSingleton<LibraryCacheStorage>(resolvedLibraryCacheStorage);
   sl.registerSingleton<PlaylistsCacheStorage>(resolvedPlaylistsCacheStorage);
   sl.registerSingleton<HistoryCacheStorage>(resolvedHistoryCacheStorage);
+  sl.registerSingleton<RecommendationsCacheStorage>(
+    resolvedRecommendationsCacheStorage,
+  );
+  sl.registerSingleton<AnalyticsCacheStorage>(resolvedAnalyticsCacheStorage);
 
   final resolvedApiClient =
       apiClient ??
@@ -538,6 +556,57 @@ Future<void> configureDependencies({
         authCubit: sl<AuthCubit>(),
         playerBloc: sl<PlayerBloc>(),
         telemetryService: sl<PlaybackTelemetryService>(),
+      ),
+      onDispose: (cubit) => cubit.close(),
+    );
+  }
+
+  if (recommendationsCubit != null) {
+    sl.registerSingleton<RecommendationsCubit>(
+      recommendationsCubit,
+      onDispose: (cubit) => cubit.close(),
+    );
+  } else {
+    sl.registerLazySingleton<RecommendationsCubit>(
+      () => RecommendationsCubit(
+        recommendationsRepository: sl<RecommendationsRepository>(),
+        cacheStorage: sl<RecommendationsCacheStorage>(),
+        authCubit: sl<AuthCubit>(),
+        playerBloc: sl<PlayerBloc>(),
+      ),
+      onDispose: (cubit) => cubit.close(),
+    );
+  }
+
+  if (smartQueueCubit != null) {
+    sl.registerSingleton<SmartQueueCubit>(
+      smartQueueCubit,
+      onDispose: (cubit) => cubit.close(),
+    );
+  } else {
+    sl.registerLazySingleton<SmartQueueCubit>(
+      () => SmartQueueCubit(
+        recommendationsRepository: sl<RecommendationsRepository>(),
+        playerBloc: sl<PlayerBloc>(),
+        accountRepository: sl<AccountRepository>(),
+        recommendationsCubit: sl<RecommendationsCubit>(),
+        authCubit: sl<AuthCubit>(),
+      ),
+      onDispose: (cubit) => cubit.close(),
+    );
+  }
+
+  if (analyticsCubit != null) {
+    sl.registerSingleton<AnalyticsCubit>(
+      analyticsCubit,
+      onDispose: (cubit) => cubit.close(),
+    );
+  } else {
+    sl.registerLazySingleton<AnalyticsCubit>(
+      () => AnalyticsCubit(
+        analyticsRepository: sl<AnalyticsRepository>(),
+        cacheStorage: sl<AnalyticsCacheStorage>(),
+        authCubit: sl<AuthCubit>(),
       ),
       onDispose: (cubit) => cubit.close(),
     );

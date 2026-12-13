@@ -1,11 +1,14 @@
 import 'package:boycott_subscription/Bloc/bloc_model.dart';
 import 'package:boycott_subscription/Song_Data/playingSong.dart';
+import 'package:boycott_subscription/Ui/analytics_page.dart';
 import 'package:boycott_subscription/Ui/history_page.dart';
 import 'package:boycott_subscription/Ui/library_page.dart';
 import 'package:boycott_subscription/Ui/miniPlayer.dart';
 import 'package:boycott_subscription/Ui/player_page.dart';
 import 'package:boycott_subscription/Ui/playlists_page.dart';
+import 'package:boycott_subscription/Ui/recommendations_page.dart';
 import 'package:boycott_subscription/Ui/search.dart';
+import 'package:boycott_subscription/Ui/smart_queue_sheet.dart';
 import 'package:boycott_subscription/Ui/user_playlist_detail_page.dart';
 import 'package:boycott_subscription/app/di/injection.dart';
 import 'package:boycott_subscription/core/network/models/catalog_models.dart';
@@ -18,6 +21,9 @@ import 'package:boycott_subscription/features/home/cubit/home_state.dart';
 import 'package:boycott_subscription/features/library/cubit/library_cubit.dart';
 import 'package:boycott_subscription/features/library/cubit/library_state.dart';
 import 'package:boycott_subscription/features/playlists/cubit/playlists_cubit.dart';
+import 'package:boycott_subscription/features/recommendations/cubit/recommendations_cubit.dart';
+import 'package:boycott_subscription/features/recommendations/cubit/recommendations_state.dart';
+import 'package:boycott_subscription/features/recommendations/models/recommendation_models.dart';
 import 'package:boycott_subscription/features/search/cubit/search_cubit.dart';
 import 'package:boycott_subscription/main.dart';
 import 'package:boycott_subscription/Song_Data/playlist_collection.dart';
@@ -42,6 +48,7 @@ class _HomeState extends State<Home> {
   AuthCubit? _authCubit;
   LibraryCubit? _libraryCubit;
   PlaylistsCubit? _playlistsCubit;
+  RecommendationsCubit? _recommendationsCubit;
 
   static T? _maybeRead<T extends Object>(BuildContext context) {
     try {
@@ -70,11 +77,17 @@ class _HomeState extends State<Home> {
     _playlistsCubit =
         _maybeRead<PlaylistsCubit>(context) ??
         (sl.isRegistered<PlaylistsCubit>() ? sl<PlaylistsCubit>() : null);
+    _recommendationsCubit =
+        _maybeRead<RecommendationsCubit>(context) ??
+        (sl.isRegistered<RecommendationsCubit>()
+            ? sl<RecommendationsCubit>()
+            : null);
 
     if (_authCubit?.state is AuthAuthenticated) {
       _homeCubit?.loadInitial();
       _libraryCubit?.loadLibrary();
       _playlistsCubit?.loadPlaylists();
+      _recommendationsCubit?.loadFeed();
     }
   }
 
@@ -266,26 +279,168 @@ class _HomeState extends State<Home> {
     }
 
     if (homeState.recommendedTracks.isNotEmpty) {
-      widgets.add(_buildSectionTitle('Recommended For You', activeColor));
+      final recCubit = _recommendationsCubit;
+      final dismissed = recCubit?.state.dismissedIds ?? const <String>{};
+      final visibleRecommended = homeState.recommendedTracks
+          .where((track) => !dismissed.contains(track.song.effectiveProviderId))
+          .toList(growable: false);
+      if (visibleRecommended.isNotEmpty) {
+        widgets.add(_buildSectionTitle('Recommended For You', activeColor));
+        widgets.add(
+          SizedBox(
+            height: 300,
+            child: GridView.builder(
+              scrollDirection: Axis.horizontal,
+              itemCount: visibleRecommended.length,
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                mainAxisExtent: 205,
+                crossAxisCount: 1,
+              ),
+              itemBuilder: (context, index) {
+                final track = visibleRecommended[index];
+                return GestureDetector(
+                  onTap: () {
+                    nowplayingdata = visibleRecommended
+                        .map((e) => CatalogItemHelpers.toLegacySong(e.song))
+                        .toList(growable: false);
+                    _maybeRead<PlayIndex>(context)?.playindex(index);
+                    _homeCubit?.playRecommendedTrack(
+                      track,
+                      contextTracks: visibleRecommended,
+                    );
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => PlayerPage(
+                          songdata: nowplayingdata,
+                          player: widget.player,
+                        ),
+                      ),
+                    );
+                  },
+                  child: Column(
+                    children: [
+                      Stack(
+                        children: [
+                          _buildCardArtwork(track.song.artworkUrl, activeColor),
+                          if (recCubit != null)
+                            Positioned(
+                              top: 4,
+                              right: 4,
+                              child: PopupMenuButton<String>(
+                                icon: Icon(
+                                  Icons.more_vert,
+                                  color: Color(activeColor),
+                                ),
+                                onSelected: (action) {
+                                  if (action == 'more_like') {
+                                    recCubit.submitFeedback(
+                                      type: RecommendationFeedbackType.moreLike,
+                                      song: track.song,
+                                    );
+                                  } else if (action == 'less_like') {
+                                    recCubit.submitFeedback(
+                                      type: RecommendationFeedbackType.lessLike,
+                                      song: track.song,
+                                    );
+                                  } else if (action == 'dismiss') {
+                                    recCubit.submitFeedback(
+                                      type: RecommendationFeedbackType.dismiss,
+                                      song: track.song,
+                                    );
+                                  } else if (action == 'similar') {
+                                    showSimilarTracksSheet(
+                                      context,
+                                      song: track.song,
+                                      player: widget.player,
+                                    );
+                                  } else if (action == 'queue') {
+                                    _homeCubit?.addSongToQueue(
+                                      track.song,
+                                      sourceContext: 'home_recommended',
+                                    );
+                                  }
+                                },
+                                itemBuilder: (_) => const [
+                                  PopupMenuItem(
+                                    value: 'more_like',
+                                    child: Text('More like this'),
+                                  ),
+                                  PopupMenuItem(
+                                    value: 'less_like',
+                                    child: Text('Less like this'),
+                                  ),
+                                  PopupMenuItem(
+                                    value: 'similar',
+                                    child: Text('Find Similar'),
+                                  ),
+                                  PopupMenuItem(
+                                    value: 'queue',
+                                    child: Text('Add to Queue'),
+                                  ),
+                                  PopupMenuItem(
+                                    value: 'dismiss',
+                                    child: Text('Dismiss'),
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
+                      Text(
+                        _unescape.convert(track.song.title),
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: Color(activeColor),
+                          fontWeight: FontWeight.bold,
+                          fontSize: 18,
+                        ),
+                      ),
+                      if (track.reason != null &&
+                          track.reason!.trim().isNotEmpty)
+                        Text(
+                          track.reason!,
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+        );
+      }
+    }
+
+    if (_recommendationsCubit != null &&
+        _recommendationsCubit!.state.mixes.isNotEmpty) {
+      final mixes = _recommendationsCubit!.state.mixes;
+      widgets.add(_buildSectionTitle('Curated Mixes', activeColor));
       widgets.add(
         SizedBox(
           height: 290,
           child: GridView.builder(
             scrollDirection: Axis.horizontal,
-            itemCount: homeState.recommendedTracks.length,
+            itemCount: mixes.length,
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
               mainAxisExtent: 200,
               crossAxisCount: 1,
             ),
             itemBuilder: (context, index) {
-              final track = homeState.recommendedTracks[index];
+              final mix = mixes[index];
               return GestureDetector(
                 onTap: () {
-                  nowplayingdata = homeState.recommendedTracks
-                      .map((e) => CatalogItemHelpers.toLegacySong(e.song))
+                  if (mix.songs.isEmpty) return;
+                  nowplayingdata = mix.songs
+                      .map(CatalogItemHelpers.toLegacySong)
                       .toList(growable: false);
-                  _maybeRead<PlayIndex>(context)?.playindex(index);
-                  _homeCubit?.playRecommendedTrack(track);
+                  _maybeRead<PlayIndex>(context)?.playindex(0);
+                  _recommendationsCubit?.playMix(mix);
                   Navigator.push(
                     context,
                     MaterialPageRoute(
@@ -298,9 +453,9 @@ class _HomeState extends State<Home> {
                 },
                 child: Column(
                   children: [
-                    _buildCardArtwork(track.song.artworkUrl, activeColor),
+                    _buildCardArtwork(mix.artworkUrl, activeColor),
                     Text(
-                      _unescape.convert(track.song.title),
+                      mix.title,
                       textAlign: TextAlign.center,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
@@ -310,6 +465,14 @@ class _HomeState extends State<Home> {
                         fontSize: 18,
                       ),
                     ),
+                    if (mix.subtitle != null && mix.subtitle!.trim().isNotEmpty)
+                      Text(
+                        mix.subtitle!,
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 12),
+                      ),
                   ],
                 ),
               );
@@ -579,6 +742,46 @@ class _HomeState extends State<Home> {
                             );
                           },
                         ),
+                        ListTile(
+                          leading: Icon(
+                            Icons.auto_awesome,
+                            color: Color(activeColor),
+                          ),
+                          title: Text(
+                            'Recommendations & Mixes',
+                            style: TextStyle(color: Color(activeColor)),
+                          ),
+                          onTap: () {
+                            Navigator.pop(context);
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) =>
+                                    RecommendationsPage(player: widget.player),
+                              ),
+                            );
+                          },
+                        ),
+                        ListTile(
+                          leading: Icon(
+                            Icons.bar_chart_rounded,
+                            color: Color(activeColor),
+                          ),
+                          title: Text(
+                            'Listening Stats',
+                            style: TextStyle(color: Color(activeColor)),
+                          ),
+                          onTap: () {
+                            Navigator.pop(context);
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) =>
+                                    AnalyticsPage(player: widget.player),
+                              ),
+                            );
+                          },
+                        ),
                       ],
                     );
                   },
@@ -630,8 +833,26 @@ class _HomeState extends State<Home> {
                   if (_homeCubit != null)
                     BlocBuilder<HomeCubit, HomeState>(
                       bloc: _homeCubit,
-                      builder: (context, homeState) =>
-                          _buildHomeBodyList(context, homeState, activeColor),
+                      builder: (context, homeState) {
+                        if (_recommendationsCubit != null) {
+                          return BlocBuilder<
+                            RecommendationsCubit,
+                            RecommendationsState
+                          >(
+                            bloc: _recommendationsCubit,
+                            builder: (context, _) => _buildHomeBodyList(
+                              context,
+                              homeState,
+                              activeColor,
+                            ),
+                          );
+                        }
+                        return _buildHomeBodyList(
+                          context,
+                          homeState,
+                          activeColor,
+                        );
+                      },
                     )
                   else
                     _buildHomeBodyList(context, null, activeColor),
@@ -662,6 +883,7 @@ class _HomeState extends State<Home> {
         _homeCubit?.loadInitial();
         _libraryCubit?.loadLibrary();
         _playlistsCubit?.loadPlaylists();
+        _recommendationsCubit?.loadFeed();
       },
       child: scaffold,
     );

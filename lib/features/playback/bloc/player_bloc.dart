@@ -78,6 +78,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     on<SetQueueRequested>(_onSetQueueRequested);
     on<PlayItemAtIndexRequested>(_onPlayItemAtIndexRequested);
     on<AddToQueueRequested>(_onAddToQueueRequested);
+    on<AppendSmartQueueTracksRequested>(_onAppendSmartQueueTracksRequested);
     on<RemoveFromQueueRequested>(_onRemoveFromQueueRequested);
     on<ReorderQueueRequested>(_onReorderQueueRequested);
     on<ClearQueueRequested>(_onClearQueueRequested);
@@ -374,6 +375,47 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
         queue: nextQueue,
         originalQueue: nextOriginal,
         currentIndex: resolvedIndex,
+      ),
+    );
+    unawaited(_persistQueueSnapshot());
+  }
+
+  Future<void> _onAppendSmartQueueTracksRequested(
+    AppendSmartQueueTracksRequested event,
+    Emitter<PlayerState> emit,
+  ) async {
+    if (event.items.isEmpty || state.queue.isEmpty) {
+      return;
+    }
+
+    final existingIds = state.queue.map((item) => item.providerId).toSet();
+    final uniqueAdditions = <QueueItem>[];
+    for (final rawItem in event.items) {
+      final id = rawItem.providerId.trim();
+      if (id.isEmpty || !existingIds.add(id)) {
+        continue;
+      }
+      uniqueAdditions.add(
+        rawItem.sourceContext == null
+            ? rawItem.copyWith(sourceContext: 'smart_queue')
+            : rawItem,
+      );
+    }
+
+    if (uniqueAdditions.isEmpty) {
+      return;
+    }
+
+    final nextQueue = List<QueueItem>.from(state.queue)
+      ..addAll(uniqueAdditions);
+    final nextOriginal = List<QueueItem>.from(state.originalQueue)
+      ..addAll(uniqueAdditions);
+
+    emit(
+      state.copyWith(
+        queue: nextQueue,
+        originalQueue: nextOriginal,
+        currentIndex: state.currentIndex ?? 0,
       ),
     );
     unawaited(_persistQueueSnapshot());

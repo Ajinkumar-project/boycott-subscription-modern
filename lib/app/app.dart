@@ -5,6 +5,7 @@ import 'package:boycott_subscription/Downloads/song_pipeline_service.dart';
 import 'package:boycott_subscription/Ui/home.dart';
 import 'package:boycott_subscription/app/di/injection.dart';
 import 'package:boycott_subscription/core/storage/offline_media_storage.dart';
+import 'package:boycott_subscription/features/analytics/cubit/analytics_cubit.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_cubit.dart';
 import 'package:boycott_subscription/features/downloads/services/offline_download_service.dart';
 import 'package:boycott_subscription/features/history/cubit/history_cubit.dart';
@@ -15,7 +16,9 @@ import 'package:boycott_subscription/features/lyrics/cubit/lyrics_state.dart';
 import 'package:boycott_subscription/features/playback/bloc/player_bloc.dart';
 import 'package:boycott_subscription/features/playback/bloc/player_state.dart'
     as playback;
+import 'package:boycott_subscription/features/playback/cubit/smart_queue_cubit.dart';
 import 'package:boycott_subscription/features/playlists/cubit/playlists_cubit.dart';
+import 'package:boycott_subscription/features/recommendations/cubit/recommendations_cubit.dart';
 import 'package:boycott_subscription/features/search/cubit/search_cubit.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:just_audio/just_audio.dart';
@@ -39,6 +42,9 @@ class BoycottAppScope extends StatelessWidget {
     this.libraryCubit,
     this.playlistsCubit,
     this.historyCubit,
+    this.recommendationsCubit,
+    this.smartQueueCubit,
+    this.analyticsCubit,
     this.offlineStorage,
     this.downloadCoordinator,
     required this.child,
@@ -53,6 +59,9 @@ class BoycottAppScope extends StatelessWidget {
   final LibraryCubit? libraryCubit;
   final PlaylistsCubit? playlistsCubit;
   final HistoryCubit? historyCubit;
+  final RecommendationsCubit? recommendationsCubit;
+  final SmartQueueCubit? smartQueueCubit;
+  final AnalyticsCubit? analyticsCubit;
   final OfflineMediaStorage? offlineStorage;
   final OfflineDownloadCoordinator? downloadCoordinator;
   final Widget child;
@@ -80,6 +89,17 @@ class BoycottAppScope extends StatelessWidget {
     final resolvedHistoryCubit =
         historyCubit ??
         (sl.isRegistered<HistoryCubit>() ? sl<HistoryCubit>() : null);
+    final resolvedRecommendationsCubit =
+        recommendationsCubit ??
+        (sl.isRegistered<RecommendationsCubit>()
+            ? sl<RecommendationsCubit>()
+            : null);
+    final resolvedSmartQueueCubit =
+        smartQueueCubit ??
+        (sl.isRegistered<SmartQueueCubit>() ? sl<SmartQueueCubit>() : null);
+    final resolvedAnalyticsCubit =
+        analyticsCubit ??
+        (sl.isRegistered<AnalyticsCubit>() ? sl<AnalyticsCubit>() : null);
     final resolvedOfflineStorage =
         offlineStorage ??
         (sl.isRegistered<OfflineMediaStorage>()
@@ -109,6 +129,14 @@ class BoycottAppScope extends StatelessWidget {
           BlocProvider<PlaylistsCubit>.value(value: resolvedPlaylistsCubit),
         if (resolvedHistoryCubit != null)
           BlocProvider<HistoryCubit>.value(value: resolvedHistoryCubit),
+        if (resolvedRecommendationsCubit != null)
+          BlocProvider<RecommendationsCubit>.value(
+            value: resolvedRecommendationsCubit,
+          ),
+        if (resolvedSmartQueueCubit != null)
+          BlocProvider<SmartQueueCubit>.value(value: resolvedSmartQueueCubit),
+        if (resolvedAnalyticsCubit != null)
+          BlocProvider<AnalyticsCubit>.value(value: resolvedAnalyticsCubit),
         BlocProvider<PlayIndex>(create: (BuildContext context) => PlayIndex()),
         BlocProvider<ActiveColor>(
           create: (BuildContext context) => ActiveColor(),

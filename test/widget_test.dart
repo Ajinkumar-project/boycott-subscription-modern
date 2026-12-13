@@ -11,6 +11,8 @@ import 'package:boycott_subscription/app/di/injection.dart';
 import 'package:boycott_subscription/core/config/app_config.dart';
 import 'package:boycott_subscription/core/platform/platform_capabilities.dart';
 import 'package:boycott_subscription/core/storage/preferences_storage.dart';
+import 'package:boycott_subscription/features/analytics/cubit/analytics_cubit.dart';
+import 'package:boycott_subscription/features/analytics/cubit/analytics_state.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_cubit.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_state.dart';
 import 'package:boycott_subscription/features/history/cubit/history_cubit.dart';
@@ -25,8 +27,12 @@ import 'package:boycott_subscription/features/lyrics/cubit/lyrics_state.dart';
 import 'package:boycott_subscription/features/playback/bloc/player_bloc.dart';
 import 'package:boycott_subscription/features/playback/bloc/player_state.dart'
     as playback;
+import 'package:boycott_subscription/features/playback/cubit/smart_queue_cubit.dart';
+import 'package:boycott_subscription/features/playback/cubit/smart_queue_state.dart';
 import 'package:boycott_subscription/features/playlists/cubit/playlists_cubit.dart';
 import 'package:boycott_subscription/features/playlists/cubit/playlists_state.dart';
+import 'package:boycott_subscription/features/recommendations/cubit/recommendations_cubit.dart';
+import 'package:boycott_subscription/features/recommendations/cubit/recommendations_state.dart';
 import 'package:boycott_subscription/features/search/cubit/search_cubit.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -332,6 +338,18 @@ void main() {
     expect(
       materialAppContext.read<HistoryCubit>().state.status,
       HistoryStatus.initial,
+    );
+    expect(
+      materialAppContext.read<RecommendationsCubit>().state.status,
+      RecommendationsStatus.initial,
+    );
+    expect(
+      materialAppContext.read<SmartQueueCubit>().state.status,
+      SmartQueueStatus.idle,
+    );
+    expect(
+      materialAppContext.read<AnalyticsCubit>().state.status,
+      AnalyticsStatus.initial,
     );
     expect(materialAppContext.read<PlayIndex>(), isNotNull);
     expect(materialAppContext.read<SongDownloads>(), isNotNull);

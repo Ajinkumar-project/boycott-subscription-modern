@@ -5,6 +5,7 @@ import 'package:boycott_subscription/Song_Data/playingSong.dart';
 import 'package:boycott_subscription/Ui/miniPlayer.dart';
 import 'package:boycott_subscription/Ui/player_page.dart';
 import 'package:boycott_subscription/Ui/playlist_picker_dialog.dart';
+import 'package:boycott_subscription/Ui/smart_queue_sheet.dart';
 import 'package:boycott_subscription/app/di/injection.dart';
 import 'package:boycott_subscription/core/network/models/catalog_models.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_cubit.dart';
@@ -351,6 +352,12 @@ class _SongListViewState extends State<SongListView> {
                                                   context,
                                                   song: song,
                                                 );
+                                              } else if (action == 'similar') {
+                                                showSimilarTracksSheet(
+                                                  context,
+                                                  song: song,
+                                                  player: widget.player,
+                                                );
                                               } else if (action == 'remove') {
                                                 _libraryCubit!.removeFavorite(
                                                   item.id?.toString() ??
@@ -363,6 +370,10 @@ class _SongListViewState extends State<SongListView> {
                                               PopupMenuItem(
                                                 value: 'queue',
                                                 child: Text('Add to Queue'),
+                                              ),
+                                              PopupMenuItem(
+                                                value: 'similar',
+                                                child: Text('Find Similar'),
                                               ),
                                               PopupMenuItem(
                                                 value: 'playlist',
@@ -566,12 +577,22 @@ class _SongListViewState extends State<SongListView> {
                                     context,
                                     song: song,
                                   );
+                                } else if (action == 'similar') {
+                                  showSimilarTracksSheet(
+                                    context,
+                                    song: song,
+                                    player: widget.player,
+                                  );
                                 }
                               },
                               itemBuilder: (_) => const [
                                 PopupMenuItem(
                                   value: 'queue',
                                   child: Text('Add to Queue'),
+                                ),
+                                PopupMenuItem(
+                                  value: 'similar',
+                                  child: Text('Find Similar'),
                                 ),
                                 PopupMenuItem(
                                   value: 'playlist',
@@ -807,12 +828,22 @@ class _SongListViewState extends State<SongListView> {
                                             context,
                                             song: song,
                                           );
+                                        } else if (action == 'similar') {
+                                          showSimilarTracksSheet(
+                                            context,
+                                            song: song,
+                                            player: widget.player,
+                                          );
                                         }
                                       },
                                       itemBuilder: (_) => const [
                                         PopupMenuItem(
                                           value: 'queue',
                                           child: Text('Add to Queue'),
+                                        ),
+                                        PopupMenuItem(
+                                          value: 'similar',
+                                          child: Text('Find Similar'),
                                         ),
                                         PopupMenuItem(
                                           value: 'playlist',

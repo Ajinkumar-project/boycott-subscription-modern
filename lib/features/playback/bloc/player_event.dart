@@ -68,6 +68,14 @@ final class AddToQueueRequested extends PlayerEvent {
   final bool playNext;
 }
 
+/// Appends non-duplicate Smart Queue [items] after all existing and manually
+/// queued tracks without interrupting current playback or queue order.
+final class AppendSmartQueueTracksRequested extends PlayerEvent {
+  const AppendSmartQueueTracksRequested(this.items);
+
+  final List<QueueItem> items;
+}
+
 /// Removes the item at [index], adjusting `currentIndex` safely.
 final class RemoveFromQueueRequested extends PlayerEvent {
   const RemoveFromQueueRequested(this.index);
