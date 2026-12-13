@@ -1,15 +1,17 @@
+import 'package:boycott_subscription/API_Calls/playlist&song_fetcher.dart';
 import 'package:boycott_subscription/Bloc/bloc_model.dart';
+import 'package:boycott_subscription/Models/song_model.dart';
+import 'package:boycott_subscription/Song_Data/playingSong.dart';
 import 'package:boycott_subscription/Ui/miniPlayer.dart';
 import 'package:boycott_subscription/Ui/player_page.dart';
+import 'package:boycott_subscription/features/playback/bloc/player_bloc.dart';
+import 'package:boycott_subscription/features/playback/bloc/player_event.dart';
+import 'package:boycott_subscription/features/playback/models/queue_item.dart';
 import 'package:boycott_subscription/main.dart';
-import 'package:boycott_subscription/Song_Data/playingSong.dart';
-import 'package:boycott_subscription/API_Calls/playlist&song_fetcher.dart';
-import 'package:boycott_subscription/Models/song_model.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:html_unescape/html_unescape.dart';
 import 'package:just_audio/just_audio.dart';
-import 'package:just_audio_background/just_audio_background.dart';
+import 'package:material_ui/material_ui.dart';
 
 class SongListView extends StatelessWidget {
   const SongListView({
@@ -24,55 +26,67 @@ class SongListView extends StatelessWidget {
   final String playlistTitle;
   final List<JioSaavnSong> searchdata;
 
+  Future<void> _playQueueFromSongs(
+    BuildContext context,
+    List<JioSaavnSong> songs,
+    int index, {
+    required String sourceContext,
+  }) async {
+    if (songs.isEmpty || index < 0 || index >= songs.length) {
+      return;
+    }
+
+    nowplayingdata = songs;
+    context.read<PlayIndex>().playindex(index);
+
+    PlayerBloc? playerBloc;
+    try {
+      playerBloc = context.read<PlayerBloc>();
+    } catch (_) {
+      playerBloc = null;
+    }
+
+    if (playerBloc != null) {
+      final queueItems = songs
+          .map(
+            (song) =>
+                QueueItem.fromLegacySong(song, sourceContext: sourceContext),
+          )
+          .toList(growable: false);
+      playerBloc.add(
+        SetQueueRequested(
+          queue: queueItems,
+          initialIndex: index,
+          autoPlay: true,
+          sourceContext: sourceContext,
+        ),
+      );
+      return;
+    }
+
+    context.read<Position>().position(player);
+    context.read<SongDuration>().duration(player);
+    await player.stop();
+    if (!context.mounted) {
+      return;
+    }
+    context.read<Isplaying>().isplaying(true);
+    final fallbackUrl = songs[index].decryptedMediaUrl.trim();
+    if (fallbackUrl.isNotEmpty) {
+      await player.setAudioSource(
+        AudioSource.uri(Uri.parse(fallbackUrl)),
+        preload: false,
+        initialPosition: Duration.zero,
+      );
+      await player.play();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final unescape = HtmlUnescape();
-    String to500(String url) {
-      return url.replaceAll(RegExp(r'\d+x\d+'), '500x500');
-    }
-
-    void playsong(int index) async {
-      // ✅ Keep your existing Bloc logic
-      // ignore: use_build_context_synchronously
-      context.read<Position>().position(player);
-      // ignore: use_build_context_synchronously
-      context.read<SongDuration>().duration(player);
-      // final playIndex = context.read<PlayIndex>().state;
-
-      // ✅ Build a hidden playlist from your nowplayingdata
-      // ignore: deprecated_member_use
-      final playlist = ConcatenatingAudioSource(
-        children: List.generate(nowplayingdata.length, (index) {
-          final song = nowplayingdata[index];
-
-          return AudioSource.uri(
-            Uri.parse(song.decryptedMediaUrl), // ✅ use each song’s real URL
-            tag: MediaItem(
-              id: index.toString(),
-              title: unescape.convert(song.title),
-              artist: unescape.convert(song.primaryArtists),
-              artUri: Uri.parse(to500(song.image)),
-            ),
-          );
-        }),
-      );
-      await player.stop();
-      // ✅ Start playing from the selected index
-
-      // ignore: use_build_context_synchronously
-      context.read<Isplaying>().isplaying(true);
-      await player.setAudioSource(
-        preload: false,
-        playlist,
-        initialIndex: index,
-        initialPosition: Duration.zero,
-      );
-
-      await player.play();
-    }
-
     List<JioSaavnSong> songdata = [];
-    void songFinder() async {
+    Future<void> songFinder() async {
       final songs = await PlaylistSongAPI.fetchSongs(playlistid);
       songdata = songs;
     }
@@ -99,7 +113,7 @@ class SongListView extends StatelessWidget {
                   future: Future(loadFavoriteSongs),
                   builder: (context, snapshot) {
                     if (favoriteSongs.isEmpty) {
-                      return Center(child: Text("No song found"));
+                      return const Center(child: Text("No song found"));
                     } else {
                       return BlocBuilder<PlayIndex, int>(
                         builder: (context, playIndex) {
@@ -115,8 +129,8 @@ class SongListView extends StatelessWidget {
                                           ? Colors.white10
                                           : Colors.purple[50],
                                     ),
-                                    margin: EdgeInsets.all(8),
-                                    padding: EdgeInsets.all(8),
+                                    margin: const EdgeInsets.all(8),
+                                    padding: const EdgeInsets.all(8),
                                     child: ListTile(
                                       title: Text(
                                         unescape.convert(
@@ -141,25 +155,13 @@ class SongListView extends StatelessWidget {
                                         ),
                                       ),
                                       onTap: () async {
-                                        nowplayingdata = favoriteSongs;
-                                        context.read<Lyrices>().empty();
-                                        context.read<PlayIndex>().playindex(
+                                        await _playQueueFromSongs(
+                                          context,
+                                          favoriteSongs,
                                           index,
+                                          sourceContext: 'favorites',
                                         );
-                                        playsong(index);
-                                        context.read<Lyrices>().setLyrics(
-                                          unescape.convert(
-                                            nowplayingdata[index].title,
-                                          ),
-                                          nowplayingdata[index].primaryArtists,
-                                          nowplayingdata[index]
-                                                      .primaryArtists
-                                                      .length >=
-                                                  15
-                                              ? nowplayingdata[index].language
-                                              : nowplayingdata[index]
-                                                    .primaryArtists,
-                                        );
+                                        if (!context.mounted) return;
                                         Navigator.push(
                                           context,
                                           MaterialPageRoute(
@@ -175,7 +177,7 @@ class SongListView extends StatelessWidget {
                                 },
                               ),
                               Align(
-                                alignment: Alignment(0.0, 0.95),
+                                alignment: const Alignment(0.0, 0.95),
                                 child: Miniplayer(
                                   player: player,
                                   color: Color(activeColor),
@@ -208,8 +210,8 @@ class SongListView extends StatelessWidget {
                       borderRadius: BorderRadius.circular(8),
                       color: isdark ? Colors.white10 : Colors.purple[50],
                     ),
-                    margin: EdgeInsets.all(8),
-                    padding: EdgeInsets.all(8),
+                    margin: const EdgeInsets.all(8),
+                    padding: const EdgeInsets.all(8),
                     child: ListTile(
                       title: Text(
                         unescape.convert(searchdata[index].title),
@@ -231,17 +233,13 @@ class SongListView extends StatelessWidget {
                         ),
                       ),
                       onTap: () async {
-                        nowplayingdata = searchdata;
-                        context.read<Lyrices>().empty();
-                        context.read<PlayIndex>().playindex(index);
-                        playsong(index);
-                        context.read<Lyrices>().setLyrics(
-                          unescape.convert(nowplayingdata[index].title),
-                          nowplayingdata[index].primaryArtists,
-                          nowplayingdata[index].primaryArtists.length >= 15
-                              ? nowplayingdata[index].language
-                              : nowplayingdata[index].primaryArtists,
+                        await _playQueueFromSongs(
+                          context,
+                          searchdata,
+                          index,
+                          sourceContext: 'search',
                         );
+                        if (!context.mounted) return;
                         Navigator.push(
                           context,
                           MaterialPageRoute(
@@ -295,8 +293,8 @@ class SongListView extends StatelessWidget {
                                         ? Colors.white10
                                         : Colors.purple[50],
                                   ),
-                                  margin: EdgeInsets.all(8),
-                                  padding: EdgeInsets.all(8),
+                                  margin: const EdgeInsets.all(8),
+                                  padding: const EdgeInsets.all(8),
                                   child: ListTile(
                                     title: Text(
                                       unescape.convert(songdata[index].title),
@@ -319,25 +317,13 @@ class SongListView extends StatelessWidget {
                                       ),
                                     ),
                                     onTap: () async {
-                                      nowplayingdata = songdata;
-                                      context.read<Lyrices>().empty();
-                                      context.read<PlayIndex>().playindex(
+                                      await _playQueueFromSongs(
+                                        context,
+                                        songdata,
                                         index,
+                                        sourceContext: 'playlist:$playlistid',
                                       );
-                                      playsong(index);
-                                      context.read<Lyrices>().setLyrics(
-                                        unescape.convert(
-                                          nowplayingdata[index].title,
-                                        ),
-                                        nowplayingdata[index].primaryArtists,
-                                        nowplayingdata[index]
-                                                    .primaryArtists
-                                                    .length >=
-                                                15
-                                            ? nowplayingdata[index].language
-                                            : nowplayingdata[index]
-                                                  .primaryArtists,
-                                      );
+                                      if (!context.mounted) return;
                                       Navigator.push(
                                         context,
                                         MaterialPageRoute(
@@ -357,7 +343,7 @@ class SongListView extends StatelessWidget {
                       },
                     ),
                     Align(
-                      alignment: Alignment(0.0, 0.95),
+                      alignment: const Alignment(0.0, 0.95),
                       child: Miniplayer(
                         player: player,
                         color: Color(activeColor),

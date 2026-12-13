@@ -13,6 +13,11 @@ import 'package:boycott_subscription/core/platform/platform_capabilities.dart';
 import 'package:boycott_subscription/core/storage/preferences_storage.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_cubit.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_state.dart';
+import 'package:boycott_subscription/features/lyrics/cubit/lyrics_cubit.dart';
+import 'package:boycott_subscription/features/lyrics/cubit/lyrics_state.dart';
+import 'package:boycott_subscription/features/playback/bloc/player_bloc.dart';
+import 'package:boycott_subscription/features/playback/bloc/player_state.dart'
+    as playback;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
@@ -292,6 +297,14 @@ void main() {
 
     final materialAppContext = tester.element(find.byType(MaterialApp));
     expect(materialAppContext.read<AuthCubit>().state, isA<AuthInitial>());
+    expect(
+      materialAppContext.read<PlayerBloc>().state.status,
+      playback.PlaybackStatus.idle,
+    );
+    expect(
+      materialAppContext.read<LyricsCubit>().state.status,
+      LyricsStatus.initial,
+    );
     expect(materialAppContext.read<PlayIndex>(), isNotNull);
     expect(materialAppContext.read<SongDownloads>(), isNotNull);
 

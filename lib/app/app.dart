@@ -7,6 +7,11 @@ import 'package:boycott_subscription/app/di/injection.dart';
 import 'package:boycott_subscription/core/storage/offline_media_storage.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_cubit.dart';
 import 'package:boycott_subscription/features/downloads/services/offline_download_service.dart';
+import 'package:boycott_subscription/features/lyrics/cubit/lyrics_cubit.dart';
+import 'package:boycott_subscription/features/lyrics/cubit/lyrics_state.dart';
+import 'package:boycott_subscription/features/playback/bloc/player_bloc.dart';
+import 'package:boycott_subscription/features/playback/bloc/player_state.dart'
+    as playback;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:material_ui/material_ui.dart';
@@ -14,13 +19,15 @@ import 'package:material_ui/material_ui.dart';
 /// Shared background color retained for backwards compatibility with legacy UI files.
 const Color bgcolor = Colors.black;
 
-/// Root Bloc scope preserving all existing application Cubits and exposing
-/// [AuthCubit] state across the widget tree.
+/// Root Bloc scope preserving existing application Cubits and exposing
+/// [AuthCubit], [PlayerBloc], and [LyricsCubit] across the widget tree.
 class BoycottAppScope extends StatelessWidget {
   const BoycottAppScope({
     super.key,
     required this.songPipelineService,
     this.authCubit,
+    this.playerBloc,
+    this.lyricsCubit,
     this.offlineStorage,
     this.downloadCoordinator,
     required this.child,
@@ -28,6 +35,8 @@ class BoycottAppScope extends StatelessWidget {
 
   final SongPipelineService songPipelineService;
   final AuthCubit? authCubit;
+  final PlayerBloc? playerBloc;
+  final LyricsCubit? lyricsCubit;
   final OfflineMediaStorage? offlineStorage;
   final OfflineDownloadCoordinator? downloadCoordinator;
   final Widget child;
@@ -36,6 +45,11 @@ class BoycottAppScope extends StatelessWidget {
   Widget build(BuildContext context) {
     final resolvedAuthCubit =
         authCubit ?? (sl.isRegistered<AuthCubit>() ? sl<AuthCubit>() : null);
+    final resolvedPlayerBloc =
+        playerBloc ?? (sl.isRegistered<PlayerBloc>() ? sl<PlayerBloc>() : null);
+    final resolvedLyricsCubit =
+        lyricsCubit ??
+        (sl.isRegistered<LyricsCubit>() ? sl<LyricsCubit>() : null);
     final resolvedOfflineStorage =
         offlineStorage ??
         (sl.isRegistered<OfflineMediaStorage>()
@@ -51,6 +65,10 @@ class BoycottAppScope extends StatelessWidget {
       providers: [
         if (resolvedAuthCubit != null)
           BlocProvider<AuthCubit>.value(value: resolvedAuthCubit),
+        if (resolvedPlayerBloc != null)
+          BlocProvider<PlayerBloc>.value(value: resolvedPlayerBloc),
+        if (resolvedLyricsCubit != null)
+          BlocProvider<LyricsCubit>.value(value: resolvedLyricsCubit),
         BlocProvider<PlayIndex>(create: (BuildContext context) => PlayIndex()),
         BlocProvider<ActiveColor>(
           create: (BuildContext context) => ActiveColor(),
@@ -81,8 +99,9 @@ class BoycottAppScope extends StatelessWidget {
 
 /// Root Material application widget.
 ///
-/// Resolves its [AudioPlayer] once in [initState] rather than inside [build]
-/// and disposes its player-state subscription in [dispose].
+/// Resolves its single [AudioPlayer] once in [initState] rather than inside
+/// [build] and keeps legacy playback Cubits synchronized with [PlayerBloc] and
+/// [LyricsCubit] without duplicate stream listeners.
 class MyApp extends StatefulWidget {
   const MyApp({super.key, this.player});
 
@@ -95,7 +114,9 @@ class MyApp extends StatefulWidget {
 class _MyAppState extends State<MyApp> {
   late final AudioPlayer _player;
   late final bool _ownsPlayer;
-  StreamSubscription<PlayerState>? _playerSub;
+  StreamSubscription<PlayerState>? _legacyPlayerSub;
+  StreamSubscription<playback.PlayerState>? _playerBlocSub;
+  StreamSubscription<LyricsState>? _lyricsCubitSub;
 
   @override
   void initState() {
@@ -111,21 +132,75 @@ class _MyAppState extends State<MyApp> {
       _ownsPlayer = true;
     }
 
-    context.read<PlayIndex>().current(_player);
-    _playerSub = _player.playerStateStream.listen((playerState) {
-      if (!mounted) {
-        return;
-      }
-      if (playerState.processingState == ProcessingState.completed) {
-        _player.seekToNext();
-        context.read<Lyrices>().empty();
-      }
-    });
+    PlayerBloc? playerBloc;
+    LyricsCubit? lyricsCubit;
+    try {
+      playerBloc = context.read<PlayerBloc>();
+    } catch (_) {}
+    try {
+      lyricsCubit = context.read<LyricsCubit>();
+    } catch (_) {}
+
+    if (playerBloc != null) {
+      _syncLegacyCubitsFromPlayerState(playerBloc.state);
+      _playerBlocSub = playerBloc.stream.listen((state) {
+        if (mounted) {
+          _syncLegacyCubitsFromPlayerState(state);
+        }
+      });
+    } else {
+      context.read<PlayIndex>().current(_player);
+      _legacyPlayerSub = _player.playerStateStream.listen((playerState) {
+        if (!mounted) {
+          return;
+        }
+        if (playerState.processingState == ProcessingState.completed) {
+          _player.seekToNext();
+          context.read<Lyrices>().empty();
+        }
+      });
+    }
+
+    if (lyricsCubit != null) {
+      context.read<Lyrices>().syncFromState(lyricsCubit.state);
+      _lyricsCubitSub = lyricsCubit.stream.listen((lyricsState) {
+        if (mounted) {
+          context.read<Lyrices>().syncFromState(lyricsState);
+        }
+      });
+    }
+  }
+
+  void _syncLegacyCubitsFromPlayerState(playback.PlayerState state) {
+    final playIndexCubit = context.read<PlayIndex>();
+    final nextIdx = state.currentIndex ?? -1;
+    if (playIndexCubit.state != nextIdx) {
+      playIndexCubit.playindex(nextIdx);
+    }
+
+    final isPlayingCubit = context.read<Isplaying>();
+    final showMiniPlayer =
+        state.hasTrack && state.status != playback.PlaybackStatus.idle;
+    if (isPlayingCubit.state != showMiniPlayer) {
+      isPlayingCubit.isplaying(showMiniPlayer);
+    }
+
+    final positionCubit = context.read<Position>();
+    if (positionCubit.state != state.position) {
+      positionCubit.syncValue(state.position);
+    }
+
+    final durationCubit = context.read<SongDuration>();
+    if (durationCubit.state != state.duration) {
+      durationCubit.syncValue(state.duration);
+    }
   }
 
   @override
   void dispose() {
-    _playerSub?.cancel();
+    _legacyPlayerSub?.cancel();
+    _playerBlocSub?.cancel();
+    _lyricsCubitSub?.cancel();
     if (_ownsPlayer) {
       _player.dispose();
     }

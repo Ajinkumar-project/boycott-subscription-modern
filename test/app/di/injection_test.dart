@@ -26,11 +26,22 @@ import 'package:boycott_subscription/features/health/repositories/health_reposit
 import 'package:boycott_subscription/features/history/repositories/history_repository.dart';
 import 'package:boycott_subscription/features/home/repositories/home_repository.dart';
 import 'package:boycott_subscription/features/library/repositories/library_repository.dart';
+import 'package:boycott_subscription/features/lyrics/cubit/lyrics_cubit.dart';
 import 'package:boycott_subscription/features/lyrics/repositories/lyrics_repository.dart';
+import 'package:boycott_subscription/features/playback/bloc/player_bloc.dart';
+import 'package:boycott_subscription/features/playback/bloc/player_state.dart'
+    as playback;
+import 'package:boycott_subscription/features/playback/models/queue_item.dart';
 import 'package:boycott_subscription/features/playback/repositories/playback_repository.dart';
+import 'package:boycott_subscription/features/playback/services/audio_playback_driver.dart';
+import 'package:boycott_subscription/features/playback/services/boycott_audio_handler.dart';
+import 'package:boycott_subscription/features/playback/services/playback_queue_storage.dart';
+import 'package:boycott_subscription/features/playback/services/playback_source_resolver.dart';
+import 'package:boycott_subscription/features/playback/services/playback_telemetry_service.dart';
 import 'package:boycott_subscription/features/playlists/repositories/playlists_repository.dart';
 import 'package:boycott_subscription/features/recommendations/repositories/recommendations_repository.dart';
 import 'package:boycott_subscription/features/search/repositories/search_repository.dart';
+import 'package:boycott_subscription/core/network/models/catalog_models.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -75,14 +86,18 @@ void main() {
 
   group('ServiceLocator & configureDependencies', () {
     test(
-      'registers core dependencies, offline storage, and all 13 backend repositories outside widgets',
+      'registers core dependencies, offline storage, all 13 backend repositories, and Phase 3.5 playback/lyrics services outside widgets',
       () async {
         final config = AppConfig.validated(environmentRaw: 'development');
         final caps = PlatformCapabilities.forPlatform(
           AppTargetPlatform.android,
         );
 
-        await configureDependencies(config: config, capabilities: caps);
+        await configureDependencies(
+          config: config,
+          capabilities: caps,
+          audioPlayer: _NoopAudioPlayer(),
+        );
 
         expect(sl.isRegistered<AppConfig>(), isTrue);
         expect(sl.isRegistered<PlatformCapabilities>(), isTrue);
@@ -109,6 +124,14 @@ void main() {
         expect(sl.isRegistered<AnalyticsRepository>(), isTrue);
         expect(sl.isRegistered<OfflineDownloadCoordinator>(), isTrue);
         expect(sl.isRegistered<SongPipelineService>(), isTrue);
+        expect(sl.isRegistered<PlaybackQueueStorage>(), isTrue);
+        expect(sl.isRegistered<PlaybackTelemetryQueueStorage>(), isTrue);
+        expect(sl.isRegistered<PlaybackSourceResolver>(), isTrue);
+        expect(sl.isRegistered<PlaybackTelemetryService>(), isTrue);
+        expect(sl.isRegistered<LyricsCubit>(), isTrue);
+        expect(sl.isRegistered<AudioPlaybackDriver>(), isTrue);
+        expect(sl.isRegistered<BoycottAudioHandler>(), isTrue);
+        expect(sl.isRegistered<PlayerBloc>(), isTrue);
         expect(
           sl<AuthCredentialStorage>().persistsClientRefreshCredentials,
           isTrue,
@@ -117,12 +140,17 @@ void main() {
         expect(identical(sl<PlatformCapabilities>(), caps), isTrue);
 
         final registeredAuthCubit = sl<AuthCubit>();
+        final registeredLyricsCubit = sl<LyricsCubit>();
+        final registeredPlayerBloc = sl<PlayerBloc>();
         await sl.reset();
         expect(registeredAuthCubit.isClosed, isTrue);
+        expect(registeredLyricsCubit.isClosed, isTrue);
+        expect(registeredPlayerBloc.isClosed, isTrue);
 
         await configureDependencies(
           config: config,
           capabilities: PlatformCapabilities.forPlatform(AppTargetPlatform.web),
+          audioPlayer: _NoopAudioPlayer(),
         );
         expect(sl<OfflineMediaStorage>(), isA<WebOfflineMediaStorage>());
       },
@@ -189,6 +217,70 @@ void main() {
           expect(stubAuth.getMeCalls, 1);
           expect(sl<AuthCubit>().state, isA<AuthAuthenticated>());
           expect(sl<AuthCubit>().state.user?.email, 'boot@example.com');
+        } finally {
+          await sl.reset();
+          await Hive.close();
+          if (tempDir.existsSync()) {
+            tempDir.deleteSync(recursive: true);
+          }
+        }
+      },
+    );
+
+    test(
+      'bootstrap restores non-sensitive queue snapshot paused without auto-play',
+      () async {
+        final tempDir = Directory.systemTemp.createTempSync(
+          'boycott_boot_queue_',
+        );
+        final hydrateGate = Completer<bool>();
+        final stubAuth = _BootstrapStubAuthApiService(hydrateGate);
+        final noopPlayer = _NoopAudioPlayer();
+
+        try {
+          Hive.init(tempDir.path);
+          final storage = HivePlaybackQueueStorage();
+          await storage.saveSnapshot(
+            PlaybackQueueSnapshot(
+              queue: <QueueItem>[
+                QueueItem.fromNormalizedSong(
+                  const NormalizedSong(
+                    id: 'jiosaavn:song:q1',
+                    provider: 'jiosaavn',
+                    providerId: 'q1',
+                    title: 'Restored Track',
+                    durationSeconds: 180,
+                  ),
+                ),
+              ],
+              currentIndex: 0,
+              position: const Duration(seconds: 35),
+              repeatMode: playback.RepeatMode.all,
+            ),
+          );
+          await Hive.close();
+
+          await bootstrap(
+            config: AppConfig.validated(environmentRaw: 'development'),
+            capabilities: PlatformCapabilities.forPlatform(
+              AppTargetPlatform.web,
+            ),
+            authApiService: stubAuth,
+            audioPlayer: noopPlayer,
+            songPipelineService: SongPipelineService(),
+            hiveDirectoryPath: tempDir.path,
+            appRunner: (_) {},
+          );
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+          hydrateGate.complete(false);
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+
+          final restoredState = sl<PlayerBloc>().state;
+          expect(restoredState.queue, hasLength(1));
+          expect(restoredState.currentTrack?.providerId, 'q1');
+          expect(restoredState.status, playback.PlaybackStatus.paused);
+          expect(restoredState.position, const Duration(seconds: 35));
+          expect(restoredState.repeatMode, playback.RepeatMode.all);
         } finally {
           await sl.reset();
           await Hive.close();

@@ -21,8 +21,15 @@ import 'package:boycott_subscription/features/health/repositories/health_reposit
 import 'package:boycott_subscription/features/history/repositories/history_repository.dart';
 import 'package:boycott_subscription/features/home/repositories/home_repository.dart';
 import 'package:boycott_subscription/features/library/repositories/library_repository.dart';
+import 'package:boycott_subscription/features/lyrics/cubit/lyrics_cubit.dart';
 import 'package:boycott_subscription/features/lyrics/repositories/lyrics_repository.dart';
+import 'package:boycott_subscription/features/playback/bloc/player_bloc.dart';
 import 'package:boycott_subscription/features/playback/repositories/playback_repository.dart';
+import 'package:boycott_subscription/features/playback/services/audio_playback_driver.dart';
+import 'package:boycott_subscription/features/playback/services/boycott_audio_handler.dart';
+import 'package:boycott_subscription/features/playback/services/playback_queue_storage.dart';
+import 'package:boycott_subscription/features/playback/services/playback_source_resolver.dart';
+import 'package:boycott_subscription/features/playback/services/playback_telemetry_service.dart';
 import 'package:boycott_subscription/features/playlists/repositories/playlists_repository.dart';
 import 'package:boycott_subscription/features/recommendations/repositories/recommendations_repository.dart';
 import 'package:boycott_subscription/features/search/repositories/search_repository.dart';
@@ -147,7 +154,8 @@ final class _FactoryRegistration<T extends Object> extends _Registration<T> {
 }
 
 /// Registers all core foundation dependencies, networking services, storage
-/// strategies, backend repositories, and runtime services outside widgets.
+/// strategies, backend repositories, playback engine, and runtime services
+/// outside widgets.
 Future<void> configureDependencies({
   required AppConfig config,
   PlatformCapabilities? capabilities,
@@ -159,6 +167,8 @@ Future<void> configureDependencies({
   AuthCubit? authCubit,
   PreferencesStorage? preferencesStorage,
   OfflineMediaStorage? offlineMediaStorage,
+  PlaybackQueueStorage? playbackQueueStorage,
+  PlaybackTelemetryQueueStorage? telemetryQueueStorage,
   HealthRepository? healthRepository,
   AccountRepository? accountRepository,
   HomeRepository? homeRepository,
@@ -173,7 +183,13 @@ Future<void> configureDependencies({
   RecommendationsRepository? recommendationsRepository,
   AnalyticsRepository? analyticsRepository,
   OfflineDownloadCoordinator? offlineDownloadCoordinator,
+  PlaybackSourceResolver? playbackSourceResolver,
+  PlaybackTelemetryService? playbackTelemetryService,
   AudioPlayer? audioPlayer,
+  AudioPlaybackDriver? audioPlaybackDriver,
+  BoycottAudioHandler? audioHandler,
+  LyricsCubit? lyricsCubit,
+  PlayerBloc? playerBloc,
   SongPipelineService? songPipelineService,
 }) async {
   await sl.reset();
@@ -186,12 +202,20 @@ Future<void> configureDependencies({
       createAuthCredentialStorage(resolvedCapabilities);
   final resolvedOfflineStorage =
       offlineMediaStorage ?? createOfflineMediaStorage(resolvedCapabilities);
+  final resolvedQueueStorage =
+      playbackQueueStorage ?? HivePlaybackQueueStorage();
+  final resolvedTelemetryQueueStorage =
+      telemetryQueueStorage ?? HivePlaybackTelemetryQueueStorage();
 
   sl.registerSingleton<AppConfig>(config);
   sl.registerSingleton<PlatformCapabilities>(resolvedCapabilities);
   sl.registerSingleton<AccessTokenStore>(resolvedAccessTokenStore);
   sl.registerSingleton<AuthCredentialStorage>(resolvedCredentialStorage);
   sl.registerSingleton<OfflineMediaStorage>(resolvedOfflineStorage);
+  sl.registerSingleton<PlaybackQueueStorage>(resolvedQueueStorage);
+  sl.registerSingleton<PlaybackTelemetryQueueStorage>(
+    resolvedTelemetryQueueStorage,
+  );
 
   final resolvedApiClient =
       apiClient ??
@@ -245,10 +269,10 @@ Future<void> configureDependencies({
   final resolvedLyricsRepository =
       lyricsRepository ?? BackendLyricsRepository(apiClient: resolvedApiClient);
   sl.registerSingleton<LyricsRepository>(resolvedLyricsRepository);
-  sl.registerSingleton<PlaybackRepository>(
-    playbackRepository ??
-        BackendPlaybackRepository(apiClient: resolvedApiClient),
-  );
+  final resolvedPlaybackRepository =
+      playbackRepository ??
+      BackendPlaybackRepository(apiClient: resolvedApiClient);
+  sl.registerSingleton<PlaybackRepository>(resolvedPlaybackRepository);
   final resolvedDownloadsRepository =
       downloadsRepository ??
       BackendDownloadsRepository(apiClient: resolvedApiClient);
@@ -281,6 +305,33 @@ Future<void> configureDependencies({
         ),
   );
 
+  final resolvedSourceResolver =
+      playbackSourceResolver ??
+      PlaybackSourceResolver(
+        offlineStorage: resolvedOfflineStorage,
+        playbackRepository: resolvedPlaybackRepository,
+      );
+  sl.registerSingleton<PlaybackSourceResolver>(resolvedSourceResolver);
+
+  final resolvedTelemetryService =
+      playbackTelemetryService ??
+      PlaybackTelemetryService(
+        playbackRepository: resolvedPlaybackRepository,
+        queueStorage: resolvedTelemetryQueueStorage,
+      );
+  sl.registerSingleton<PlaybackTelemetryService>(resolvedTelemetryService);
+
+  final resolvedLyricsCubit =
+      lyricsCubit ??
+      LyricsCubit(
+        lyricsRepository: resolvedLyricsRepository,
+        offlineStorage: resolvedOfflineStorage,
+      );
+  sl.registerSingleton<LyricsCubit>(
+    resolvedLyricsCubit,
+    onDispose: (cubit) => cubit.close(),
+  );
+
   if (preferencesStorage != null) {
     sl.registerSingleton<PreferencesStorage>(preferencesStorage);
   }
@@ -291,6 +342,48 @@ Future<void> configureDependencies({
     sl.registerLazySingleton<AudioPlayer>(
       AudioPlayer.new,
       onDispose: (player) => player.dispose(),
+    );
+  }
+
+  if (audioPlaybackDriver != null) {
+    sl.registerSingleton<AudioPlaybackDriver>(
+      audioPlaybackDriver,
+      onDispose: (driver) => driver.dispose(),
+    );
+  } else {
+    sl.registerLazySingleton<AudioPlaybackDriver>(
+      () => JustAudioPlaybackDriver(player: sl<AudioPlayer>()),
+      onDispose: (driver) => driver.dispose(),
+    );
+  }
+
+  if (audioHandler != null) {
+    sl.registerSingleton<BoycottAudioHandler>(
+      audioHandler,
+      onDispose: (handler) => handler.dispose(),
+    );
+  } else {
+    sl.registerLazySingleton<BoycottAudioHandler>(
+      () => BoycottAudioHandler(driver: sl<AudioPlaybackDriver>()),
+      onDispose: (handler) => handler.dispose(),
+    );
+  }
+
+  if (playerBloc != null) {
+    sl.registerSingleton<PlayerBloc>(
+      playerBloc,
+      onDispose: (bloc) => bloc.close(),
+    );
+  } else {
+    sl.registerLazySingleton<PlayerBloc>(
+      () => PlayerBloc(
+        audioHandler: sl<BoycottAudioHandler>(),
+        sourceResolver: sl<PlaybackSourceResolver>(),
+        telemetryService: sl<PlaybackTelemetryService>(),
+        queueStorage: sl<PlaybackQueueStorage>(),
+        lyricsCubit: sl<LyricsCubit>(),
+      ),
+      onDispose: (bloc) => bloc.close(),
     );
   }
 

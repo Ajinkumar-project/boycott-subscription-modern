@@ -8,6 +8,7 @@ import 'package:boycott_subscription/core/network/models/catalog_models.dart';
 import 'package:boycott_subscription/core/storage/offline_media_storage.dart';
 import 'package:boycott_subscription/features/account/models/user_preferences.dart';
 import 'package:boycott_subscription/features/downloads/services/offline_download_service.dart';
+import 'package:boycott_subscription/features/lyrics/cubit/lyrics_state.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hive/hive.dart';
@@ -20,7 +21,9 @@ class PlayIndex extends Cubit<int> {
 
   PlayIndex() : super(-1);
   void playindex(int playIndex) {
-    emit(playIndex);
+    if (!isClosed && state != playIndex) {
+      emit(playIndex);
+    }
   }
 
   void current(AudioPlayer player) {
@@ -48,23 +51,30 @@ class PlayIndex extends Cubit<int> {
 class Isplaying extends Cubit<bool> {
   Isplaying() : super(false);
   void isplaying(bool status) {
-    emit(status);
+    if (!isClosed && state != status) {
+      emit(status);
+    }
   }
 }
 
 class Continueplaying extends Cubit<bool> {
   Continueplaying() : super(false);
   void continueplayingStatus(bool status) {
-    emit(status);
+    if (!isClosed && state != status) {
+      emit(status);
+    }
   }
 }
 
 class Seeker extends Cubit<bool> {
   Seeker() : super(false);
   void isfav(String songid) {
+    if (!Hive.isBoxOpen('favorite')) return;
     final box = Hive.box("favorite");
     bool stst = box.containsKey(songid);
-    emit(stst);
+    if (!isClosed && state != stst) {
+      emit(stst);
+    }
   }
 }
 
@@ -73,6 +83,13 @@ class Position extends Cubit<Duration> {
   AudioPlayer? _boundPlayer;
 
   Position() : super(Duration.zero);
+
+  void syncValue(Duration value) {
+    if (!isClosed && state != value) {
+      emit(value);
+    }
+  }
+
   void position(AudioPlayer player) {
     if (identical(_boundPlayer, player) && _sub != null) {
       return;
@@ -100,6 +117,13 @@ class SongDuration extends Cubit<Duration> {
   AudioPlayer? _boundPlayer;
 
   SongDuration() : super(Duration.zero);
+
+  void syncValue(Duration value) {
+    if (!isClosed && state != value) {
+      emit(value);
+    }
+  }
+
   void duration(AudioPlayer player) {
     if (identical(_boundPlayer, player) && _sub != null) {
       return;
@@ -130,19 +154,30 @@ class Lyrices extends Cubit<List<LyricLine>> {
           text: "Loading Lyrics...",
         ),
       ]);
+
+  void syncFromState(LyricsState lyricsState) {
+    if (!isClosed) {
+      emit(lyricsState.toDisplayLines());
+    }
+  }
+
   void setLyrics(String title, String album, music) async {
     final lyx = await fetchLyricsFromQuery(title);
     final lyx1 = await fetchLyricLinesFromTitleArtist2(title, music);
-    emit(lyx1 ?? lyx);
+    if (!isClosed) {
+      emit(lyx1 ?? lyx);
+    }
   }
 
   void empty() {
-    emit([
-      LyricLine(
-        timestamp: Duration(minutes: 0, seconds: 2, milliseconds: 0),
-        text: "Loading Lyrics...",
-      ),
-    ]);
+    if (!isClosed) {
+      emit([
+        LyricLine(
+          timestamp: Duration(minutes: 0, seconds: 2, milliseconds: 0),
+          text: "Loading Lyrics...",
+        ),
+      ]);
+    }
   }
 }
 

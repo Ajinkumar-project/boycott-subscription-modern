@@ -12,6 +12,11 @@ import 'package:boycott_subscription/core/storage/offline_media_storage.dart';
 import 'package:boycott_subscription/core/storage/preferences_storage.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_cubit.dart';
 import 'package:boycott_subscription/features/downloads/services/offline_download_service.dart';
+import 'package:boycott_subscription/features/lyrics/cubit/lyrics_cubit.dart';
+import 'package:boycott_subscription/features/playback/bloc/player_bloc.dart';
+import 'package:boycott_subscription/features/playback/bloc/player_event.dart';
+import 'package:boycott_subscription/features/playback/services/playback_queue_storage.dart';
+import 'package:boycott_subscription/features/playback/services/playback_telemetry_service.dart';
 import 'package:flutter/widgets.dart';
 import 'package:hive_flutter/adapters.dart';
 import 'package:just_audio/just_audio.dart';
@@ -42,6 +47,12 @@ Future<void> bootstrap({
   }
   await Hive.openBox('favorite');
   final settingsBox = await Hive.openBox('settings');
+  final playbackStateBox = await Hive.openBox(
+    HivePlaybackQueueStorage.defaultBoxName,
+  );
+  final telemetryQueueBox = await Hive.openBox(
+    HivePlaybackTelemetryQueueStorage.defaultBoxName,
+  );
 
   await initializeNativePlatformServices(resolvedCapabilities);
 
@@ -54,6 +65,10 @@ Future<void> bootstrap({
     authCubit: authCubit,
     offlineMediaStorage: offlineMediaStorage,
     preferencesStorage: HivePreferencesStorage(settingsBox),
+    playbackQueueStorage: HivePlaybackQueueStorage(box: playbackStateBox),
+    telemetryQueueStorage: HivePlaybackTelemetryQueueStorage(
+      box: telemetryQueueBox,
+    ),
     audioPlayer: audioPlayer,
     songPipelineService: songPipelineService,
   );
@@ -63,9 +78,14 @@ Future<void> bootstrap({
     unawaited(resolvedAuthCubit.restoreSessionOnStartup());
   }
 
+  final resolvedPlayerBloc = sl<PlayerBloc>();
+  resolvedPlayerBloc.add(const RestoreSavedQueueRequested());
+
   final app = BoycottAppScope(
     songPipelineService: sl<SongPipelineService>(),
     authCubit: resolvedAuthCubit,
+    playerBloc: resolvedPlayerBloc,
+    lyricsCubit: sl<LyricsCubit>(),
     offlineStorage: sl<OfflineMediaStorage>(),
     downloadCoordinator: sl<OfflineDownloadCoordinator>(),
     child: MyApp(player: sl<AudioPlayer>()),

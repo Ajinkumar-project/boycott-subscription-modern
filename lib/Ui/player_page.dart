@@ -1,16 +1,21 @@
-// ignore_for_file: use_build_context_synchronously
-import 'dart:async';
 import 'package:boycott_subscription/Bloc/bloc_model.dart';
 import 'package:boycott_subscription/Lyrics/id&lrc_convertor.dart';
 import 'package:boycott_subscription/Lyrics/lyric_model.dart';
 import 'package:boycott_subscription/Models/song_model.dart';
 import 'package:boycott_subscription/Song_Data/playingSong.dart';
 import 'package:boycott_subscription/Ui/lyric_page.dart';
+import 'package:boycott_subscription/features/lyrics/cubit/lyrics_cubit.dart';
+import 'package:boycott_subscription/features/lyrics/cubit/lyrics_state.dart';
+import 'package:boycott_subscription/features/playback/bloc/player_bloc.dart';
+import 'package:boycott_subscription/features/playback/bloc/player_event.dart';
+import 'package:boycott_subscription/features/playback/bloc/player_state.dart'
+    as playback;
+import 'package:boycott_subscription/features/playback/models/queue_item.dart';
 import 'package:boycott_subscription/main.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:html_unescape/html_unescape.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:material_ui/material_ui.dart';
 
 class PlayerPage extends StatefulWidget {
   PlayerPage({super.key, required this.songdata, required this.player});
@@ -23,45 +28,144 @@ class PlayerPage extends StatefulWidget {
 }
 
 class _PlayerPageState extends State<PlayerPage> {
+  String? _lastSyncedTrackKey;
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _syncTrackDependencies();
+      }
+    });
+  }
+
+  T? _maybeRead<T extends Object>(BuildContext context) {
+    try {
+      return context.read<T>();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  String _to500(String url) {
+    return url.replaceAll(RegExp(r'\d+x\d+'), '500x500');
+  }
+
+  String _formatTime(Duration d) {
+    final safe = d < Duration.zero ? Duration.zero : d;
+    final minutes = safe.inMinutes.remainder(60).toString().padLeft(2, '0');
+    final second = safe.inSeconds.remainder(60).toString().padLeft(2, '0');
+    return "$minutes:$second";
+  }
+
+  void _syncTrackDependencies({QueueItem? queueTrack, int? legacyIndex}) {
+    final playerBloc = _maybeRead<PlayerBloc>(context);
+    final activeQueueTrack = queueTrack ?? playerBloc?.state.currentTrack;
+
+    if (activeQueueTrack != null) {
+      final trackKey =
+          '${activeQueueTrack.providerId}:${activeQueueTrack.title}';
+      if (_lastSyncedTrackKey == trackKey) {
+        return;
+      }
+      _lastSyncedTrackKey = trackKey;
+      context.read<SongDownloads>().checkIfDownloaded(
+        widget.unescape.convert(activeQueueTrack.title),
+        providerId: activeQueueTrack.providerId,
+      );
+      context.read<Seeker>().isfav(activeQueueTrack.providerId);
+      return;
+    }
+
+    final songs = widget.songdata.isNotEmpty ? widget.songdata : nowplayingdata;
+    final idx = legacyIndex ?? context.read<PlayIndex>().state;
+    if (idx < 0 || idx >= songs.length) {
+      return;
+    }
+    final song = songs[idx];
+    final trackKey = '${song.id}:${song.title}';
+    if (_lastSyncedTrackKey == trackKey) {
+      return;
+    }
+    _lastSyncedTrackKey = trackKey;
+    context.read<SongDownloads>().checkIfDownloaded(
+      widget.unescape.convert(song.title),
+      providerId: song.id,
+    );
+    context.read<Seeker>().isfav(song.id);
+  }
+
+  JioSaavnSong? _resolveLegacySong(String providerId, int? index) {
+    for (final song in widget.songdata) {
+      if (song.id == providerId) return song;
+    }
+    for (final song in nowplayingdata) {
+      if (song.id == providerId) return song;
+    }
+    if (index != null && index >= 0 && index < widget.songdata.length) {
+      return widget.songdata[index];
+    }
+    if (index != null && index >= 0 && index < nowplayingdata.length) {
+      return nowplayingdata[index];
+    }
+    return null;
+  }
+
+  JioSaavnSong _legacySongFromQueueItem(QueueItem item) {
+    return JioSaavnSong(
+      id: item.providerId,
+      title: item.title,
+      album: item.albumTitle ?? '',
+      year: item.song.releaseYear ?? '',
+      music: '',
+      musicId: '',
+      primaryArtists: item.artistDisplay,
+      primaryArtistsId: '',
+      featuredArtists: '',
+      featuredArtistsId: '',
+      singers: '',
+      starring: '',
+      image: item.artworkUrl ?? '',
+      label: item.song.label ?? '',
+      albumId: item.song.album?.id ?? '',
+      language: item.language ?? '',
+      origin: 'backend',
+      playCount: '0',
+      isDrm: 0,
+      copyrightText: '',
+      kbps320: item.song.supports320kbps ?? false,
+      isDolbyContent: false,
+      explicitContent: (item.song.explicit ?? false) ? 1 : 0,
+      hasLyrics: item.song.hasLyrics ?? false,
+      lyricsSnippet: '',
+      encryptedDrmMediaUrl: '',
+      encryptedMediaUrl: '',
+      encryptedMediaPath: '',
+      mediaPreviewUrl: '',
+      permaUrl: item.song.permaUrl ?? '',
+      albumUrl: '',
+      duration: (item.song.durationSeconds ?? 0).toString(),
+      rights: const <String, dynamic>{},
+      webp: false,
+      cacheState: '',
+      starred: '',
+      artistMap: const <String, String>{},
+      releaseDate: item.song.releaseDate ?? '',
+      vcode: '',
+      vlink: '',
+      trillerAvailable: false,
+      labelUrl: '',
+      labelId: '',
+      decryptedMediaUrl: '',
+      decryptedMediaUrl320kbps: '',
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    String to500(String url) {
-      return url.replaceAll(RegExp(r'\d+x\d+'), '500x500');
-    }
-
-    String formatTime(Duration d) {
-      final minutes = d.inMinutes.remainder(60).toString().padLeft(2, '0');
-      final second = d.inSeconds.remainder(60).toString().padLeft(2, '0');
-
-      return "$minutes:$second";
-    }
-
-    // ignore: no_leading_underscores_for_local_identifiers
-    Timer? _indexTimer;
-    // ignore: no_leading_underscores_for_local_identifiers
-    int? _lastIndex;
-
-    Future<int> stableInt(
-      int index, {
-      Duration delay = const Duration(seconds: 1),
-    }) async {
-      _lastIndex = index;
-
-      _indexTimer?.cancel();
-
-      final completer = Completer<int>();
-
-      _indexTimer = Timer(delay, () {
-        completer.complete(_lastIndex!);
-      });
-
-      return completer.future;
-    }
+    final playerBloc = _maybeRead<PlayerBloc>(context);
+    final lyricsCubit = _maybeRead<LyricsCubit>(context);
 
     return BlocBuilder<ActiveColor, int>(
       builder: (context, activeColor) {
@@ -81,399 +185,432 @@ class _PlayerPageState extends State<PlayerPage> {
                   ),
                 ),
               ),
-              body: BlocListener<PlayIndex, int>(
-                listener: (context, state) async {
-                  context.read<Lyrices>().empty();
-                  final stableIndex = await stableInt(state);
-                  context.read<Lyrices>().setLyrics(
-                    widget.unescape.convert(nowplayingdata[stableIndex].title),
-                    nowplayingdata[stableIndex].primaryArtists,
-                    nowplayingdata[stableIndex].primaryArtists.length >= 15
-                        ? nowplayingdata[stableIndex].language
-                        : nowplayingdata[stableIndex].primaryArtists,
-                  );
-                  // context.read<SongDownloads>().checkIfDownloaded(
-                  //   widget.unescape.convert(nowplayingdata[stableIndex].title),
-                  // );
-                },
-                child: BlocBuilder<PlayIndex, int>(
-                  builder: (context, playindex) {
-                    context.read<PlayIndex>().current(widget.player);
-                    context.read<SongDownloads>().checkIfDownloaded(
-                      widget.unescape.convert(nowplayingdata[playindex].title),
-                    );
-                    context.read<Seeker>().isfav(nowplayingdata[playindex].id);
-                    return Column(
-                      children: [
-                        Expanded(
-                          child: Center(
-                            child: ClipRRect(
-                              borderRadius: BorderRadiusGeometry.circular(8),
-                              child: Image.network(
-                                height: 350,
-                                width: 350,
-                                to500(widget.songdata[playindex].image),
+              body: playerBloc != null
+                  ? BlocConsumer<PlayerBloc, playback.PlayerState>(
+                      listenWhen: (previous, current) =>
+                          previous.currentTrack?.providerId !=
+                              current.currentTrack?.providerId ||
+                          previous.currentIndex != current.currentIndex,
+                      listener: (context, state) {
+                        _syncTrackDependencies(queueTrack: state.currentTrack);
+                      },
+                      builder: (context, playerState) {
+                        final track = playerState.currentTrack;
+                        if (track == null) {
+                          return Center(
+                            child: Text(
+                              'No track selected',
+                              style: TextStyle(
+                                color: Color(activeColor),
+                                fontSize: 18,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
-                          ),
-                        ),
-                        Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.all(10.0),
-                            child: Column(
-                              children: [
-                                Align(
-                                  alignment: AlignmentGeometry.topLeft,
-                                  child: Text(
-                                    widget.unescape.convert(
-                                      widget.songdata[playindex].title,
-                                    ),
-                                    maxLines: 1,
-                                    style: TextStyle(
-                                      color: Color(activeColor),
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 22,
-                                    ),
-                                  ),
+                          );
+                        }
+
+                        final legacySong = _resolveLegacySong(
+                          track.providerId,
+                          playerState.currentIndex,
+                        );
+                        final title = widget.unescape.convert(track.title);
+                        final artist = track.artistDisplay;
+                        final artworkUrl = _to500(
+                          track.artworkUrl ?? legacySong?.image ?? '',
+                        );
+
+                        return _buildPlayerBody(
+                          context: context,
+                          activeColor: activeColor,
+                          isdark: isdark,
+                          providerId: track.providerId,
+                          title: title,
+                          artist: artist,
+                          artworkUrl: artworkUrl,
+                          isPlaying: playerState.isPlaying,
+                          position: playerState.clampedPosition,
+                          duration: playerState.duration,
+                          onSeek: (pos) => playerBloc.add(SeekRequested(pos)),
+                          onPrevious: () =>
+                              playerBloc.add(const PreviousTrackRequested()),
+                          onTogglePlayPause: () =>
+                              playerBloc.add(const TogglePlayPauseRequested()),
+                          onNext: () =>
+                              playerBloc.add(const NextTrackRequested()),
+                          legacySong:
+                              legacySong ?? _legacySongFromQueueItem(track),
+                          queueTrack: track,
+                          lyricsWidget: lyricsCubit != null
+                              ? BlocBuilder<LyricsCubit, LyricsState>(
+                                  builder: (context, lyricsState) {
+                                    return _buildLyricsPreview(
+                                      context: context,
+                                      activeColor: activeColor,
+                                      lyrics: lyricsState.toDisplayLines(),
+                                      position: playerState.clampedPosition,
+                                    );
+                                  },
+                                )
+                              : BlocBuilder<Lyrices, List<LyricLine>>(
+                                  builder: (context, lyrx) {
+                                    return _buildLyricsPreview(
+                                      context: context,
+                                      activeColor: activeColor,
+                                      lyrics: lyrx,
+                                      position: playerState.clampedPosition,
+                                    );
+                                  },
                                 ),
-                                SizedBox(height: 8),
-                                Align(
-                                  alignment: AlignmentGeometry.topLeft,
-                                  child: Text(
-                                    widget.songdata[playindex].primaryArtists,
-                                    maxLines: 1,
-                                    style: TextStyle(
-                                      color: Color(activeColor),
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ),
-                                SizedBox(
-                                  height: 100,
-                                  child: BlocBuilder<Lyrices, List<LyricLine>>(
-                                    builder: (context, lyrx) {
-                                      return BlocBuilder<Position, Duration>(
-                                        builder: (context, position) {
-                                          return GestureDetector(
-                                            onTap: () {
-                                              Navigator.push(
-                                                context,
-                                                MaterialPageRoute(
-                                                  builder: (context) =>
-                                                      LyricPage(
-                                                        color: Color(
-                                                          activeColor,
-                                                        ),
-                                                        player: widget.player,
-                                                      ),
-                                                ),
-                                              );
-                                            },
-                                            child: CenterLyricsView(
-                                              color: Color(activeColor),
-                                              lyrics: lyrx,
-                                              position: position,
-                                            ),
+                        );
+                      },
+                    )
+                  : BlocConsumer<PlayIndex, int>(
+                      listener: (context, playindex) {
+                        _syncTrackDependencies(legacyIndex: playindex);
+                      },
+                      builder: (context, playindex) {
+                        final songs = widget.songdata.isNotEmpty
+                            ? widget.songdata
+                            : nowplayingdata;
+                        if (playindex < 0 || playindex >= songs.length) {
+                          return Center(
+                            child: Text(
+                              'No track selected',
+                              style: TextStyle(
+                                color: Color(activeColor),
+                                fontSize: 18,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          );
+                        }
+                        final song = songs[playindex];
+                        return BlocBuilder<Position, Duration>(
+                          builder: (context, position) {
+                            return BlocBuilder<SongDuration, Duration>(
+                              builder: (context, duration) {
+                                return _buildPlayerBody(
+                                  context: context,
+                                  activeColor: activeColor,
+                                  isdark: isdark,
+                                  providerId: song.id,
+                                  title: widget.unescape.convert(song.title),
+                                  artist: song.primaryArtists,
+                                  artworkUrl: _to500(song.image),
+                                  isPlaying: widget.player.playing,
+                                  position: position,
+                                  duration: duration,
+                                  onSeek: (pos) => widget.player.seek(pos),
+                                  onPrevious: () {
+                                    widget.player.seekToPrevious();
+                                    context.read<Lyrices>().empty();
+                                    context.read<PlayIndex>().current(
+                                      widget.player,
+                                    );
+                                  },
+                                  onTogglePlayPause: () {
+                                    if (widget.player.playing) {
+                                      widget.player.pause();
+                                    } else {
+                                      widget.player.play();
+                                    }
+                                  },
+                                  onNext: () {
+                                    widget.player.seekToNext();
+                                    context.read<Lyrices>().empty();
+                                    context.read<PlayIndex>().current(
+                                      widget.player,
+                                    );
+                                  },
+                                  legacySong: song,
+                                  lyricsWidget:
+                                      BlocBuilder<Lyrices, List<LyricLine>>(
+                                        builder: (context, lyrx) {
+                                          return _buildLyricsPreview(
+                                            context: context,
+                                            activeColor: activeColor,
+                                            lyrics: lyrx,
+                                            position: position,
                                           );
                                         },
-                                      );
-                                    },
-                                  ),
-                                ),
-                                BlocBuilder<Position, Duration>(
-                                  builder: (context, position) {
-                                    return BlocBuilder<SongDuration, Duration>(
-                                      builder: (context, duration) {
-                                        return Row(
-                                          children: [
-                                            Text(
-                                              formatTime(position),
-                                              style: TextStyle(
-                                                color: isdark
-                                                    ? Color(activeColor)
-                                                    : null,
-                                              ),
-                                            ),
-                                            Expanded(
-                                              child: Slider(
-                                                thumbColor: Colors.transparent,
-                                                inactiveColor: isdark
-                                                    ? Colors.white38
-                                                    : null,
-                                                activeColor: Color(activeColor),
-                                                min: 0,
-                                                max: duration.inSeconds
-                                                    .toDouble(),
-                                                value: position.inSeconds
-                                                    .toDouble(),
-                                                onChanged: (value) {
-                                                  widget.player.seek(
-                                                    Duration(
-                                                      seconds: value.toInt(),
-                                                    ),
-                                                  );
-                                                },
-                                              ),
-                                            ),
-                                            Text(
-                                              formatTime(duration),
-                                              style: TextStyle(
-                                                color: isdark
-                                                    ? Color(activeColor)
-                                                    : null,
-                                              ),
-                                            ),
-                                          ],
-                                        );
-                                      },
-                                    );
-                                  },
-                                ),
-                                BlocBuilder<Isplaying, bool>(
-                                  builder: (context, isplaying) {
-                                    return BlocBuilder<Seeker, bool>(
-                                      builder: (context, stat) {
-                                        return Row(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.spaceEvenly,
-                                          children: [
-                                            IconButton(
-                                              onPressed: () {
-                                                if (stat) {
-                                                  removeFromFavorite(
-                                                    nowplayingdata[playindex]
-                                                        .id,
-                                                  );
-                                                  context.read<Seeker>().isfav(
-                                                    nowplayingdata[playindex]
-                                                        .id,
-                                                  );
-                                                } else {
-                                                  addfavorite(
-                                                    nowplayingdata[playindex],
-                                                  );
-                                                  context.read<Seeker>().isfav(
-                                                    nowplayingdata[playindex]
-                                                        .id,
-                                                  );
-                                                }
-                                                print(
-                                                  nowplayingdata[playindex]
-                                                      .decryptedMediaUrl320kbps,
-                                                );
-                                              },
-                                              icon: stat
-                                                  ? Icon(Icons.favorite)
-                                                  : Icon(Icons.favorite_border),
-                                              iconSize: 30,
-                                              color: Color(activeColor),
-                                            ),
-                                            IconButton(
-                                              onPressed: () {
-                                                widget.player.seekToPrevious();
-                                                context.read<Lyrices>().empty();
-                                                context
-                                                    .read<PlayIndex>()
-                                                    .current(widget.player);
-                                              },
-                                              icon: Icon(
-                                                Icons.skip_previous_rounded,
-                                              ),
-                                              iconSize: 50,
-                                              color: Color(activeColor),
-                                            ),
-                                            IconButton(
-                                              onPressed: () {
-                                                if (widget.player.playing ==
-                                                    true) {
-                                                  widget.player.pause();
-                                                } else {
-                                                  widget.player.play();
-                                                }
-                                              },
-                                              icon: StreamBuilder(
-                                                stream:
-                                                    widget.player.playingStream,
-                                                builder: (context, asyncSnapshot) {
-                                                  return Icon(
-                                                    asyncSnapshot.data ?? false
-                                                        ? Icons.pause
-                                                        : Icons
-                                                              .play_arrow_rounded,
-                                                  );
-                                                },
-                                              ),
-                                              iconSize: 60,
-                                              color: Color(activeColor),
-                                            ),
-                                            IconButton(
-                                              onPressed: () async {
-                                                widget.player.seekToNext();
-                                                context.read<Lyrices>().empty();
-                                                context
-                                                    .read<PlayIndex>()
-                                                    .current(widget.player);
-                                              },
-                                              icon: Icon(
-                                                Icons.skip_next_rounded,
-                                              ),
-                                              iconSize: 50,
-                                              color: Color(activeColor),
-                                            ),
-                                            BlocBuilder<
-                                              SongDownloads,
-                                              SongDownloadStatus
-                                            >(
-                                              builder: (context, state) {
-                                                switch (state.status) {
-                                                  case DownloadState.downloaded:
-                                                    return Icon(
-                                                      Icons
-                                                          .download_done_rounded,
-                                                      size: 30,
-                                                      color: Color(activeColor),
-                                                    );
-                                                  case DownloadState
-                                                      .downloading:
-                                                    return SizedBox(
-                                                      width: 20,
-                                                      height: 20,
-                                                      child:
-                                                          CircularProgressIndicator(),
-                                                    );
-                                                  case DownloadState.failed:
-                                                    return IconButton(
-                                                      onPressed: () {
-                                                        context.read<SongDownloads>().downloadSong(
-                                                          nowplayingdata[playindex]
-                                                              .decryptedMediaUrl320kbps,
-                                                          audioUrl:
-                                                              nowplayingdata[playindex]
-                                                                  .decryptedMediaUrl320kbps,
-                                                          title: widget.unescape
-                                                              .convert(
-                                                                nowplayingdata[playindex]
-                                                                    .title,
-                                                              ),
-                                                          primaryArtist: widget
-                                                              .unescape
-                                                              .convert(
-                                                                nowplayingdata[playindex]
-                                                                    .primaryArtists,
-                                                              ),
-                                                          album: widget.unescape
-                                                              .convert(
-                                                                nowplayingdata[playindex]
-                                                                    .album,
-                                                              ),
-                                                          featuredArtist: widget
-                                                              .unescape
-                                                              .convert(
-                                                                nowplayingdata[playindex]
-                                                                    .featuredArtists,
-                                                              ),
-                                                          language: widget
-                                                              .unescape
-                                                              .convert(
-                                                                nowplayingdata[playindex]
-                                                                    .language,
-                                                              ),
-                                                          year: widget.unescape
-                                                              .convert(
-                                                                nowplayingdata[playindex]
-                                                                    .year,
-                                                              ),
-                                                          imageUrl: to500(
-                                                            widget
-                                                                .songdata[playindex]
-                                                                .image,
-                                                          ),
-                                                        );
-                                                      },
-                                                      icon: Icon(
-                                                        Icons.refresh_rounded,
-                                                      ),
-                                                      iconSize: 30,
-                                                      color: Color(activeColor),
-                                                    );
-                                                  case DownloadState
-                                                      .notDownloaded:
-                                                    return IconButton(
-                                                      onPressed: () {
-                                                        context.read<SongDownloads>().downloadSong(
-                                                          nowplayingdata[playindex]
-                                                              .decryptedMediaUrl320kbps,
-                                                          audioUrl:
-                                                              nowplayingdata[playindex]
-                                                                  .decryptedMediaUrl320kbps,
-                                                          title: widget.unescape
-                                                              .convert(
-                                                                nowplayingdata[playindex]
-                                                                    .title,
-                                                              ),
-                                                          primaryArtist: widget
-                                                              .unescape
-                                                              .convert(
-                                                                nowplayingdata[playindex]
-                                                                    .primaryArtists,
-                                                              ),
-                                                          album: widget.unescape
-                                                              .convert(
-                                                                nowplayingdata[playindex]
-                                                                    .album,
-                                                              ),
-                                                          featuredArtist: widget
-                                                              .unescape
-                                                              .convert(
-                                                                nowplayingdata[playindex]
-                                                                    .featuredArtists,
-                                                              ),
-                                                          language: widget
-                                                              .unescape
-                                                              .convert(
-                                                                nowplayingdata[playindex]
-                                                                    .language,
-                                                              ),
-                                                          year: widget.unescape
-                                                              .convert(
-                                                                nowplayingdata[playindex]
-                                                                    .year,
-                                                              ),
-                                                          imageUrl: to500(
-                                                            widget
-                                                                .songdata[playindex]
-                                                                .image,
-                                                          ),
-                                                        );
-                                                      },
-                                                      icon: Icon(
-                                                        Icons.download,
-                                                      ),
-                                                      iconSize: 30,
-                                                      color: Color(activeColor),
-                                                    );
-                                                }
-                                              },
-                                            ),
-                                          ],
-                                        );
-                                      },
-                                    );
-                                  },
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    );
-                  },
-                ),
-              ),
+                                      ),
+                                );
+                              },
+                            );
+                          },
+                        );
+                      },
+                    ),
             );
           },
         );
       },
+    );
+  }
+
+  Widget _buildLyricsPreview({
+    required BuildContext context,
+    required int activeColor,
+    required List<LyricLine> lyrics,
+    required Duration position,
+  }) {
+    return SizedBox(
+      height: 100,
+      child: GestureDetector(
+        onTap: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) =>
+                  LyricPage(color: Color(activeColor), player: widget.player),
+            ),
+          );
+        },
+        child: CenterLyricsView(
+          color: Color(activeColor),
+          lyrics: lyrics,
+          position: position,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPlayerBody({
+    required BuildContext context,
+    required int activeColor,
+    required bool isdark,
+    required String providerId,
+    required String title,
+    required String artist,
+    required String artworkUrl,
+    required bool isPlaying,
+    required Duration position,
+    required Duration duration,
+    required ValueChanged<Duration> onSeek,
+    required VoidCallback onPrevious,
+    required VoidCallback onTogglePlayPause,
+    required VoidCallback onNext,
+    required JioSaavnSong legacySong,
+    required Widget lyricsWidget,
+    QueueItem? queueTrack,
+  }) {
+    final maxSeconds = duration.inSeconds > 0
+        ? duration.inSeconds.toDouble()
+        : 1.0;
+    final sliderValue = position.inSeconds.toDouble().clamp(0.0, maxSeconds);
+
+    void triggerDownload() {
+      final downloadsCubit = context.read<SongDownloads>();
+      if (downloadsCubit.downloadCoordinator != null && queueTrack != null) {
+        downloadsCubit.downloadBackendTrack(
+          providerId: queueTrack.providerId,
+          quality: queueTrack.selectedQuality,
+          fallbackSong: queueTrack.song,
+        );
+        return;
+      }
+      final fallbackUrl = legacySong.decryptedMediaUrl320kbps.trim();
+      if (fallbackUrl.isEmpty) {
+        return;
+      }
+      downloadsCubit.downloadSong(
+        fallbackUrl,
+        audioUrl: fallbackUrl,
+        title: title,
+        primaryArtist: widget.unescape.convert(legacySong.primaryArtists),
+        album: widget.unescape.convert(legacySong.album),
+        featuredArtist: widget.unescape.convert(legacySong.featuredArtists),
+        language: widget.unescape.convert(legacySong.language),
+        year: widget.unescape.convert(legacySong.year),
+        imageUrl: artworkUrl,
+        providerId: providerId,
+      );
+    }
+
+    return Column(
+      children: [
+        Expanded(
+          child: Center(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: ClipRRect(
+                borderRadius: BorderRadiusGeometry.circular(8),
+                child: artworkUrl.trim().isNotEmpty
+                    ? Image.network(
+                        artworkUrl,
+                        height: 350,
+                        width: 350,
+                        fit: BoxFit.cover,
+                        errorBuilder: (context, error, stackTrace) =>
+                            _artworkPlaceholder(activeColor),
+                      )
+                    : _artworkPlaceholder(activeColor),
+              ),
+            ),
+          ),
+        ),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.all(10.0),
+            child: SingleChildScrollView(
+              physics: const ClampingScrollPhysics(),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Align(
+                    alignment: AlignmentGeometry.topLeft,
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Color(activeColor),
+                        fontWeight: FontWeight.bold,
+                        fontSize: 22,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: AlignmentGeometry.topLeft,
+                    child: Text(
+                      artist,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Color(activeColor),
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  lyricsWidget,
+                  Row(
+                    children: [
+                      Text(
+                        _formatTime(position),
+                        style: TextStyle(
+                          color: isdark ? Color(activeColor) : null,
+                        ),
+                      ),
+                      Expanded(
+                        child: Slider(
+                          thumbColor: Colors.transparent,
+                          inactiveColor: isdark ? Colors.white38 : null,
+                          activeColor: Color(activeColor),
+                          min: 0,
+                          max: maxSeconds,
+                          value: sliderValue,
+                          onChanged: duration > Duration.zero
+                              ? (value) =>
+                                    onSeek(Duration(seconds: value.toInt()))
+                              : null,
+                        ),
+                      ),
+                      Text(
+                        _formatTime(duration),
+                        style: TextStyle(
+                          color: isdark ? Color(activeColor) : null,
+                        ),
+                      ),
+                    ],
+                  ),
+                  BlocBuilder<Seeker, bool>(
+                    builder: (context, stat) {
+                      return Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        children: [
+                          IconButton(
+                            onPressed: () {
+                              if (stat) {
+                                removeFromFavorite(providerId);
+                              } else {
+                                addfavorite(legacySong);
+                              }
+                              context.read<Seeker>().isfav(providerId);
+                            },
+                            icon: stat
+                                ? const Icon(Icons.favorite)
+                                : const Icon(Icons.favorite_border),
+                            iconSize: 30,
+                            color: Color(activeColor),
+                          ),
+                          IconButton(
+                            onPressed: onPrevious,
+                            icon: const Icon(Icons.skip_previous_rounded),
+                            iconSize: 50,
+                            color: Color(activeColor),
+                          ),
+                          IconButton(
+                            onPressed: onTogglePlayPause,
+                            icon: Icon(
+                              isPlaying
+                                  ? Icons.pause
+                                  : Icons.play_arrow_rounded,
+                            ),
+                            iconSize: 60,
+                            color: Color(activeColor),
+                          ),
+                          IconButton(
+                            onPressed: onNext,
+                            icon: const Icon(Icons.skip_next_rounded),
+                            iconSize: 50,
+                            color: Color(activeColor),
+                          ),
+                          BlocBuilder<SongDownloads, SongDownloadStatus>(
+                            builder: (context, state) {
+                              switch (state.status) {
+                                case DownloadState.downloaded:
+                                  return Icon(
+                                    Icons.download_done_rounded,
+                                    size: 30,
+                                    color: Color(activeColor),
+                                  );
+                                case DownloadState.downloading:
+                                  return const SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(),
+                                  );
+                                case DownloadState.failed:
+                                  return IconButton(
+                                    onPressed: triggerDownload,
+                                    icon: const Icon(Icons.refresh_rounded),
+                                    iconSize: 30,
+                                    color: Color(activeColor),
+                                  );
+                                case DownloadState.notDownloaded:
+                                  return IconButton(
+                                    onPressed: triggerDownload,
+                                    icon: const Icon(Icons.download),
+                                    iconSize: 30,
+                                    color: Color(activeColor),
+                                  );
+                              }
+                            },
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _artworkPlaceholder(int activeColor) {
+    return Container(
+      height: 350,
+      width: 350,
+      color: Colors.black12,
+      child: Icon(
+        Icons.music_note_rounded,
+        size: 96,
+        color: Color(activeColor),
+      ),
     );
   }
 }

@@ -21,13 +21,19 @@ class _CenterLyricsViewState extends State<CenterLyricsView> {
   int _lastIndex = 0;
 
   int _getActiveIndex() {
+    if (widget.lyrics.isEmpty) {
+      return 0;
+    }
+    if (widget.position >= widget.lyrics.last.timestamp) {
+      return widget.lyrics.length - 1;
+    }
     for (int i = 0; i < widget.lyrics.length - 1; i++) {
       if (widget.position >= widget.lyrics[i].timestamp &&
           widget.position < widget.lyrics[i + 1].timestamp) {
         return i;
       }
     }
-    return widget.lyrics.isNotEmpty ? 0 : 0;
+    return 0;
   }
 
   @override
