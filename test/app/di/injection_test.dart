@@ -19,12 +19,18 @@ import 'package:boycott_subscription/features/account/repositories/account_repos
 import 'package:boycott_subscription/features/analytics/repositories/analytics_repository.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_cubit.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_state.dart';
+import 'package:boycott_subscription/features/catalog/cubit/album_detail_cubit.dart';
+import 'package:boycott_subscription/features/catalog/cubit/artist_detail_cubit.dart';
+import 'package:boycott_subscription/features/catalog/cubit/provider_playlist_detail_cubit.dart';
+import 'package:boycott_subscription/features/catalog/cubit/song_detail_cubit.dart';
 import 'package:boycott_subscription/features/catalog/repositories/catalog_repository.dart';
 import 'package:boycott_subscription/features/downloads/repositories/downloads_repository.dart';
 import 'package:boycott_subscription/features/downloads/services/offline_download_service.dart';
 import 'package:boycott_subscription/features/health/repositories/health_repository.dart';
 import 'package:boycott_subscription/features/history/repositories/history_repository.dart';
+import 'package:boycott_subscription/features/home/cubit/home_cubit.dart';
 import 'package:boycott_subscription/features/home/repositories/home_repository.dart';
+import 'package:boycott_subscription/features/home/services/home_cache_storage.dart';
 import 'package:boycott_subscription/features/library/repositories/library_repository.dart';
 import 'package:boycott_subscription/features/lyrics/cubit/lyrics_cubit.dart';
 import 'package:boycott_subscription/features/lyrics/repositories/lyrics_repository.dart';
@@ -40,6 +46,7 @@ import 'package:boycott_subscription/features/playback/services/playback_source_
 import 'package:boycott_subscription/features/playback/services/playback_telemetry_service.dart';
 import 'package:boycott_subscription/features/playlists/repositories/playlists_repository.dart';
 import 'package:boycott_subscription/features/recommendations/repositories/recommendations_repository.dart';
+import 'package:boycott_subscription/features/search/cubit/search_cubit.dart';
 import 'package:boycott_subscription/features/search/repositories/search_repository.dart';
 import 'package:boycott_subscription/core/network/models/catalog_models.dart';
 import 'package:dio/dio.dart';
@@ -132,6 +139,18 @@ void main() {
         expect(sl.isRegistered<AudioPlaybackDriver>(), isTrue);
         expect(sl.isRegistered<BoycottAudioHandler>(), isTrue);
         expect(sl.isRegistered<PlayerBloc>(), isTrue);
+        expect(sl.isRegistered<HomeCacheStorage>(), isTrue);
+        expect(sl.isRegistered<HomeCubit>(), isTrue);
+        expect(sl.isRegistered<SearchCubit>(), isTrue);
+        expect(sl.isRegistered<SongDetailCubit>(), isTrue);
+        expect(sl.isRegistered<AlbumDetailCubit>(), isTrue);
+        expect(sl.isRegistered<ArtistDetailCubit>(), isTrue);
+        expect(sl.isRegistered<ProviderPlaylistDetailCubit>(), isTrue);
+        final songDetail1 = sl<SongDetailCubit>();
+        final songDetail2 = sl<SongDetailCubit>();
+        expect(identical(songDetail1, songDetail2), isFalse);
+        await songDetail1.close();
+        await songDetail2.close();
         expect(
           sl<AuthCredentialStorage>().persistsClientRefreshCredentials,
           isTrue,
@@ -142,10 +161,14 @@ void main() {
         final registeredAuthCubit = sl<AuthCubit>();
         final registeredLyricsCubit = sl<LyricsCubit>();
         final registeredPlayerBloc = sl<PlayerBloc>();
+        final registeredHomeCubit = sl<HomeCubit>();
+        final registeredSearchCubit = sl<SearchCubit>();
         await sl.reset();
         expect(registeredAuthCubit.isClosed, isTrue);
         expect(registeredLyricsCubit.isClosed, isTrue);
         expect(registeredPlayerBloc.isClosed, isTrue);
+        expect(registeredHomeCubit.isClosed, isTrue);
+        expect(registeredSearchCubit.isClosed, isTrue);
 
         await configureDependencies(
           config: config,

@@ -14,12 +14,18 @@ import 'package:boycott_subscription/core/storage/preferences_storage.dart';
 import 'package:boycott_subscription/features/account/repositories/account_repository.dart';
 import 'package:boycott_subscription/features/analytics/repositories/analytics_repository.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_cubit.dart';
+import 'package:boycott_subscription/features/catalog/cubit/album_detail_cubit.dart';
+import 'package:boycott_subscription/features/catalog/cubit/artist_detail_cubit.dart';
+import 'package:boycott_subscription/features/catalog/cubit/provider_playlist_detail_cubit.dart';
+import 'package:boycott_subscription/features/catalog/cubit/song_detail_cubit.dart';
 import 'package:boycott_subscription/features/catalog/repositories/catalog_repository.dart';
 import 'package:boycott_subscription/features/downloads/repositories/downloads_repository.dart';
 import 'package:boycott_subscription/features/downloads/services/offline_download_service.dart';
 import 'package:boycott_subscription/features/health/repositories/health_repository.dart';
 import 'package:boycott_subscription/features/history/repositories/history_repository.dart';
+import 'package:boycott_subscription/features/home/cubit/home_cubit.dart';
 import 'package:boycott_subscription/features/home/repositories/home_repository.dart';
+import 'package:boycott_subscription/features/home/services/home_cache_storage.dart';
 import 'package:boycott_subscription/features/library/repositories/library_repository.dart';
 import 'package:boycott_subscription/features/lyrics/cubit/lyrics_cubit.dart';
 import 'package:boycott_subscription/features/lyrics/repositories/lyrics_repository.dart';
@@ -32,6 +38,7 @@ import 'package:boycott_subscription/features/playback/services/playback_source_
 import 'package:boycott_subscription/features/playback/services/playback_telemetry_service.dart';
 import 'package:boycott_subscription/features/playlists/repositories/playlists_repository.dart';
 import 'package:boycott_subscription/features/recommendations/repositories/recommendations_repository.dart';
+import 'package:boycott_subscription/features/search/cubit/search_cubit.dart';
 import 'package:boycott_subscription/features/search/repositories/search_repository.dart';
 import 'package:dio/dio.dart';
 import 'package:just_audio/just_audio.dart';
@@ -154,8 +161,8 @@ final class _FactoryRegistration<T extends Object> extends _Registration<T> {
 }
 
 /// Registers all core foundation dependencies, networking services, storage
-/// strategies, backend repositories, playback engine, and runtime services
-/// outside widgets.
+/// strategies, backend repositories, playback engine, discovery/search/catalog
+/// state managers, and runtime services outside widgets.
 Future<void> configureDependencies({
   required AppConfig config,
   PlatformCapabilities? capabilities,
@@ -169,6 +176,7 @@ Future<void> configureDependencies({
   OfflineMediaStorage? offlineMediaStorage,
   PlaybackQueueStorage? playbackQueueStorage,
   PlaybackTelemetryQueueStorage? telemetryQueueStorage,
+  HomeCacheStorage? homeCacheStorage,
   HealthRepository? healthRepository,
   AccountRepository? accountRepository,
   HomeRepository? homeRepository,
@@ -190,6 +198,8 @@ Future<void> configureDependencies({
   BoycottAudioHandler? audioHandler,
   LyricsCubit? lyricsCubit,
   PlayerBloc? playerBloc,
+  HomeCubit? homeCubit,
+  SearchCubit? searchCubit,
   SongPipelineService? songPipelineService,
 }) async {
   await sl.reset();
@@ -206,6 +216,7 @@ Future<void> configureDependencies({
       playbackQueueStorage ?? HivePlaybackQueueStorage();
   final resolvedTelemetryQueueStorage =
       telemetryQueueStorage ?? HivePlaybackTelemetryQueueStorage();
+  final resolvedHomeCacheStorage = homeCacheStorage ?? HiveHomeCacheStorage();
 
   sl.registerSingleton<AppConfig>(config);
   sl.registerSingleton<PlatformCapabilities>(resolvedCapabilities);
@@ -216,6 +227,7 @@ Future<void> configureDependencies({
   sl.registerSingleton<PlaybackTelemetryQueueStorage>(
     resolvedTelemetryQueueStorage,
   );
+  sl.registerSingleton<HomeCacheStorage>(resolvedHomeCacheStorage);
 
   final resolvedApiClient =
       apiClient ??
@@ -386,6 +398,76 @@ Future<void> configureDependencies({
       onDispose: (bloc) => bloc.close(),
     );
   }
+
+  if (homeCubit != null) {
+    sl.registerSingleton<HomeCubit>(
+      homeCubit,
+      onDispose: (cubit) => cubit.close(),
+    );
+  } else {
+    sl.registerLazySingleton<HomeCubit>(
+      () => HomeCubit(
+        homeRepository: sl<HomeRepository>(),
+        cacheStorage: sl<HomeCacheStorage>(),
+        authCubit: sl<AuthCubit>(),
+        playerBloc: sl<PlayerBloc>(),
+      ),
+      onDispose: (cubit) => cubit.close(),
+    );
+  }
+
+  if (searchCubit != null) {
+    sl.registerSingleton<SearchCubit>(
+      searchCubit,
+      onDispose: (cubit) => cubit.close(),
+    );
+  } else {
+    sl.registerLazySingleton<SearchCubit>(
+      () => SearchCubit(
+        searchRepository: sl<SearchRepository>(),
+        accountRepository: sl<AccountRepository>(),
+        preferencesStorage: sl.isRegistered<PreferencesStorage>()
+            ? sl<PreferencesStorage>()
+            : null,
+        authCubit: sl<AuthCubit>(),
+        playerBloc: sl<PlayerBloc>(),
+      ),
+      onDispose: (cubit) => cubit.close(),
+    );
+  }
+
+  sl.registerFactory<SongDetailCubit>(
+    () => SongDetailCubit(
+      catalogRepository: sl<CatalogRepository>(),
+      libraryRepository: sl<LibraryRepository>(),
+      authCubit: sl<AuthCubit>(),
+      playerBloc: sl<PlayerBloc>(),
+    ),
+  );
+  sl.registerFactory<AlbumDetailCubit>(
+    () => AlbumDetailCubit(
+      catalogRepository: sl<CatalogRepository>(),
+      libraryRepository: sl<LibraryRepository>(),
+      authCubit: sl<AuthCubit>(),
+      playerBloc: sl<PlayerBloc>(),
+    ),
+  );
+  sl.registerFactory<ArtistDetailCubit>(
+    () => ArtistDetailCubit(
+      catalogRepository: sl<CatalogRepository>(),
+      libraryRepository: sl<LibraryRepository>(),
+      authCubit: sl<AuthCubit>(),
+      playerBloc: sl<PlayerBloc>(),
+    ),
+  );
+  sl.registerFactory<ProviderPlaylistDetailCubit>(
+    () => ProviderPlaylistDetailCubit(
+      catalogRepository: sl<CatalogRepository>(),
+      libraryRepository: sl<LibraryRepository>(),
+      authCubit: sl<AuthCubit>(),
+      playerBloc: sl<PlayerBloc>(),
+    ),
+  );
 
   if (songPipelineService != null) {
     sl.registerSingleton<SongPipelineService>(songPipelineService);

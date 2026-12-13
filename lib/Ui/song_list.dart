@@ -4,6 +4,15 @@ import 'package:boycott_subscription/Models/song_model.dart';
 import 'package:boycott_subscription/Song_Data/playingSong.dart';
 import 'package:boycott_subscription/Ui/miniPlayer.dart';
 import 'package:boycott_subscription/Ui/player_page.dart';
+import 'package:boycott_subscription/app/di/injection.dart';
+import 'package:boycott_subscription/core/network/models/catalog_models.dart';
+import 'package:boycott_subscription/features/auth/cubit/auth_cubit.dart';
+import 'package:boycott_subscription/features/catalog/cubit/catalog_detail_status.dart';
+import 'package:boycott_subscription/features/catalog/cubit/provider_playlist_detail_cubit.dart';
+import 'package:boycott_subscription/features/catalog/cubit/provider_playlist_detail_state.dart';
+import 'package:boycott_subscription/features/catalog/repositories/catalog_repository.dart';
+import 'package:boycott_subscription/features/catalog/utils/catalog_item_helpers.dart';
+import 'package:boycott_subscription/features/library/repositories/library_repository.dart';
 import 'package:boycott_subscription/features/playback/bloc/player_bloc.dart';
 import 'package:boycott_subscription/features/playback/bloc/player_event.dart';
 import 'package:boycott_subscription/features/playback/models/queue_item.dart';
@@ -13,18 +22,118 @@ import 'package:html_unescape/html_unescape.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:material_ui/material_ui.dart';
 
-class SongListView extends StatelessWidget {
+class SongListView extends StatefulWidget {
   const SongListView({
     super.key,
     required this.playlistid,
     required this.playlistTitle,
     required this.player,
     required this.searchdata,
+    this.normalizedSongs,
+    this.playlistDetailCubit,
   });
+
   final AudioPlayer player;
   final String playlistid;
   final String playlistTitle;
   final List<JioSaavnSong> searchdata;
+  final List<NormalizedSong>? normalizedSongs;
+  final ProviderPlaylistDetailCubit? playlistDetailCubit;
+
+  @override
+  State<SongListView> createState() => _SongListViewState();
+}
+
+class _SongListViewState extends State<SongListView> {
+  final HtmlUnescape _unescape = HtmlUnescape();
+  ProviderPlaylistDetailCubit? _ownedPlaylistCubit;
+  ProviderPlaylistDetailCubit? _activePlaylistCubit;
+  Future<List<JioSaavnSong>>? _legacyFallbackFuture;
+  bool _initialized = false;
+
+  static T? _maybeRead<T extends Object>(BuildContext context) {
+    try {
+      return context.read<T>();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_initialized) {
+      return;
+    }
+    _initialized = true;
+
+    if (widget.playlistid != 'FAV' && widget.playlistid != 'Search') {
+      final providedCubit =
+          widget.playlistDetailCubit ??
+          _maybeRead<ProviderPlaylistDetailCubit>(context);
+      if (providedCubit != null) {
+        _activePlaylistCubit = providedCubit;
+        _activePlaylistCubit!.loadPlaylist(widget.playlistid, full: true);
+      } else if (sl.isRegistered<ProviderPlaylistDetailCubit>()) {
+        _ownedPlaylistCubit = sl<ProviderPlaylistDetailCubit>();
+        _activePlaylistCubit = _ownedPlaylistCubit;
+        _activePlaylistCubit!.loadPlaylist(widget.playlistid, full: true);
+      } else if (sl.isRegistered<CatalogRepository>()) {
+        _ownedPlaylistCubit = ProviderPlaylistDetailCubit(
+          catalogRepository: sl<CatalogRepository>(),
+          libraryRepository: sl.isRegistered<LibraryRepository>()
+              ? sl<LibraryRepository>()
+              : null,
+          authCubit:
+              _maybeRead<AuthCubit>(context) ??
+              (sl.isRegistered<AuthCubit>() ? sl<AuthCubit>() : null),
+          playerBloc:
+              _maybeRead<PlayerBloc>(context) ??
+              (sl.isRegistered<PlayerBloc>() ? sl<PlayerBloc>() : null),
+        );
+        _activePlaylistCubit = _ownedPlaylistCubit;
+        _activePlaylistCubit!.loadPlaylist(widget.playlistid, full: true);
+      } else {
+        _legacyFallbackFuture = PlaylistSongAPI.fetchSongs(widget.playlistid);
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _ownedPlaylistCubit?.close();
+    super.dispose();
+  }
+
+  Future<void> _playQueueFromNormalizedSongs(
+    BuildContext context,
+    List<NormalizedSong> songs,
+    int index, {
+    required String sourceContext,
+  }) async {
+    if (songs.isEmpty || index < 0 || index >= songs.length) {
+      return;
+    }
+
+    final legacySongs = songs
+        .map(CatalogItemHelpers.toLegacySong)
+        .toList(growable: false);
+    nowplayingdata = legacySongs;
+    context.read<PlayIndex>().playindex(index);
+
+    final playerBloc =
+        _maybeRead<PlayerBloc>(context) ??
+        (sl.isRegistered<PlayerBloc>() ? sl<PlayerBloc>() : null);
+
+    if (playerBloc != null) {
+      CatalogItemHelpers.playSongs(
+        playerBloc,
+        songs,
+        initialIndex: index,
+        sourceContext: sourceContext,
+      );
+    }
+  }
 
   Future<void> _playQueueFromSongs(
     BuildContext context,
@@ -39,13 +148,7 @@ class SongListView extends StatelessWidget {
     nowplayingdata = songs;
     context.read<PlayIndex>().playindex(index);
 
-    PlayerBloc? playerBloc;
-    try {
-      playerBloc = context.read<PlayerBloc>();
-    } catch (_) {
-      playerBloc = null;
-    }
-
+    final playerBloc = _maybeRead<PlayerBloc>(context);
     if (playerBloc != null) {
       final queueItems = songs
           .map(
@@ -64,34 +167,57 @@ class SongListView extends StatelessWidget {
       return;
     }
 
-    context.read<Position>().position(player);
-    context.read<SongDuration>().duration(player);
-    await player.stop();
+    context.read<Position>().position(widget.player);
+    context.read<SongDuration>().duration(widget.player);
+    await widget.player.stop();
     if (!context.mounted) {
       return;
     }
     context.read<Isplaying>().isplaying(true);
     final fallbackUrl = songs[index].decryptedMediaUrl.trim();
     if (fallbackUrl.isNotEmpty) {
-      await player.setAudioSource(
+      await widget.player.setAudioSource(
         AudioSource.uri(Uri.parse(fallbackUrl)),
         preload: false,
         initialPosition: Duration.zero,
       );
-      await player.play();
+      await widget.player.play();
     }
+  }
+
+  Widget _buildLeadingArtwork(String imageUrl, Color activeColor) {
+    final trimmed = imageUrl.trim();
+    if (trimmed.isEmpty) {
+      return Container(
+        width: 56,
+        height: 56,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(8),
+          color: activeColor.withValues(alpha: 0.15),
+        ),
+        child: Icon(Icons.music_note, color: activeColor),
+      );
+    }
+    return ClipRRect(
+      borderRadius: BorderRadiusGeometry.circular(8),
+      child: Image.network(
+        trimmed,
+        width: 56,
+        height: 56,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => Container(
+          width: 56,
+          height: 56,
+          color: activeColor.withValues(alpha: 0.15),
+          child: Icon(Icons.music_note, color: activeColor),
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final unescape = HtmlUnescape();
-    List<JioSaavnSong> songdata = [];
-    Future<void> songFinder() async {
-      final songs = await PlaylistSongAPI.fetchSongs(playlistid);
-      songdata = songs;
-    }
-
-    if (playlistid == "FAV") {
+    if (widget.playlistid == 'FAV') {
       return BlocBuilder<ActiveColor, int>(
         builder: (context, activeColor) {
           return BlocBuilder<Apptheam, bool>(
@@ -101,7 +227,7 @@ class SongListView extends StatelessWidget {
                 appBar: AppBar(
                   backgroundColor: isdark ? bgcolor : Colors.white,
                   title: Text(
-                    playlistTitle,
+                    widget.playlistTitle,
                     style: TextStyle(
                       color: Color(activeColor),
                       fontWeight: FontWeight.bold,
@@ -113,81 +239,78 @@ class SongListView extends StatelessWidget {
                   future: Future(loadFavoriteSongs),
                   builder: (context, snapshot) {
                     if (favoriteSongs.isEmpty) {
-                      return const Center(child: Text("No song found"));
-                    } else {
-                      return BlocBuilder<PlayIndex, int>(
-                        builder: (context, playIndex) {
-                          return Stack(
-                            children: [
-                              ListView.builder(
-                                itemCount: favoriteSongs.length,
-                                itemBuilder: (context, int index) {
-                                  return Container(
-                                    decoration: BoxDecoration(
-                                      borderRadius: BorderRadius.circular(8),
-                                      color: isdark
-                                          ? Colors.white10
-                                          : Colors.purple[50],
-                                    ),
-                                    margin: const EdgeInsets.all(8),
-                                    padding: const EdgeInsets.all(8),
-                                    child: ListTile(
-                                      title: Text(
-                                        unescape.convert(
-                                          favoriteSongs[index].title,
-                                        ),
-                                        maxLines: 1,
-                                        style: TextStyle(
-                                          color: Color(activeColor),
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                      subtitle: Text(
-                                        favoriteSongs[index].primaryArtists,
-                                        maxLines: 2,
-                                      ),
-                                      leading: ClipRRect(
-                                        borderRadius:
-                                            BorderRadiusGeometry.circular(8),
-                                        child: Image.network(
-                                          favoriteSongs[index].image,
-                                          fit: BoxFit.cover,
-                                        ),
-                                      ),
-                                      onTap: () async {
-                                        await _playQueueFromSongs(
-                                          context,
-                                          favoriteSongs,
-                                          index,
-                                          sourceContext: 'favorites',
-                                        );
-                                        if (!context.mounted) return;
-                                        Navigator.push(
-                                          context,
-                                          MaterialPageRoute(
-                                            builder: (context) => PlayerPage(
-                                              songdata: nowplayingdata,
-                                              player: player,
-                                            ),
-                                          ),
-                                        );
-                                      },
-                                    ),
-                                  );
-                                },
-                              ),
-                              Align(
-                                alignment: const Alignment(0.0, 0.95),
-                                child: Miniplayer(
-                                  player: player,
-                                  color: Color(activeColor),
-                                ),
-                              ),
-                            ],
-                          );
-                        },
-                      );
+                      return const Center(child: Text('No song found'));
                     }
+                    return BlocBuilder<PlayIndex, int>(
+                      builder: (context, playIndex) {
+                        return Stack(
+                          children: [
+                            ListView.builder(
+                              itemCount: favoriteSongs.length,
+                              itemBuilder: (context, int index) {
+                                return Padding(
+                                  padding: const EdgeInsets.all(8),
+                                  child: Material(
+                                    borderRadius: BorderRadius.circular(8),
+                                    color: isdark
+                                        ? Colors.white10
+                                        : Colors.purple[50],
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(8),
+                                      child: ListTile(
+                                        title: Text(
+                                          _unescape.convert(
+                                            favoriteSongs[index].title,
+                                          ),
+                                          maxLines: 1,
+                                          style: TextStyle(
+                                            color: Color(activeColor),
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                        subtitle: Text(
+                                          favoriteSongs[index].primaryArtists,
+                                          maxLines: 2,
+                                        ),
+                                        leading: _buildLeadingArtwork(
+                                          favoriteSongs[index].image,
+                                          Color(activeColor),
+                                        ),
+                                        onTap: () async {
+                                          await _playQueueFromSongs(
+                                            context,
+                                            favoriteSongs,
+                                            index,
+                                            sourceContext: 'favorites',
+                                          );
+                                          if (!context.mounted) return;
+                                          Navigator.push(
+                                            context,
+                                            MaterialPageRoute(
+                                              builder: (context) => PlayerPage(
+                                                songdata: nowplayingdata,
+                                                player: widget.player,
+                                              ),
+                                            ),
+                                          );
+                                        },
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                            Align(
+                              alignment: const Alignment(0.0, 0.95),
+                              child: Miniplayer(
+                                player: widget.player,
+                                color: Color(activeColor),
+                              ),
+                            ),
+                          ],
+                        );
+                      },
+                    );
                   },
                 ),
               );
@@ -197,59 +320,126 @@ class SongListView extends StatelessWidget {
       );
     }
 
-    if (playlistid == "Search") {
+    if (widget.playlistid == 'Search') {
+      final normalized = widget.normalizedSongs;
       return BlocBuilder<ActiveColor, int>(
         builder: (context, activeColor) {
           return BlocBuilder<Apptheam, bool>(
             builder: (context, isdark) {
+              if (normalized != null) {
+                if (normalized.isEmpty) {
+                  return const Center(child: Text('No song found'));
+                }
+                return ListView.builder(
+                  itemCount: normalized.length,
+                  itemBuilder: (context, int index) {
+                    final song = normalized[index];
+                    final artists = song.artists
+                        .map((a) => a.name)
+                        .where((name) => name.isNotEmpty)
+                        .join(', ');
+                    return Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: Material(
+                        borderRadius: BorderRadius.circular(8),
+                        color: isdark ? Colors.white10 : Colors.purple[50],
+                        child: Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: ListTile(
+                            title: Text(
+                              _unescape.convert(song.title),
+                              maxLines: 1,
+                              style: TextStyle(
+                                color: Color(activeColor),
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            subtitle: Text(
+                              artists.isEmpty
+                                  ? (song.album?.title ?? '')
+                                  : artists,
+                              maxLines: 2,
+                            ),
+                            leading: _buildLeadingArtwork(
+                              song.artworkUrl ?? '',
+                              Color(activeColor),
+                            ),
+                            onTap: () async {
+                              await _playQueueFromNormalizedSongs(
+                                context,
+                                normalized,
+                                index,
+                                sourceContext: 'search',
+                              );
+                              if (!context.mounted) return;
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (context) => PlayerPage(
+                                    songdata: nowplayingdata,
+                                    player: widget.player,
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                );
+              }
+
+              if (widget.searchdata.isEmpty) {
+                return const Center(child: Text('No song found'));
+              }
               return ListView.builder(
-                itemCount: searchdata.length,
+                itemCount: widget.searchdata.length,
                 itemBuilder: (context, int index) {
-                  return Container(
-                    decoration: BoxDecoration(
+                  return Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Material(
                       borderRadius: BorderRadius.circular(8),
                       color: isdark ? Colors.white10 : Colors.purple[50],
-                    ),
-                    margin: const EdgeInsets.all(8),
-                    padding: const EdgeInsets.all(8),
-                    child: ListTile(
-                      title: Text(
-                        unescape.convert(searchdata[index].title),
-                        maxLines: 1,
-                        style: TextStyle(
-                          color: Color(activeColor),
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      subtitle: Text(
-                        searchdata[index].primaryArtists,
-                        maxLines: 2,
-                      ),
-                      leading: ClipRRect(
-                        borderRadius: BorderRadiusGeometry.circular(8),
-                        child: Image.network(
-                          searchdata[index].image,
-                          fit: BoxFit.cover,
-                        ),
-                      ),
-                      onTap: () async {
-                        await _playQueueFromSongs(
-                          context,
-                          searchdata,
-                          index,
-                          sourceContext: 'search',
-                        );
-                        if (!context.mounted) return;
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => PlayerPage(
-                              songdata: nowplayingdata,
-                              player: player,
+                      child: Padding(
+                        padding: const EdgeInsets.all(8),
+                        child: ListTile(
+                          title: Text(
+                            _unescape.convert(widget.searchdata[index].title),
+                            maxLines: 1,
+                            style: TextStyle(
+                              color: Color(activeColor),
+                              fontWeight: FontWeight.bold,
                             ),
                           ),
-                        );
-                      },
+                          subtitle: Text(
+                            widget.searchdata[index].primaryArtists,
+                            maxLines: 2,
+                          ),
+                          leading: _buildLeadingArtwork(
+                            widget.searchdata[index].image,
+                            Color(activeColor),
+                          ),
+                          onTap: () async {
+                            await _playQueueFromSongs(
+                              context,
+                              widget.searchdata,
+                              index,
+                              sourceContext: 'search',
+                            );
+                            if (!context.mounted) return;
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) => PlayerPage(
+                                  songdata: nowplayingdata,
+                                  player: widget.player,
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
                     ),
                   );
                 },
@@ -258,46 +448,157 @@ class SongListView extends StatelessWidget {
           );
         },
       );
-    } else {
-      return BlocBuilder<ActiveColor, int>(
-        builder: (context, activeColor) {
-          return BlocBuilder<Apptheam, bool>(
-            builder: (context, isdark) {
-              return Scaffold(
+    }
+
+    return BlocBuilder<ActiveColor, int>(
+      builder: (context, activeColor) {
+        return BlocBuilder<Apptheam, bool>(
+          builder: (context, isdark) {
+            final playlistCubit = _activePlaylistCubit;
+            return Scaffold(
+              backgroundColor: isdark ? bgcolor : Colors.white,
+              appBar: AppBar(
                 backgroundColor: isdark ? bgcolor : Colors.white,
-                appBar: AppBar(
-                  backgroundColor: isdark ? bgcolor : Colors.white,
-                  title: Text(
-                    playlistTitle,
-                    style: TextStyle(
-                      color: Color(activeColor),
-                      fontWeight: FontWeight.bold,
-                      fontSize: 22,
-                    ),
+                title: Text(
+                  widget.playlistTitle,
+                  style: TextStyle(
+                    color: Color(activeColor),
+                    fontWeight: FontWeight.bold,
+                    fontSize: 22,
                   ),
                 ),
-                body: Stack(
-                  children: [
-                    FutureBuilder(
-                      future: Future(songFinder),
-                      builder: (context, snapshot) {
-                        return BlocBuilder<PlayIndex, int>(
-                          builder: (context, playIndex) {
-                            return ListView.builder(
-                              itemCount: songdata.length,
-                              itemBuilder: (context, int index) {
-                                return Container(
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(8),
-                                    color: isdark
-                                        ? Colors.white10
-                                        : Colors.purple[50],
-                                  ),
-                                  margin: const EdgeInsets.all(8),
+              ),
+              body: Stack(
+                children: [
+                  if (playlistCubit != null)
+                    BlocBuilder<
+                      ProviderPlaylistDetailCubit,
+                      ProviderPlaylistDetailState
+                    >(
+                      bloc: playlistCubit,
+                      builder: (context, playlistState) {
+                        if (playlistState.isLoading) {
+                          return const Center(
+                            child: CircularProgressIndicator(),
+                          );
+                        }
+                        if (playlistState.songs.isEmpty &&
+                            (playlistState.status ==
+                                    CatalogDetailStatus.error ||
+                                playlistState.status ==
+                                    CatalogDetailStatus.offline ||
+                                playlistState.status ==
+                                    CatalogDetailStatus.unavailable ||
+                                playlistState.status ==
+                                    CatalogDetailStatus.unauthenticated)) {
+                          return Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  playlistState.error?.message ??
+                                      'Unable to load playlist tracks.',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(color: Color(activeColor)),
+                                ),
+                                const SizedBox(height: 12),
+                                ElevatedButton(
+                                  onPressed: () =>
+                                      playlistCubit.refresh(full: true),
+                                  child: const Text('Retry'),
+                                ),
+                              ],
+                            ),
+                          );
+                        }
+                        if (playlistState.songs.isEmpty) {
+                          return const Center(child: Text('No song found'));
+                        }
+                        return ListView.builder(
+                          itemCount: playlistState.songs.length,
+                          itemBuilder: (context, int index) {
+                            final song = playlistState.songs[index];
+                            final artists = song.artists
+                                .map((a) => a.name)
+                                .where((name) => name.isNotEmpty)
+                                .join(', ');
+                            return Padding(
+                              padding: const EdgeInsets.all(8),
+                              child: Material(
+                                borderRadius: BorderRadius.circular(8),
+                                color: isdark
+                                    ? Colors.white10
+                                    : Colors.purple[50],
+                                child: Padding(
                                   padding: const EdgeInsets.all(8),
                                   child: ListTile(
                                     title: Text(
-                                      unescape.convert(songdata[index].title),
+                                      _unescape.convert(song.title),
+                                      maxLines: 1,
+                                      style: TextStyle(
+                                        color: Color(activeColor),
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    subtitle: Text(artists, maxLines: 2),
+                                    leading: _buildLeadingArtwork(
+                                      song.artworkUrl ?? '',
+                                      Color(activeColor),
+                                    ),
+                                    onTap: () async {
+                                      await _playQueueFromNormalizedSongs(
+                                        context,
+                                        playlistState.songs,
+                                        index,
+                                        sourceContext:
+                                            'provider_playlist:${widget.playlistid}',
+                                      );
+                                      if (!context.mounted) return;
+                                      Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (context) => PlayerPage(
+                                            songdata: nowplayingdata,
+                                            player: widget.player,
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                        );
+                      },
+                    )
+                  else
+                    FutureBuilder<List<JioSaavnSong>>(
+                      future: _legacyFallbackFuture,
+                      builder: (context, snapshot) {
+                        final songdata =
+                            snapshot.data ?? const <JioSaavnSong>[];
+                        if (snapshot.connectionState ==
+                            ConnectionState.waiting) {
+                          return const Center(
+                            child: CircularProgressIndicator(),
+                          );
+                        }
+                        return ListView.builder(
+                          itemCount: songdata.length,
+                          itemBuilder: (context, int index) {
+                            return Padding(
+                              padding: const EdgeInsets.all(8),
+                              child: Material(
+                                borderRadius: BorderRadius.circular(8),
+                                color: isdark
+                                    ? Colors.white10
+                                    : Colors.purple[50],
+                                child: Padding(
+                                  padding: const EdgeInsets.all(8),
+                                  child: ListTile(
+                                    title: Text(
+                                      _unescape.convert(songdata[index].title),
                                       maxLines: 1,
                                       style: TextStyle(
                                         color: Color(activeColor),
@@ -308,20 +609,17 @@ class SongListView extends StatelessWidget {
                                       songdata[index].primaryArtists,
                                       maxLines: 2,
                                     ),
-                                    leading: ClipRRect(
-                                      borderRadius:
-                                          BorderRadiusGeometry.circular(8),
-                                      child: Image.network(
-                                        songdata[index].image,
-                                        fit: BoxFit.cover,
-                                      ),
+                                    leading: _buildLeadingArtwork(
+                                      songdata[index].image,
+                                      Color(activeColor),
                                     ),
                                     onTap: () async {
                                       await _playQueueFromSongs(
                                         context,
                                         songdata,
                                         index,
-                                        sourceContext: 'playlist:$playlistid',
+                                        sourceContext:
+                                            'playlist:${widget.playlistid}',
                                       );
                                       if (!context.mounted) return;
                                       Navigator.push(
@@ -329,33 +627,32 @@ class SongListView extends StatelessWidget {
                                         MaterialPageRoute(
                                           builder: (context) => PlayerPage(
                                             songdata: nowplayingdata,
-                                            player: player,
+                                            player: widget.player,
                                           ),
                                         ),
                                       );
                                     },
                                   ),
-                                );
-                              },
+                                ),
+                              ),
                             );
                           },
                         );
                       },
                     ),
-                    Align(
-                      alignment: const Alignment(0.0, 0.95),
-                      child: Miniplayer(
-                        player: player,
-                        color: Color(activeColor),
-                      ),
+                  Align(
+                    alignment: const Alignment(0.0, 0.95),
+                    child: Miniplayer(
+                      player: widget.player,
+                      color: Color(activeColor),
                     ),
-                  ],
-                ),
-              );
-            },
-          );
-        },
-      );
-    }
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
   }
 }

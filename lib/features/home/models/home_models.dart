@@ -81,6 +81,20 @@ class BrowseModules {
       extra: Map<String, dynamic>.unmodifiable(extra),
     );
   }
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    ...extra,
+    if (language != null) 'language': language,
+    'new_trending': newTrending.map((e) => e.toJson()).toList(growable: false),
+    'charts': charts.map((e) => e.toJson()).toList(growable: false),
+    'top_playlists': topPlaylists
+        .map((e) => e.toJson())
+        .toList(growable: false),
+    'new_albums': newAlbums.map((e) => e.toJson()).toList(growable: false),
+    'browse_discover': browseDiscover
+        .map((e) => e.toJson())
+        .toList(growable: false),
+  };
 }
 
 /// Personalized user shelves returned under `personalized` in `GET /api/home/`.
@@ -138,6 +152,23 @@ class HomePersonalizedShelves {
       extra: Map<String, dynamic>.unmodifiable(extra),
     );
   }
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    ...extra,
+    'recently_played': recentlyPlayed
+        .map((e) => e.toJson())
+        .toList(growable: false),
+    'recommended_for_you': recommendedForYou
+        .map((e) => e.toJson())
+        .toList(growable: false),
+    if (recommendedLabel != null) 'recommended_label': recommendedLabel,
+    'favorite_artists': favoriteArtists
+        .map((e) => e.toJson())
+        .toList(growable: false),
+    'user_playlists': userPlaylists
+        .map((e) => e.toJson())
+        .toList(growable: false),
+  };
 }
 
 /// Complete home feed response from `GET /api/home/`.
@@ -184,6 +215,16 @@ class HomeFeedResponse {
       extra: Map<String, dynamic>.unmodifiable(extra),
     );
   }
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    ...extra,
+    if (language != null) 'language': language,
+    'supported_languages': supportedLanguages
+        .map((e) => e.toJson())
+        .toList(growable: false),
+    'browse': browse.toJson(),
+    'personalized': personalized.toJson(),
+  };
 }
 
 /// Response from `GET /api/discover/browse/`.
@@ -202,6 +243,11 @@ class DiscoverBrowseResponse {
           : const BrowseModules(),
     );
   }
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    if (language != null) 'language': language,
+    'browse': browse.toJson(),
+  };
 }
 
 /// Response from `GET /api/discover/trending/` and `GET /api/discover/charts/`.
@@ -223,4 +269,9 @@ class DiscoverListResponse {
       ),
     );
   }
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    if (language != null) 'language': language,
+    'results': results.map((e) => e.toJson()).toList(growable: false),
+  };
 }

@@ -13,11 +13,15 @@ import 'package:boycott_subscription/core/platform/platform_capabilities.dart';
 import 'package:boycott_subscription/core/storage/preferences_storage.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_cubit.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_state.dart';
+import 'package:boycott_subscription/features/home/cubit/home_cubit.dart';
+import 'package:boycott_subscription/features/home/cubit/home_state.dart';
+import 'package:boycott_subscription/features/home/services/home_cache_storage.dart';
 import 'package:boycott_subscription/features/lyrics/cubit/lyrics_cubit.dart';
 import 'package:boycott_subscription/features/lyrics/cubit/lyrics_state.dart';
 import 'package:boycott_subscription/features/playback/bloc/player_bloc.dart';
 import 'package:boycott_subscription/features/playback/bloc/player_state.dart'
     as playback;
+import 'package:boycott_subscription/features/search/cubit/search_cubit.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
@@ -252,6 +256,7 @@ void main() {
       config: AppConfig.validated(environmentRaw: 'development'),
       capabilities: PlatformCapabilities.forPlatform(AppTargetPlatform.linux),
       preferencesStorage: HivePreferencesStorage(settingsBox),
+      homeCacheStorage: InMemoryHomeCacheStorage(),
       audioPlayer: fakePlayer,
       songPipelineService: pipeline,
     );
@@ -305,6 +310,11 @@ void main() {
       materialAppContext.read<LyricsCubit>().state.status,
       LyricsStatus.initial,
     );
+    expect(
+      materialAppContext.read<HomeCubit>().state.status,
+      HomeStatus.initial,
+    );
+    expect(materialAppContext.read<SearchCubit>().state.query, isEmpty);
     expect(materialAppContext.read<PlayIndex>(), isNotNull);
     expect(materialAppContext.read<SongDownloads>(), isNotNull);
 

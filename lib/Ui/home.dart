@@ -1,21 +1,359 @@
 import 'package:boycott_subscription/Bloc/bloc_model.dart';
 import 'package:boycott_subscription/Song_Data/playingSong.dart';
 import 'package:boycott_subscription/Ui/miniPlayer.dart';
+import 'package:boycott_subscription/Ui/player_page.dart';
 import 'package:boycott_subscription/Ui/search.dart';
+import 'package:boycott_subscription/app/di/injection.dart';
+import 'package:boycott_subscription/core/network/models/catalog_models.dart';
+import 'package:boycott_subscription/features/auth/cubit/auth_cubit.dart';
+import 'package:boycott_subscription/features/auth/cubit/auth_state.dart';
+import 'package:boycott_subscription/features/catalog/repositories/catalog_repository.dart';
+import 'package:boycott_subscription/features/catalog/utils/catalog_item_helpers.dart';
+import 'package:boycott_subscription/features/home/cubit/home_cubit.dart';
+import 'package:boycott_subscription/features/home/cubit/home_state.dart';
+import 'package:boycott_subscription/features/search/cubit/search_cubit.dart';
 import 'package:boycott_subscription/main.dart';
 import 'package:boycott_subscription/Song_Data/playlist_collection.dart';
 import 'package:boycott_subscription/Ui/song_list.dart';
+import 'package:html_unescape/html_unescape.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:just_audio/just_audio.dart';
 
-class Home extends StatelessWidget {
+class Home extends StatefulWidget {
   const Home({super.key, required this.player});
   final AudioPlayer player;
 
   @override
+  State<Home> createState() => _HomeState();
+}
+
+class _HomeState extends State<Home> {
+  final HtmlUnescape _unescape = HtmlUnescape();
+  bool _initialized = false;
+  HomeCubit? _homeCubit;
+  AuthCubit? _authCubit;
+
+  static T? _maybeRead<T extends Object>(BuildContext context) {
+    try {
+      return context.read<T>();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_initialized) {
+      return;
+    }
+    _initialized = true;
+    _homeCubit =
+        _maybeRead<HomeCubit>(context) ??
+        (sl.isRegistered<HomeCubit>() ? sl<HomeCubit>() : null);
+    _authCubit =
+        _maybeRead<AuthCubit>(context) ??
+        (sl.isRegistered<AuthCubit>() ? sl<AuthCubit>() : null);
+
+    if (_authCubit?.state is AuthAuthenticated) {
+      _homeCubit?.loadInitial();
+    }
+  }
+
+  Future<void> _openBrowseItem(
+    BuildContext context,
+    NormalizedBrowseItem item, {
+    String fallbackType = 'playlist',
+  }) async {
+    final itemType = (item.type ?? fallbackType).trim().toLowerCase();
+    final repo =
+        _maybeRead<CatalogRepository>(context) ??
+        (sl.isRegistered<CatalogRepository>() ? sl<CatalogRepository>() : null);
+    final homeCubit = _homeCubit;
+    final title = _unescape.convert(item.displayTitle);
+
+    if (itemType == 'song') {
+      final songId = CatalogItemHelpers.effectiveBrowseItemId(item);
+      if (repo != null && songId.isNotEmpty) {
+        try {
+          final song = await repo.getSongDetail(songId);
+          if (!context.mounted) return;
+          nowplayingdata = [CatalogItemHelpers.toLegacySong(song)];
+          _maybeRead<PlayIndex>(context)?.playindex(0);
+          homeCubit?.playSong(song, sourceContext: 'home_browse');
+          await Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) =>
+                  PlayerPage(songdata: nowplayingdata, player: widget.player),
+            ),
+          );
+          return;
+        } catch (_) {}
+      }
+      return;
+    }
+
+    if (itemType == 'album') {
+      final albumId = CatalogItemHelpers.effectiveBrowseItemId(item);
+      if (repo != null && albumId.isNotEmpty) {
+        try {
+          final album = await repo.getAlbumDetail(albumId);
+          if (!context.mounted || album.songs.isEmpty) return;
+          await Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => SongListView(
+                playlistid: 'Search',
+                playlistTitle: album.title.isNotEmpty ? album.title : title,
+                player: widget.player,
+                searchdata: album.songs
+                    .map(CatalogItemHelpers.toLegacySong)
+                    .toList(growable: false),
+                normalizedSongs: album.songs,
+              ),
+            ),
+          );
+          return;
+        } catch (_) {}
+      }
+      return;
+    }
+
+    final playlistToken = CatalogItemHelpers.effectiveBrowsePlaylistToken(item);
+    if (playlistToken.isEmpty || !context.mounted) {
+      return;
+    }
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => SongListView(
+          playlistid: playlistToken,
+          playlistTitle: title,
+          player: widget.player,
+          searchdata: const [],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSectionTitle(String title, int activeColor) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 15),
+      child: Text(
+        title,
+        style: TextStyle(
+          color: Color(activeColor),
+          fontWeight: FontWeight.w900,
+          fontSize: 25,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCardArtwork(String? url, int activeColor) {
+    final trimmed = url?.trim() ?? '';
+    return Container(
+      padding: const EdgeInsets.all(8),
+      child: ClipRRect(
+        borderRadius: BorderRadiusGeometry.circular(8),
+        child: trimmed.isNotEmpty
+            ? Image.network(
+                trimmed,
+                height: 170,
+                width: 170,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => SizedBox(
+                  height: 170,
+                  width: 170,
+                  child: Icon(
+                    Icons.music_note,
+                    size: 48,
+                    color: Color(activeColor),
+                  ),
+                ),
+              )
+            : SizedBox(
+                height: 170,
+                width: 170,
+                child: Icon(
+                  Icons.music_note,
+                  size: 48,
+                  color: Color(activeColor),
+                ),
+              ),
+      ),
+    );
+  }
+
+  List<Widget> _buildBackendShelves(
+    BuildContext context,
+    HomeState homeState,
+    int activeColor,
+  ) {
+    final widgets = <Widget>[];
+
+    if (homeState.recentlyPlayed.isNotEmpty) {
+      widgets.add(_buildSectionTitle('Recently Played', activeColor));
+      widgets.add(
+        SizedBox(
+          height: 290,
+          child: GridView.builder(
+            scrollDirection: Axis.horizontal,
+            itemCount: homeState.recentlyPlayed.length,
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              mainAxisExtent: 200,
+              crossAxisCount: 1,
+            ),
+            itemBuilder: (context, index) {
+              final entry = homeState.recentlyPlayed[index];
+              return GestureDetector(
+                onTap: () {
+                  nowplayingdata = homeState.recentlyPlayed
+                      .map((e) => CatalogItemHelpers.toLegacySong(e.song))
+                      .toList(growable: false);
+                  _maybeRead<PlayIndex>(context)?.playindex(index);
+                  _homeCubit?.playRecentlyPlayed(entry);
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => PlayerPage(
+                        songdata: nowplayingdata,
+                        player: widget.player,
+                      ),
+                    ),
+                  );
+                },
+                child: Column(
+                  children: [
+                    _buildCardArtwork(entry.song.artworkUrl, activeColor),
+                    Text(
+                      _unescape.convert(entry.song.title),
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Color(activeColor),
+                        fontWeight: FontWeight.bold,
+                        fontSize: 18,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+      );
+    }
+
+    if (homeState.recommendedTracks.isNotEmpty) {
+      widgets.add(_buildSectionTitle('Recommended For You', activeColor));
+      widgets.add(
+        SizedBox(
+          height: 290,
+          child: GridView.builder(
+            scrollDirection: Axis.horizontal,
+            itemCount: homeState.recommendedTracks.length,
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              mainAxisExtent: 200,
+              crossAxisCount: 1,
+            ),
+            itemBuilder: (context, index) {
+              final track = homeState.recommendedTracks[index];
+              return GestureDetector(
+                onTap: () {
+                  nowplayingdata = homeState.recommendedTracks
+                      .map((e) => CatalogItemHelpers.toLegacySong(e.song))
+                      .toList(growable: false);
+                  _maybeRead<PlayIndex>(context)?.playindex(index);
+                  _homeCubit?.playRecommendedTrack(track);
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => PlayerPage(
+                        songdata: nowplayingdata,
+                        player: widget.player,
+                      ),
+                    ),
+                  );
+                },
+                child: Column(
+                  children: [
+                    _buildCardArtwork(track.song.artworkUrl, activeColor),
+                    Text(
+                      _unescape.convert(track.song.title),
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Color(activeColor),
+                        fontWeight: FontWeight.bold,
+                        fontSize: 18,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+      );
+    }
+
+    final browseShelves = <(String, List<NormalizedBrowseItem>, String)>[
+      ('Discover Playlists', homeState.browse.topPlaylists, 'playlist'),
+      ('Charts', homeState.browse.charts, 'playlist'),
+      ('New Albums', homeState.browse.newAlbums, 'album'),
+    ];
+    for (final shelf in browseShelves) {
+      if (shelf.$2.isEmpty) continue;
+      widgets.add(_buildSectionTitle(shelf.$1, activeColor));
+      widgets.add(
+        SizedBox(
+          height: 290,
+          child: GridView.builder(
+            scrollDirection: Axis.horizontal,
+            itemCount: shelf.$2.length,
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              mainAxisExtent: 200,
+              crossAxisCount: 1,
+            ),
+            itemBuilder: (context, index) {
+              final item = shelf.$2[index];
+              return GestureDetector(
+                onTap: () =>
+                    _openBrowseItem(context, item, fallbackType: shelf.$3),
+                child: Column(
+                  children: [
+                    _buildCardArtwork(item.artworkUrl, activeColor),
+                    Text(
+                      _unescape.convert(item.displayTitle),
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Color(activeColor),
+                        fontWeight: FontWeight.bold,
+                        fontSize: 18,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+      );
+    }
+
+    return widgets;
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return BlocBuilder<ActiveColor, int>(
+    final scaffold = BlocBuilder<ActiveColor, int>(
       builder: (context, activeColor) {
         return BlocBuilder<Apptheam, bool>(
           builder: (context, isdark) {
@@ -130,9 +468,13 @@ class Home extends StatelessWidget {
                       showSearch(
                         context: context,
                         delegate: Search(
-                          player: player,
+                          player: widget.player,
                           colors: isdark ? bgcolor : Colors.white,
                           color: Color(activeColor),
+                          searchCubit: _maybeRead<SearchCubit>(context),
+                          catalogRepository: _maybeRead<CatalogRepository>(
+                            context,
+                          ),
                         ),
                       );
                     },
@@ -150,720 +492,18 @@ class Home extends StatelessWidget {
               ),
               body: Stack(
                 children: [
-                  ListView(
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.only(left: 15),
-                        child: Text(
-                          "Favorite",
-                          style: TextStyle(
-                            color: Color(activeColor),
-                            fontWeight: FontWeight.w900,
-                            fontSize: 25,
-                          ),
-                        ),
-                      ),
-                      SizedBox(
-                        height: 260,
-                        child: FutureBuilder(
-                          future: Future(loadFavoriteSongs),
-                          builder: (context, asyncSnapshot) {
-                            return GridView(
-                              scrollDirection: Axis.horizontal,
-                              gridDelegate:
-                                  SliverGridDelegateWithFixedCrossAxisCount(
-                                    mainAxisExtent: 200,
-                                    crossAxisCount: 1,
-                                  ),
-                              children: [
-                                GestureDetector(
-                                  onTap: () {
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (context) => SongListView(
-                                          playlistid: "FAV",
-                                          playlistTitle: "Favorite Songs",
-                                          player: player,
-                                          searchdata: [],
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                  child: Column(
-                                    children: [
-                                      Container(
-                                        padding: EdgeInsets.all(8),
-                                        child: ClipRRect(
-                                          borderRadius:
-                                              BorderRadiusGeometry.circular(8),
-                                          child: Image.network(
-                                            'https://static.vecteezy.com/system/resources/previews/014/142/106/original/simple-music-logo-design-concept-vector.jpg',
-                                            fit: BoxFit.cover,
-                                          ),
-                                        ),
-                                      ),
-                                      Text(
-                                        textAlign: TextAlign.center,
-                                        "Favorite",
-                                        style: TextStyle(
-                                          color: Color(activeColor),
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 20,
-                                        ),
-                                      ),
-                                      Text(
-                                        "Song Count- ${favoriteSongs.length}",
-                                        style: TextStyle(
-                                          color: Color(activeColor),
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 18,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            );
-                          },
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(left: 15),
-                        child: Text(
-                          "Trending Playlist",
-                          style: TextStyle(
-                            color: Color(activeColor),
-                            fontWeight: FontWeight.w900,
-                            fontSize: 25,
-                          ),
-                        ),
-                      ),
-                      SizedBox(
-                        height: 290,
-                        child: FutureBuilder(
-                          future: Future(playlistcollections),
-                          builder: (context, snapshort) {
-                            return GridView.builder(
-                              scrollDirection: Axis.horizontal,
-                              itemCount: playlistcollection.length,
-                              gridDelegate:
-                                  SliverGridDelegateWithFixedCrossAxisCount(
-                                    mainAxisExtent: 200,
-                                    crossAxisCount: 1,
-                                  ),
-                              itemBuilder: (context, int index) {
-                                return GestureDetector(
-                                  onTap: () {
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (context) => SongListView(
-                                          playlistid:
-                                              playlistcollection[index].id,
-                                          playlistTitle:
-                                              playlistcollection[index].title,
-                                          player: player,
-                                          searchdata: [],
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                  child: Column(
-                                    children: [
-                                      Container(
-                                        padding: EdgeInsets.all(8),
-                                        child: ClipRRect(
-                                          borderRadius:
-                                              BorderRadiusGeometry.circular(8),
-                                          child: Image.network(
-                                            playlistcollection[index].image,
-                                            fit: BoxFit.cover,
-                                          ),
-                                        ),
-                                      ),
-                                      Text(
-                                        textAlign: TextAlign.center,
-                                        playlistcollection[index].title,
-                                        style: TextStyle(
-                                          color: Color(activeColor),
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 20,
-                                        ),
-                                      ),
-                                      Text(
-                                        "Song Count- ${playlistcollection[index].songcount}",
-                                        style: TextStyle(
-                                          color: Color(activeColor),
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 18,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                );
-                              },
-                            );
-                          },
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(left: 15),
-                        child: Text(
-                          "Top Genres & Moods- Tamil",
-                          style: TextStyle(
-                            color: Color(activeColor),
-                            fontWeight: FontWeight.w900,
-                            fontSize: 25,
-                          ),
-                        ),
-                      ),
-                      SizedBox(
-                        height: 290,
-                        child: FutureBuilder(
-                          future: Future(topGenresTamil),
-                          builder: (context, snapshort) {
-                            return GridView.builder(
-                              scrollDirection: Axis.horizontal,
-                              itemCount: topGenreTamil.length,
-                              gridDelegate:
-                                  SliverGridDelegateWithFixedCrossAxisCount(
-                                    mainAxisExtent: 200,
-                                    crossAxisCount: 1,
-                                  ),
-                              itemBuilder: (context, int index) {
-                                return GestureDetector(
-                                  onTap: () {
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (context) => SongListView(
-                                          playlistid: topGenreTamil[index].id,
-                                          playlistTitle:
-                                              topGenreTamil[index].title,
-                                          player: player,
-                                          searchdata: [],
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                  child: Column(
-                                    children: [
-                                      Container(
-                                        padding: EdgeInsets.all(8),
-                                        child: ClipRRect(
-                                          borderRadius:
-                                              BorderRadiusGeometry.circular(8),
-                                          child: Image.network(
-                                            topGenreTamil[index].image,
-                                            fit: BoxFit.cover,
-                                          ),
-                                        ),
-                                      ),
-                                      Text(
-                                        textAlign: TextAlign.center,
-                                        topGenreTamil[index].title,
-                                        style: TextStyle(
-                                          color: Color(activeColor),
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 20,
-                                        ),
-                                      ),
-                                      Text(
-                                        "Song Count- ${topGenreTamil[index].songcount}",
-                                        style: TextStyle(
-                                          color: Color(activeColor),
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 18,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                );
-                              },
-                            );
-                          },
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(left: 15),
-                        child: Text(
-                          "Top Genres & Moods- Malayalam",
-                          style: TextStyle(
-                            color: Color(activeColor),
-                            fontWeight: FontWeight.w900,
-                            fontSize: 25,
-                          ),
-                        ),
-                      ),
-                      SizedBox(
-                        height: 290,
-                        child: FutureBuilder(
-                          future: Future(topGenresMalayalam),
-                          builder: (context, snapshort) {
-                            return GridView.builder(
-                              scrollDirection: Axis.horizontal,
-                              itemCount: topGenreMalayalam.length,
-                              gridDelegate:
-                                  SliverGridDelegateWithFixedCrossAxisCount(
-                                    mainAxisExtent: 200,
-                                    crossAxisCount: 1,
-                                  ),
-                              itemBuilder: (context, int index) {
-                                return GestureDetector(
-                                  onTap: () {
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (context) => SongListView(
-                                          playlistid:
-                                              topGenreMalayalam[index].id,
-                                          playlistTitle:
-                                              topGenreMalayalam[index].title,
-                                          player: player,
-                                          searchdata: [],
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                  child: Column(
-                                    children: [
-                                      Container(
-                                        padding: EdgeInsets.all(8),
-                                        child: ClipRRect(
-                                          borderRadius:
-                                              BorderRadiusGeometry.circular(8),
-                                          child: Image.network(
-                                            topGenreMalayalam[index].image,
-                                            fit: BoxFit.cover,
-                                          ),
-                                        ),
-                                      ),
-                                      Text(
-                                        textAlign: TextAlign.center,
-                                        topGenreMalayalam[index].title,
-                                        style: TextStyle(
-                                          color: Color(activeColor),
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 20,
-                                        ),
-                                      ),
-                                      Text(
-                                        "Song Count- ${topGenreMalayalam[index].songcount}",
-                                        style: TextStyle(
-                                          color: Color(activeColor),
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 18,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                );
-                              },
-                            );
-                          },
-                        ),
-                      ),
-
-                      Padding(
-                        padding: const EdgeInsets.only(left: 15),
-                        child: Text(
-                          "Top Genres & Moods- Hindi",
-                          style: TextStyle(
-                            color: Color(activeColor),
-                            fontWeight: FontWeight.w900,
-                            fontSize: 25,
-                          ),
-                        ),
-                      ),
-                      SizedBox(
-                        height: 290,
-                        child: FutureBuilder(
-                          future: Future(topGenresHindi),
-                          builder: (context, snapshort) {
-                            return GridView.builder(
-                              scrollDirection: Axis.horizontal,
-                              itemCount: topGenreHindi.length,
-                              gridDelegate:
-                                  SliverGridDelegateWithFixedCrossAxisCount(
-                                    mainAxisExtent: 200,
-                                    crossAxisCount: 1,
-                                  ),
-                              itemBuilder: (context, int index) {
-                                return GestureDetector(
-                                  onTap: () {
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (context) => SongListView(
-                                          playlistid: topGenreHindi[index].id,
-                                          playlistTitle:
-                                              topGenreHindi[index].title,
-                                          player: player,
-                                          searchdata: [],
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                  child: Column(
-                                    children: [
-                                      Container(
-                                        padding: EdgeInsets.all(8),
-                                        child: ClipRRect(
-                                          borderRadius:
-                                              BorderRadiusGeometry.circular(8),
-                                          child: Image.network(
-                                            topGenreHindi[index].image,
-                                            fit: BoxFit.cover,
-                                          ),
-                                        ),
-                                      ),
-                                      Text(
-                                        textAlign: TextAlign.center,
-                                        topGenreHindi[index].title,
-                                        style: TextStyle(
-                                          color: Color(activeColor),
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 20,
-                                        ),
-                                      ),
-                                      Text(
-                                        "Song Count- ${topGenreHindi[index].songcount}",
-                                        style: TextStyle(
-                                          color: Color(activeColor),
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 18,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                );
-                              },
-                            );
-                          },
-                        ),
-                      ),
-
-                      Padding(
-                        padding: const EdgeInsets.only(left: 15),
-                        child: Text(
-                          "Top Genres & Moods- English",
-                          style: TextStyle(
-                            color: Color(activeColor),
-                            fontWeight: FontWeight.w900,
-                            fontSize: 25,
-                          ),
-                        ),
-                      ),
-                      SizedBox(
-                        height: 290,
-                        child: FutureBuilder(
-                          future: Future(topGenresEnglish),
-                          builder: (context, snapshort) {
-                            return GridView.builder(
-                              scrollDirection: Axis.horizontal,
-                              itemCount: topGenreEnglish.length,
-                              gridDelegate:
-                                  SliverGridDelegateWithFixedCrossAxisCount(
-                                    mainAxisExtent: 200,
-                                    crossAxisCount: 1,
-                                  ),
-                              itemBuilder: (context, int index) {
-                                return GestureDetector(
-                                  onTap: () {
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (context) => SongListView(
-                                          playlistid: topGenreEnglish[index].id,
-                                          playlistTitle:
-                                              topGenreEnglish[index].title,
-                                          player: player,
-                                          searchdata: [],
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                  child: Column(
-                                    children: [
-                                      Container(
-                                        padding: EdgeInsets.all(8),
-                                        child: ClipRRect(
-                                          borderRadius:
-                                              BorderRadiusGeometry.circular(8),
-                                          child: Image.network(
-                                            topGenreEnglish[index].image,
-                                            fit: BoxFit.cover,
-                                          ),
-                                        ),
-                                      ),
-                                      Text(
-                                        textAlign: TextAlign.center,
-                                        topGenreEnglish[index].title,
-                                        style: TextStyle(
-                                          color: Color(activeColor),
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 20,
-                                        ),
-                                      ),
-                                      Text(
-                                        "Song Count- ${topGenreEnglish[index].songcount}",
-                                        style: TextStyle(
-                                          color: Color(activeColor),
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 18,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                );
-                              },
-                            );
-                          },
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(left: 15),
-                        child: Text(
-                          "Editor's Picks",
-                          style: TextStyle(
-                            color: Color(activeColor),
-                            fontWeight: FontWeight.w900,
-                            fontSize: 25,
-                          ),
-                        ),
-                      ),
-                      SizedBox(
-                        height: 290,
-                        child: FutureBuilder(
-                          future: Future(editorsPick),
-                          builder: (context, snapshort) {
-                            return GridView.builder(
-                              scrollDirection: Axis.horizontal,
-                              itemCount: editorPick.length,
-                              gridDelegate:
-                                  SliverGridDelegateWithFixedCrossAxisCount(
-                                    mainAxisExtent: 200,
-                                    crossAxisCount: 1,
-                                  ),
-                              itemBuilder: (context, int index) {
-                                return GestureDetector(
-                                  onTap: () {
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (context) => SongListView(
-                                          playlistid: editorPick[index].id,
-                                          playlistTitle:
-                                              editorPick[index].title,
-                                          player: player,
-                                          searchdata: [],
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                  child: Column(
-                                    children: [
-                                      Container(
-                                        padding: EdgeInsets.all(8),
-                                        child: ClipRRect(
-                                          borderRadius:
-                                              BorderRadiusGeometry.circular(8),
-                                          child: Image.network(
-                                            editorPick[index].image,
-                                            fit: BoxFit.cover,
-                                          ),
-                                        ),
-                                      ),
-                                      Text(
-                                        textAlign: TextAlign.center,
-                                        editorPick[index].title,
-                                        maxLines: 2,
-                                        style: TextStyle(
-                                          color: Color(activeColor),
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 20,
-                                        ),
-                                      ),
-                                      Text(
-                                        "Song Count- ${editorPick[index].songcount}",
-                                        style: TextStyle(
-                                          color: Color(activeColor),
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 18,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                );
-                              },
-                            );
-                          },
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(left: 15),
-                        child: Text(
-                          "Fresh Hits",
-                          style: TextStyle(
-                            color: Color(activeColor),
-                            fontWeight: FontWeight.w900,
-                            fontSize: 25,
-                          ),
-                        ),
-                      ),
-                      SizedBox(
-                        height: 290,
-                        child: FutureBuilder(
-                          future: Future(freshHit),
-                          builder: (context, snapshort) {
-                            return GridView.builder(
-                              scrollDirection: Axis.horizontal,
-                              itemCount: freshHits.length,
-                              gridDelegate:
-                                  SliverGridDelegateWithFixedCrossAxisCount(
-                                    mainAxisExtent: 200,
-                                    crossAxisCount: 1,
-                                  ),
-                              itemBuilder: (context, int index) {
-                                return GestureDetector(
-                                  onTap: () {
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (context) => SongListView(
-                                          playlistid: freshHits[index].id,
-                                          playlistTitle: freshHits[index].title,
-                                          player: player,
-                                          searchdata: [],
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                  child: Column(
-                                    children: [
-                                      Container(
-                                        padding: EdgeInsets.all(8),
-                                        child: ClipRRect(
-                                          borderRadius:
-                                              BorderRadiusGeometry.circular(8),
-                                          child: Image.network(
-                                            freshHits[index].image,
-                                            fit: BoxFit.cover,
-                                          ),
-                                        ),
-                                      ),
-                                      Text(
-                                        textAlign: TextAlign.center,
-                                        freshHits[index].title,
-                                        maxLines: 2,
-                                        style: TextStyle(
-                                          color: Color(activeColor),
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 20,
-                                        ),
-                                      ),
-                                      Text(
-                                        "Song Count- ${freshHits[index].songcount}",
-                                        style: TextStyle(
-                                          color: Color(activeColor),
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 18,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                );
-                              },
-                            );
-                          },
-                        ),
-                      ),
-
-                      Padding(
-                        padding: const EdgeInsets.only(left: 15),
-                        child: Text(
-                          "Top K-Pop",
-                          style: TextStyle(
-                            color: Color(activeColor),
-                            fontWeight: FontWeight.w900,
-                            fontSize: 25,
-                          ),
-                        ),
-                      ),
-                      SizedBox(
-                        height: 290,
-                        child: FutureBuilder(
-                          future: Future(topKPop),
-                          builder: (context, snapshort) {
-                            return GridView.builder(
-                              scrollDirection: Axis.horizontal,
-                              itemCount: topKPops.length,
-                              gridDelegate:
-                                  SliverGridDelegateWithFixedCrossAxisCount(
-                                    mainAxisExtent: 200,
-                                    crossAxisCount: 1,
-                                  ),
-                              itemBuilder: (context, int index) {
-                                return GestureDetector(
-                                  onTap: () {
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (context) => SongListView(
-                                          playlistid: topKPops[index].id,
-                                          playlistTitle: topKPops[index].title,
-                                          player: player,
-                                          searchdata: [],
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                  child: Column(
-                                    children: [
-                                      Container(
-                                        padding: EdgeInsets.all(8),
-                                        child: ClipRRect(
-                                          borderRadius:
-                                              BorderRadiusGeometry.circular(8),
-                                          child: Image.network(
-                                            topKPops[index].image,
-                                            fit: BoxFit.cover,
-                                          ),
-                                        ),
-                                      ),
-                                      Text(
-                                        textAlign: TextAlign.center,
-                                        topKPops[index].title,
-                                        maxLines: 2,
-                                        style: TextStyle(
-                                          color: Color(activeColor),
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 20,
-                                        ),
-                                      ),
-                                      Text(
-                                        "Song Count- ${topKPops[index].songcount}",
-                                        style: TextStyle(
-                                          color: Color(activeColor),
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 18,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                );
-                              },
-                            );
-                          },
-                        ),
-                      ),
-                    ],
-                  ),
+                  if (_homeCubit != null)
+                    BlocBuilder<HomeCubit, HomeState>(
+                      bloc: _homeCubit,
+                      builder: (context, homeState) =>
+                          _buildHomeBodyList(context, homeState, activeColor),
+                    )
+                  else
+                    _buildHomeBodyList(context, null, activeColor),
                   Align(
-                    alignment: Alignment(0.0, 0.95),
+                    alignment: const Alignment(0.0, 0.95),
                     child: Miniplayer(
-                      player: player,
+                      player: widget.player,
                       color: Color(activeColor),
                     ),
                   ),
@@ -873,6 +513,750 @@ class Home extends StatelessWidget {
           },
         );
       },
+    );
+
+    if (_authCubit == null) {
+      return scaffold;
+    }
+
+    return BlocListener<AuthCubit, AuthState>(
+      bloc: _authCubit,
+      listenWhen: (previous, current) =>
+          previous is! AuthAuthenticated && current is AuthAuthenticated,
+      listener: (context, state) {
+        _homeCubit?.loadInitial();
+      },
+      child: scaffold,
+    );
+  }
+
+  Widget _buildHomeBodyList(
+    BuildContext context,
+    HomeState? homeState,
+    int activeColor,
+  ) {
+    final useBackendHome =
+        homeState != null &&
+        (homeState.hasContent || _authCubit?.state is AuthAuthenticated);
+    return ListView(
+      children: [
+        if (homeState != null && homeState.hasContent)
+          ..._buildBackendShelves(context, homeState, activeColor)
+        else if (useBackendHome && homeState.status == HomeStatus.loading)
+          const Padding(
+            padding: EdgeInsets.all(24),
+            child: Center(child: CircularProgressIndicator()),
+          )
+        else if (useBackendHome && homeState.error != null)
+          Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              children: [
+                Text(
+                  homeState.error!.message,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Color(activeColor)),
+                ),
+                const SizedBox(height: 12),
+                ElevatedButton(
+                  onPressed: () => _homeCubit?.refresh(),
+                  child: const Text('Retry'),
+                ),
+              ],
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.only(left: 15),
+          child: Text(
+            "Favorite",
+            style: TextStyle(
+              color: Color(activeColor),
+              fontWeight: FontWeight.w900,
+              fontSize: 25,
+            ),
+          ),
+        ),
+        SizedBox(
+          height: 260,
+          child: FutureBuilder(
+            future: Future(loadFavoriteSongs),
+            builder: (context, asyncSnapshot) {
+              return GridView(
+                scrollDirection: Axis.horizontal,
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  mainAxisExtent: 200,
+                  crossAxisCount: 1,
+                ),
+                children: [
+                  GestureDetector(
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => SongListView(
+                            playlistid: "FAV",
+                            playlistTitle: "Favorite Songs",
+                            player: widget.player,
+                            searchdata: [],
+                          ),
+                        ),
+                      );
+                    },
+                    child: Column(
+                      children: [
+                        Container(
+                          padding: EdgeInsets.all(8),
+                          child: ClipRRect(
+                            borderRadius: BorderRadiusGeometry.circular(8),
+                            child: Image.network(
+                              'https://static.vecteezy.com/system/resources/previews/014/142/106/original/simple-music-logo-design-concept-vector.jpg',
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) => SizedBox(
+                                height: 150,
+                                width: 150,
+                                child: Icon(
+                                  Icons.favorite,
+                                  size: 48,
+                                  color: Color(activeColor),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        Text(
+                          textAlign: TextAlign.center,
+                          "Favorite",
+                          style: TextStyle(
+                            color: Color(activeColor),
+                            fontWeight: FontWeight.bold,
+                            fontSize: 20,
+                          ),
+                        ),
+                        Text(
+                          "Song Count- ${favoriteSongs.length}",
+                          style: TextStyle(
+                            color: Color(activeColor),
+                            fontWeight: FontWeight.bold,
+                            fontSize: 18,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+        if (!useBackendHome) ...[
+          Padding(
+            padding: const EdgeInsets.only(left: 15),
+            child: Text(
+              "Trending Playlist",
+              style: TextStyle(
+                color: Color(activeColor),
+                fontWeight: FontWeight.w900,
+                fontSize: 25,
+              ),
+            ),
+          ),
+          SizedBox(
+            height: 290,
+            child: FutureBuilder(
+              future: Future(playlistcollections),
+              builder: (context, snapshort) {
+                return GridView.builder(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: playlistcollection.length,
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    mainAxisExtent: 200,
+                    crossAxisCount: 1,
+                  ),
+                  itemBuilder: (context, int index) {
+                    return GestureDetector(
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => SongListView(
+                              playlistid: playlistcollection[index].id,
+                              playlistTitle: playlistcollection[index].title,
+                              player: widget.player,
+                              searchdata: [],
+                            ),
+                          ),
+                        );
+                      },
+                      child: Column(
+                        children: [
+                          Container(
+                            padding: EdgeInsets.all(8),
+                            child: ClipRRect(
+                              borderRadius: BorderRadiusGeometry.circular(8),
+                              child: Image.network(
+                                playlistcollection[index].image,
+                                fit: BoxFit.cover,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            textAlign: TextAlign.center,
+                            playlistcollection[index].title,
+                            style: TextStyle(
+                              color: Color(activeColor),
+                              fontWeight: FontWeight.bold,
+                              fontSize: 20,
+                            ),
+                          ),
+                          Text(
+                            "Song Count- ${playlistcollection[index].songcount}",
+                            style: TextStyle(
+                              color: Color(activeColor),
+                              fontWeight: FontWeight.bold,
+                              fontSize: 18,
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(left: 15),
+            child: Text(
+              "Top Genres & Moods- Tamil",
+              style: TextStyle(
+                color: Color(activeColor),
+                fontWeight: FontWeight.w900,
+                fontSize: 25,
+              ),
+            ),
+          ),
+          SizedBox(
+            height: 290,
+            child: FutureBuilder(
+              future: Future(topGenresTamil),
+              builder: (context, snapshort) {
+                return GridView.builder(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: topGenreTamil.length,
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    mainAxisExtent: 200,
+                    crossAxisCount: 1,
+                  ),
+                  itemBuilder: (context, int index) {
+                    return GestureDetector(
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => SongListView(
+                              playlistid: topGenreTamil[index].id,
+                              playlistTitle: topGenreTamil[index].title,
+                              player: widget.player,
+                              searchdata: [],
+                            ),
+                          ),
+                        );
+                      },
+                      child: Column(
+                        children: [
+                          Container(
+                            padding: EdgeInsets.all(8),
+                            child: ClipRRect(
+                              borderRadius: BorderRadiusGeometry.circular(8),
+                              child: Image.network(
+                                topGenreTamil[index].image,
+                                fit: BoxFit.cover,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            textAlign: TextAlign.center,
+                            topGenreTamil[index].title,
+                            style: TextStyle(
+                              color: Color(activeColor),
+                              fontWeight: FontWeight.bold,
+                              fontSize: 20,
+                            ),
+                          ),
+                          Text(
+                            "Song Count- ${topGenreTamil[index].songcount}",
+                            style: TextStyle(
+                              color: Color(activeColor),
+                              fontWeight: FontWeight.bold,
+                              fontSize: 18,
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(left: 15),
+            child: Text(
+              "Top Genres & Moods- Malayalam",
+              style: TextStyle(
+                color: Color(activeColor),
+                fontWeight: FontWeight.w900,
+                fontSize: 25,
+              ),
+            ),
+          ),
+          SizedBox(
+            height: 290,
+            child: FutureBuilder(
+              future: Future(topGenresMalayalam),
+              builder: (context, snapshort) {
+                return GridView.builder(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: topGenreMalayalam.length,
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    mainAxisExtent: 200,
+                    crossAxisCount: 1,
+                  ),
+                  itemBuilder: (context, int index) {
+                    return GestureDetector(
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => SongListView(
+                              playlistid: topGenreMalayalam[index].id,
+                              playlistTitle: topGenreMalayalam[index].title,
+                              player: widget.player,
+                              searchdata: [],
+                            ),
+                          ),
+                        );
+                      },
+                      child: Column(
+                        children: [
+                          Container(
+                            padding: EdgeInsets.all(8),
+                            child: ClipRRect(
+                              borderRadius: BorderRadiusGeometry.circular(8),
+                              child: Image.network(
+                                topGenreMalayalam[index].image,
+                                fit: BoxFit.cover,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            textAlign: TextAlign.center,
+                            topGenreMalayalam[index].title,
+                            style: TextStyle(
+                              color: Color(activeColor),
+                              fontWeight: FontWeight.bold,
+                              fontSize: 20,
+                            ),
+                          ),
+                          Text(
+                            "Song Count- ${topGenreMalayalam[index].songcount}",
+                            style: TextStyle(
+                              color: Color(activeColor),
+                              fontWeight: FontWeight.bold,
+                              fontSize: 18,
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+
+          Padding(
+            padding: const EdgeInsets.only(left: 15),
+            child: Text(
+              "Top Genres & Moods- Hindi",
+              style: TextStyle(
+                color: Color(activeColor),
+                fontWeight: FontWeight.w900,
+                fontSize: 25,
+              ),
+            ),
+          ),
+          SizedBox(
+            height: 290,
+            child: FutureBuilder(
+              future: Future(topGenresHindi),
+              builder: (context, snapshort) {
+                return GridView.builder(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: topGenreHindi.length,
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    mainAxisExtent: 200,
+                    crossAxisCount: 1,
+                  ),
+                  itemBuilder: (context, int index) {
+                    return GestureDetector(
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => SongListView(
+                              playlistid: topGenreHindi[index].id,
+                              playlistTitle: topGenreHindi[index].title,
+                              player: widget.player,
+                              searchdata: [],
+                            ),
+                          ),
+                        );
+                      },
+                      child: Column(
+                        children: [
+                          Container(
+                            padding: EdgeInsets.all(8),
+                            child: ClipRRect(
+                              borderRadius: BorderRadiusGeometry.circular(8),
+                              child: Image.network(
+                                topGenreHindi[index].image,
+                                fit: BoxFit.cover,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            textAlign: TextAlign.center,
+                            topGenreHindi[index].title,
+                            style: TextStyle(
+                              color: Color(activeColor),
+                              fontWeight: FontWeight.bold,
+                              fontSize: 20,
+                            ),
+                          ),
+                          Text(
+                            "Song Count- ${topGenreHindi[index].songcount}",
+                            style: TextStyle(
+                              color: Color(activeColor),
+                              fontWeight: FontWeight.bold,
+                              fontSize: 18,
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+
+          Padding(
+            padding: const EdgeInsets.only(left: 15),
+            child: Text(
+              "Top Genres & Moods- English",
+              style: TextStyle(
+                color: Color(activeColor),
+                fontWeight: FontWeight.w900,
+                fontSize: 25,
+              ),
+            ),
+          ),
+          SizedBox(
+            height: 290,
+            child: FutureBuilder(
+              future: Future(topGenresEnglish),
+              builder: (context, snapshort) {
+                return GridView.builder(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: topGenreEnglish.length,
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    mainAxisExtent: 200,
+                    crossAxisCount: 1,
+                  ),
+                  itemBuilder: (context, int index) {
+                    return GestureDetector(
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => SongListView(
+                              playlistid: topGenreEnglish[index].id,
+                              playlistTitle: topGenreEnglish[index].title,
+                              player: widget.player,
+                              searchdata: [],
+                            ),
+                          ),
+                        );
+                      },
+                      child: Column(
+                        children: [
+                          Container(
+                            padding: EdgeInsets.all(8),
+                            child: ClipRRect(
+                              borderRadius: BorderRadiusGeometry.circular(8),
+                              child: Image.network(
+                                topGenreEnglish[index].image,
+                                fit: BoxFit.cover,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            textAlign: TextAlign.center,
+                            topGenreEnglish[index].title,
+                            style: TextStyle(
+                              color: Color(activeColor),
+                              fontWeight: FontWeight.bold,
+                              fontSize: 20,
+                            ),
+                          ),
+                          Text(
+                            "Song Count- ${topGenreEnglish[index].songcount}",
+                            style: TextStyle(
+                              color: Color(activeColor),
+                              fontWeight: FontWeight.bold,
+                              fontSize: 18,
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(left: 15),
+            child: Text(
+              "Editor's Picks",
+              style: TextStyle(
+                color: Color(activeColor),
+                fontWeight: FontWeight.w900,
+                fontSize: 25,
+              ),
+            ),
+          ),
+          SizedBox(
+            height: 290,
+            child: FutureBuilder(
+              future: Future(editorsPick),
+              builder: (context, snapshort) {
+                return GridView.builder(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: editorPick.length,
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    mainAxisExtent: 200,
+                    crossAxisCount: 1,
+                  ),
+                  itemBuilder: (context, int index) {
+                    return GestureDetector(
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => SongListView(
+                              playlistid: editorPick[index].id,
+                              playlistTitle: editorPick[index].title,
+                              player: widget.player,
+                              searchdata: [],
+                            ),
+                          ),
+                        );
+                      },
+                      child: Column(
+                        children: [
+                          Container(
+                            padding: EdgeInsets.all(8),
+                            child: ClipRRect(
+                              borderRadius: BorderRadiusGeometry.circular(8),
+                              child: Image.network(
+                                editorPick[index].image,
+                                fit: BoxFit.cover,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            textAlign: TextAlign.center,
+                            editorPick[index].title,
+                            maxLines: 2,
+                            style: TextStyle(
+                              color: Color(activeColor),
+                              fontWeight: FontWeight.bold,
+                              fontSize: 20,
+                            ),
+                          ),
+                          Text(
+                            "Song Count- ${editorPick[index].songcount}",
+                            style: TextStyle(
+                              color: Color(activeColor),
+                              fontWeight: FontWeight.bold,
+                              fontSize: 18,
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(left: 15),
+            child: Text(
+              "Fresh Hits",
+              style: TextStyle(
+                color: Color(activeColor),
+                fontWeight: FontWeight.w900,
+                fontSize: 25,
+              ),
+            ),
+          ),
+          SizedBox(
+            height: 290,
+            child: FutureBuilder(
+              future: Future(freshHit),
+              builder: (context, snapshort) {
+                return GridView.builder(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: freshHits.length,
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    mainAxisExtent: 200,
+                    crossAxisCount: 1,
+                  ),
+                  itemBuilder: (context, int index) {
+                    return GestureDetector(
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => SongListView(
+                              playlistid: freshHits[index].id,
+                              playlistTitle: freshHits[index].title,
+                              player: widget.player,
+                              searchdata: [],
+                            ),
+                          ),
+                        );
+                      },
+                      child: Column(
+                        children: [
+                          Container(
+                            padding: EdgeInsets.all(8),
+                            child: ClipRRect(
+                              borderRadius: BorderRadiusGeometry.circular(8),
+                              child: Image.network(
+                                freshHits[index].image,
+                                fit: BoxFit.cover,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            textAlign: TextAlign.center,
+                            freshHits[index].title,
+                            maxLines: 2,
+                            style: TextStyle(
+                              color: Color(activeColor),
+                              fontWeight: FontWeight.bold,
+                              fontSize: 20,
+                            ),
+                          ),
+                          Text(
+                            "Song Count- ${freshHits[index].songcount}",
+                            style: TextStyle(
+                              color: Color(activeColor),
+                              fontWeight: FontWeight.bold,
+                              fontSize: 18,
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+
+          Padding(
+            padding: const EdgeInsets.only(left: 15),
+            child: Text(
+              "Top K-Pop",
+              style: TextStyle(
+                color: Color(activeColor),
+                fontWeight: FontWeight.w900,
+                fontSize: 25,
+              ),
+            ),
+          ),
+          SizedBox(
+            height: 290,
+            child: FutureBuilder(
+              future: Future(topKPop),
+              builder: (context, snapshort) {
+                return GridView.builder(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: topKPops.length,
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    mainAxisExtent: 200,
+                    crossAxisCount: 1,
+                  ),
+                  itemBuilder: (context, int index) {
+                    return GestureDetector(
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => SongListView(
+                              playlistid: topKPops[index].id,
+                              playlistTitle: topKPops[index].title,
+                              player: widget.player,
+                              searchdata: [],
+                            ),
+                          ),
+                        );
+                      },
+                      child: Column(
+                        children: [
+                          Container(
+                            padding: EdgeInsets.all(8),
+                            child: ClipRRect(
+                              borderRadius: BorderRadiusGeometry.circular(8),
+                              child: Image.network(
+                                topKPops[index].image,
+                                fit: BoxFit.cover,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            textAlign: TextAlign.center,
+                            topKPops[index].title,
+                            maxLines: 2,
+                            style: TextStyle(
+                              color: Color(activeColor),
+                              fontWeight: FontWeight.bold,
+                              fontSize: 20,
+                            ),
+                          ),
+                          Text(
+                            "Song Count- ${topKPops[index].songcount}",
+                            style: TextStyle(
+                              color: Color(activeColor),
+                              fontWeight: FontWeight.bold,
+                              fontSize: 18,
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

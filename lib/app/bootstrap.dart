@@ -12,11 +12,14 @@ import 'package:boycott_subscription/core/storage/offline_media_storage.dart';
 import 'package:boycott_subscription/core/storage/preferences_storage.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_cubit.dart';
 import 'package:boycott_subscription/features/downloads/services/offline_download_service.dart';
+import 'package:boycott_subscription/features/home/cubit/home_cubit.dart';
+import 'package:boycott_subscription/features/home/services/home_cache_storage.dart';
 import 'package:boycott_subscription/features/lyrics/cubit/lyrics_cubit.dart';
 import 'package:boycott_subscription/features/playback/bloc/player_bloc.dart';
 import 'package:boycott_subscription/features/playback/bloc/player_event.dart';
 import 'package:boycott_subscription/features/playback/services/playback_queue_storage.dart';
 import 'package:boycott_subscription/features/playback/services/playback_telemetry_service.dart';
+import 'package:boycott_subscription/features/search/cubit/search_cubit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:hive_flutter/adapters.dart';
 import 'package:just_audio/just_audio.dart';
@@ -53,6 +56,7 @@ Future<void> bootstrap({
   final telemetryQueueBox = await Hive.openBox(
     HivePlaybackTelemetryQueueStorage.defaultBoxName,
   );
+  final homeCacheBox = await Hive.openBox(HiveHomeCacheStorage.defaultBoxName);
 
   await initializeNativePlatformServices(resolvedCapabilities);
 
@@ -69,6 +73,7 @@ Future<void> bootstrap({
     telemetryQueueStorage: HivePlaybackTelemetryQueueStorage(
       box: telemetryQueueBox,
     ),
+    homeCacheStorage: HiveHomeCacheStorage(box: homeCacheBox),
     audioPlayer: audioPlayer,
     songPipelineService: songPipelineService,
   );
@@ -86,6 +91,8 @@ Future<void> bootstrap({
     authCubit: resolvedAuthCubit,
     playerBloc: resolvedPlayerBloc,
     lyricsCubit: sl<LyricsCubit>(),
+    homeCubit: sl<HomeCubit>(),
+    searchCubit: sl<SearchCubit>(),
     offlineStorage: sl<OfflineMediaStorage>(),
     downloadCoordinator: sl<OfflineDownloadCoordinator>(),
     child: MyApp(player: sl<AudioPlayer>()),

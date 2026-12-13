@@ -7,11 +7,13 @@ import 'package:boycott_subscription/app/di/injection.dart';
 import 'package:boycott_subscription/core/storage/offline_media_storage.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_cubit.dart';
 import 'package:boycott_subscription/features/downloads/services/offline_download_service.dart';
+import 'package:boycott_subscription/features/home/cubit/home_cubit.dart';
 import 'package:boycott_subscription/features/lyrics/cubit/lyrics_cubit.dart';
 import 'package:boycott_subscription/features/lyrics/cubit/lyrics_state.dart';
 import 'package:boycott_subscription/features/playback/bloc/player_bloc.dart';
 import 'package:boycott_subscription/features/playback/bloc/player_state.dart'
     as playback;
+import 'package:boycott_subscription/features/search/cubit/search_cubit.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:material_ui/material_ui.dart';
@@ -20,7 +22,8 @@ import 'package:material_ui/material_ui.dart';
 const Color bgcolor = Colors.black;
 
 /// Root Bloc scope preserving existing application Cubits and exposing
-/// [AuthCubit], [PlayerBloc], and [LyricsCubit] across the widget tree.
+/// [AuthCubit], [PlayerBloc], [LyricsCubit], [HomeCubit], and [SearchCubit]
+/// across the widget tree.
 class BoycottAppScope extends StatelessWidget {
   const BoycottAppScope({
     super.key,
@@ -28,6 +31,8 @@ class BoycottAppScope extends StatelessWidget {
     this.authCubit,
     this.playerBloc,
     this.lyricsCubit,
+    this.homeCubit,
+    this.searchCubit,
     this.offlineStorage,
     this.downloadCoordinator,
     required this.child,
@@ -37,6 +42,8 @@ class BoycottAppScope extends StatelessWidget {
   final AuthCubit? authCubit;
   final PlayerBloc? playerBloc;
   final LyricsCubit? lyricsCubit;
+  final HomeCubit? homeCubit;
+  final SearchCubit? searchCubit;
   final OfflineMediaStorage? offlineStorage;
   final OfflineDownloadCoordinator? downloadCoordinator;
   final Widget child;
@@ -50,6 +57,11 @@ class BoycottAppScope extends StatelessWidget {
     final resolvedLyricsCubit =
         lyricsCubit ??
         (sl.isRegistered<LyricsCubit>() ? sl<LyricsCubit>() : null);
+    final resolvedHomeCubit =
+        homeCubit ?? (sl.isRegistered<HomeCubit>() ? sl<HomeCubit>() : null);
+    final resolvedSearchCubit =
+        searchCubit ??
+        (sl.isRegistered<SearchCubit>() ? sl<SearchCubit>() : null);
     final resolvedOfflineStorage =
         offlineStorage ??
         (sl.isRegistered<OfflineMediaStorage>()
@@ -69,6 +81,10 @@ class BoycottAppScope extends StatelessWidget {
           BlocProvider<PlayerBloc>.value(value: resolvedPlayerBloc),
         if (resolvedLyricsCubit != null)
           BlocProvider<LyricsCubit>.value(value: resolvedLyricsCubit),
+        if (resolvedHomeCubit != null)
+          BlocProvider<HomeCubit>.value(value: resolvedHomeCubit),
+        if (resolvedSearchCubit != null)
+          BlocProvider<SearchCubit>.value(value: resolvedSearchCubit),
         BlocProvider<PlayIndex>(create: (BuildContext context) => PlayIndex()),
         BlocProvider<ActiveColor>(
           create: (BuildContext context) => ActiveColor(),
