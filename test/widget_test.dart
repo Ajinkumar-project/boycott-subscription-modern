@@ -15,6 +15,7 @@ import 'package:boycott_subscription/features/analytics/cubit/analytics_cubit.da
 import 'package:boycott_subscription/features/analytics/cubit/analytics_state.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_cubit.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_state.dart';
+import 'package:boycott_subscription/features/downloads/cubit/downloads_cubit.dart';
 import 'package:boycott_subscription/features/history/cubit/history_cubit.dart';
 import 'package:boycott_subscription/features/history/cubit/history_state.dart';
 import 'package:boycott_subscription/features/home/cubit/home_cubit.dart';
@@ -351,6 +352,7 @@ void main() {
       materialAppContext.read<AnalyticsCubit>().state.status,
       AnalyticsStatus.initial,
     );
+    expect(materialAppContext.read<DownloadsCubit>(), isNotNull);
     expect(materialAppContext.read<PlayIndex>(), isNotNull);
     expect(materialAppContext.read<SongDownloads>(), isNotNull);
 

@@ -281,5 +281,335 @@ void main() {
         client.close();
       },
     );
+
+    test(
+      'rejects 403 / permitted=false with AuthorizationFailure and cleans staging',
+      () async {
+        final adapter = _MockAdapter((options, _, _) async {
+          if (options.uri.path == '/api/downloads/resolve/') {
+            return _json(<String, dynamic>{
+              'permitted': false,
+              'recommended_quality': '160',
+              'available_qualities': <String>['96', '160'],
+            });
+          }
+          fail('Direct download must not be called when permitted is false');
+        });
+
+        final client = buildClient(adapter);
+        final coordinator = OfflineDownloadCoordinator(
+          downloadsRepository: BackendDownloadsRepository(apiClient: client),
+          lyricsRepository: BackendLyricsRepository(apiClient: client),
+          offlineStorage: storage,
+        );
+
+        final resolved = await coordinator.resolveDownloadOptions('blocked_id');
+        expect(resolved.permitted, isFalse);
+        expect(resolved.recommendedQuality, '160');
+
+        await expectLater(
+          () => coordinator.downloadTrack(providerId: 'blocked_id'),
+          throwsA(
+            isA<AuthorizationFailure>().having(
+              (f) => f.code,
+              'code',
+              'DOWNLOAD_NOT_PERMITTED',
+            ),
+          ),
+        );
+        expect(await storage.hasAudio('blocked_id'), isFalse);
+        client.close();
+      },
+    );
+
+    test(
+      'throws StorageFailure on empty download payload and cleans staging',
+      () async {
+        final adapter = _MockAdapter((options, _, _) async {
+          if (options.uri.path == '/api/downloads/resolve/') {
+            return _json(<String, dynamic>{
+              'permitted': true,
+              'selected_quality': '160',
+              'container': 'm4a',
+              'song': <String, dynamic>{
+                'id': 'empty_track',
+                'title': 'Empty Audio',
+              },
+            });
+          }
+          if (options.uri.path == '/api/downloads/direct/empty_track/') {
+            return ResponseBody.fromBytes(<int>[], 200);
+          }
+          fail('Unexpected: ${options.uri}');
+        });
+
+        final client = buildClient(adapter);
+        final coordinator = OfflineDownloadCoordinator(
+          downloadsRepository: BackendDownloadsRepository(apiClient: client),
+          lyricsRepository: BackendLyricsRepository(apiClient: client),
+          offlineStorage: storage,
+        );
+
+        await expectLater(
+          () => coordinator.downloadTrack(providerId: 'empty_track'),
+          throwsA(
+            isA<StorageFailure>().having(
+              (f) => f.code,
+              'code',
+              'EMPTY_DOWNLOAD_PAYLOAD',
+            ),
+          ),
+        );
+        expect(await storage.hasAudio('empty_track'), isFalse);
+        client.close();
+      },
+    );
+
+    test(
+      'removes committed files and throws StorageFailure if post-commit verification fails',
+      () async {
+        final adapter = _MockAdapter((options, _, _) async {
+          if (options.uri.path == '/api/downloads/resolve/') {
+            return _json(<String, dynamic>{
+              'permitted': true,
+              'selected_quality': '320',
+              'container': 'm4a',
+              'song': <String, dynamic>{
+                'id': 'corrupt_track',
+                'title': 'Corrupt Track',
+              },
+            });
+          }
+          if (options.uri.path == '/api/downloads/direct/corrupt_track/') {
+            return ResponseBody.fromBytes(<int>[1, 2, 3, 4], 200);
+          }
+          if (options.uri.path == '/api/songs/corrupt_track/lyrics/download/') {
+            return _json(<String, dynamic>{
+              'error': <String, dynamic>{
+                'code': ApiErrorCodes.lyricsNotFound,
+                'message': 'Missing',
+              },
+            }, statusCode: 404);
+          }
+          fail('Unexpected: ${options.uri}');
+        });
+
+        final client = buildClient(adapter);
+        final coordinator = OfflineDownloadCoordinator(
+          downloadsRepository: BackendDownloadsRepository(apiClient: client),
+          lyricsRepository: BackendLyricsRepository(apiClient: client),
+          offlineStorage: storage,
+          audioReadabilityVerifier: (_) async => false,
+        );
+
+        await expectLater(
+          () => coordinator.downloadTrack(providerId: 'corrupt_track'),
+          throwsA(
+            isA<StorageFailure>().having(
+              (f) => f.code,
+              'code',
+              'OFFLINE_VERIFICATION_FAILED',
+            ),
+          ),
+        );
+        expect(await storage.hasAudio('corrupt_track'), isFalse);
+        expect(await storage.listTracks(), isEmpty);
+        client.close();
+      },
+    );
+
+    test(
+      'deduplicates concurrent in-flight downloads, propagates ownerUserId, and emits null progress when content-length missing',
+      () async {
+        var directCalls = 0;
+        final gate = Completer<void>();
+        final adapter = _MockAdapter((options, _, _) async {
+          if (options.uri.path == '/api/downloads/resolve/') {
+            return _json(<String, dynamic>{
+              'permitted': true,
+              'selected_quality': '160',
+              'container': 'm4a',
+              'song': <String, dynamic>{
+                'id': 'shared_id',
+                'title': 'Shared Track',
+                'artwork_url': 'https://cdn.example.com/shared.jpg',
+                'duration_seconds': 210,
+              },
+            });
+          }
+          if (options.uri.path == '/api/downloads/direct/shared_id/') {
+            directCalls++;
+            await gate.future;
+            return ResponseBody(
+              Stream<Uint8List>.fromIterable(<Uint8List>[
+                Uint8List.fromList(<int>[9, 8, 7, 6]),
+              ]),
+              200,
+            );
+          }
+          if (options.uri.path == '/api/songs/shared_id/lyrics/download/') {
+            return _json(<String, dynamic>{
+              'error': <String, dynamic>{
+                'code': ApiErrorCodes.lyricsNotFound,
+                'message': 'No lyrics',
+              },
+            }, statusCode: 404);
+          }
+          fail('Unexpected: ${options.uri}');
+        });
+
+        final client = buildClient(adapter);
+        final coordinator = OfflineDownloadCoordinator(
+          downloadsRepository: BackendDownloadsRepository(apiClient: client),
+          lyricsRepository: BackendLyricsRepository(apiClient: client),
+          offlineStorage: storage,
+        );
+
+        final progressEvents = <double?>[];
+        final f1 = coordinator.downloadTrack(
+          providerId: 'shared_id',
+          ownerUserId: 'user_99',
+          onProgress: progressEvents.add,
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        final f2 = coordinator.downloadTrack(
+          providerId: 'shared_id',
+          ownerUserId: 'user_99',
+        );
+        gate.complete();
+
+        final results = await Future.wait(<Future<OfflineTrackRecord>>[f1, f2]);
+        expect(directCalls, 1);
+        expect(results[0].audioLocation, results[1].audioLocation);
+        expect(results[0].ownerUserId, 'user_99');
+        expect(results[0].artworkUrl, 'https://cdn.example.com/shared.jpg');
+        expect(results[0].durationSeconds, 210);
+        expect(progressEvents, everyElement(isNull));
+        client.close();
+      },
+    );
+
+    test(
+      'cleans up staged .part files and propagates StorageFailure on insufficient storage or binary write failure',
+      () async {
+        final adapter = _MockAdapter((options, _, _) async {
+          if (options.uri.path == '/api/downloads/resolve/') {
+            return _json(<String, dynamic>{
+              'permitted': true,
+              'selected_quality': '320',
+              'container': 'm4a',
+              'song': <String, dynamic>{
+                'id': 'disk_full',
+                'title': 'Full Disk',
+              },
+            });
+          }
+          if (options.uri.path == '/api/downloads/direct/disk_full/') {
+            return ResponseBody.fromBytes(<int>[1, 2, 3, 4], 200);
+          }
+          fail('Unexpected: ${options.uri}');
+        });
+
+        final failingStorage = _WriteFailingStorageWrapper(storage);
+        final client = buildClient(adapter);
+        final coordinator = OfflineDownloadCoordinator(
+          downloadsRepository: BackendDownloadsRepository(apiClient: client),
+          lyricsRepository: BackendLyricsRepository(apiClient: client),
+          offlineStorage: failingStorage,
+        );
+
+        await expectLater(
+          () => coordinator.downloadTrack(providerId: 'disk_full'),
+          throwsA(
+            isA<StorageFailure>()
+                .having((f) => f.code, 'code', 'INSUFFICIENT_STORAGE')
+                .having(
+                  (f) => f.isInsufficientSpace,
+                  'isInsufficientSpace',
+                  true,
+                ),
+          ),
+        );
+        expect(failingStorage.abortCount, 1);
+        expect(await storage.hasAudio('disk_full'), isFalse);
+        client.close();
+      },
+    );
+
+    test(
+      'throws ConfigurationFailure when offline storage unsupported',
+      () async {
+        final client = buildClient(_MockAdapter((_, _, _) async => _json({})));
+        final coordinator = OfflineDownloadCoordinator(
+          downloadsRepository: BackendDownloadsRepository(apiClient: client),
+          lyricsRepository: BackendLyricsRepository(apiClient: client),
+          offlineStorage: const _UnsupportedOfflineMediaStorage(),
+        );
+
+        expect(coordinator.isSupported, isFalse);
+        await expectLater(
+          () => coordinator.downloadTrack(providerId: 'any_id'),
+          throwsA(isA<ConfigurationFailure>()),
+        );
+        client.close();
+      },
+    );
   });
+}
+
+class _WriteFailingStorageWrapper implements OfflineMediaStorage {
+  _WriteFailingStorageWrapper(this._inner);
+
+  final NativeOfflineMediaStorage _inner;
+  int abortCount = 0;
+
+  @override
+  bool get isSupported => true;
+
+  @override
+  bool get hasNativeFilesystemGuarantees => true;
+
+  @override
+  Future<OfflineTrackRecord?> getTrack(String providerId) =>
+      _inner.getTrack(providerId);
+
+  @override
+  Future<OfflineStageHandle> beginStagedAudio(
+    String providerId, {
+    String extension = 'm4a',
+  }) => _inner.beginStagedAudio(providerId, extension: extension);
+
+  @override
+  Future<void> writeStagedAudioBytes(
+    OfflineStageHandle handle,
+    Uint8List bytes,
+  ) async {
+    throw const StorageFailure(
+      message: 'Insufficient device storage to save this track offline.',
+      code: 'INSUFFICIENT_STORAGE',
+      isInsufficientSpace: true,
+    );
+  }
+
+  @override
+  Future<void> abortStagedAudio(OfflineStageHandle handle) async {
+    abortCount++;
+    await _inner.abortStagedAudio(handle);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _UnsupportedOfflineMediaStorage implements OfflineMediaStorage {
+  const _UnsupportedOfflineMediaStorage();
+
+  @override
+  bool get isSupported => false;
+
+  @override
+  bool get hasNativeFilesystemGuarantees => false;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

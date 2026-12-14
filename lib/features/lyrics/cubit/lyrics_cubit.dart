@@ -121,6 +121,16 @@ class LyricsCubit extends Cubit<LyricsState> {
           epoch != _requestEpoch) {
         return;
       }
+      if (await _hasOfflineAudioSafely(normalizedId)) {
+        if (isClosed || epoch != _requestEpoch) return;
+        _safeEmit(
+          LyricsState(
+            providerId: normalizedId,
+            status: LyricsStatus.unavailable,
+          ),
+        );
+        return;
+      }
       _safeEmit(
         LyricsState(
           providerId: normalizedId,
@@ -133,6 +143,17 @@ class LyricsCubit extends Cubit<LyricsState> {
       );
     } on AppFailure catch (failure) {
       if (isClosed || epoch != _requestEpoch) return;
+      if (failure is NetworkFailure &&
+          await _hasOfflineAudioSafely(normalizedId)) {
+        if (isClosed || epoch != _requestEpoch) return;
+        _safeEmit(
+          LyricsState(
+            providerId: normalizedId,
+            status: LyricsStatus.unavailable,
+          ),
+        );
+        return;
+      }
       _safeEmit(
         LyricsState(
           providerId: normalizedId,
@@ -179,6 +200,14 @@ class LyricsCubit extends Cubit<LyricsState> {
     _requestEpoch++;
     _latestPosition = Duration.zero;
     _safeEmit(LyricsState.initial());
+  }
+
+  Future<bool> _hasOfflineAudioSafely(String providerId) async {
+    try {
+      return await _offlineStorage.hasAudio(providerId);
+    } catch (_) {
+      return false;
+    }
   }
 
   void _cancelInFlight() {

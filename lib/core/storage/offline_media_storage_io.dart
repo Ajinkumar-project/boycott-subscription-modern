@@ -229,11 +229,19 @@ class NativeOfflineMediaStorage implements OfflineMediaStorage {
     OfflineStageHandle handle,
     Uint8List bytes,
   ) async {
-    final stageFile = File(handle.stagingLocation);
-    if (!await stageFile.parent.exists()) {
-      await stageFile.parent.create(recursive: true);
+    try {
+      final stageFile = File(handle.stagingLocation);
+      if (!await stageFile.parent.exists()) {
+        await stageFile.parent.create(recursive: true);
+      }
+      await stageFile.writeAsBytes(bytes, flush: true);
+    } on FileSystemException catch (error) {
+      await _safeDeletePath(handle.stagingLocation);
+      throw _mapFileSystemException(
+        error,
+        fallbackMessage: 'Failed to write offline audio bytes to disk.',
+      );
     }
-    await stageFile.writeAsBytes(bytes, flush: true);
   }
 
   @override
@@ -244,7 +252,7 @@ class NativeOfflineMediaStorage implements OfflineMediaStorage {
   }) async {
     final stageFile = File(handle.stagingLocation);
     if (!await stageFile.exists()) {
-      throw const UnexpectedFailure(
+      throw const StorageFailure(
         message: 'Staged offline audio file does not exist.',
         code: 'OFFLINE_STAGE_MISSING',
       );
@@ -253,7 +261,7 @@ class NativeOfflineMediaStorage implements OfflineMediaStorage {
     final sizeBytes = await stageFile.length();
     if (sizeBytes <= 0) {
       await abortStagedAudio(handle);
-      throw const UnexpectedFailure(
+      throw const StorageFailure(
         message: 'Staged offline audio file is empty.',
         code: 'OFFLINE_STAGE_EMPTY',
       );
@@ -267,50 +275,61 @@ class NativeOfflineMediaStorage implements OfflineMediaStorage {
     );
     final finalAudioFile = File('${audioDir.path}/$safeId.$ext');
 
-    if (await finalAudioFile.exists()) {
-      await finalAudioFile.delete();
-    }
     try {
-      await stageFile.rename(finalAudioFile.path);
-    } on FileSystemException {
-      // Cross-device rename fallback: copy then delete .part atomically.
-      await stageFile.copy(finalAudioFile.path);
-      await stageFile.delete();
-    }
+      if (await finalAudioFile.exists()) {
+        await finalAudioFile.delete();
+      }
+      try {
+        await stageFile.rename(finalAudioFile.path);
+      } on FileSystemException {
+        // Cross-device rename fallback: copy then delete .part atomically.
+        await stageFile.copy(finalAudioFile.path);
+        await stageFile.delete();
+      }
 
-    String? lyricsPath;
-    OfflineLyricsFormat? lyricsFormat;
-    if (lyrics != null && lyrics.content.isNotEmpty) {
-      final savedLyrics = await _writeLyricsSidecarInternal(
-        metadata.providerId,
-        lyrics,
+      String? lyricsPath;
+      OfflineLyricsFormat? lyricsFormat;
+      if (lyrics != null && lyrics.content.isNotEmpty) {
+        final savedLyrics = await _writeLyricsSidecarInternal(
+          metadata.providerId,
+          lyrics,
+        );
+        lyricsPath = savedLyrics.path;
+        lyricsFormat = lyrics.format;
+      }
+
+      final now = DateTime.now().toUtc();
+      final record = OfflineTrackRecord(
+        providerId: metadata.providerId,
+        title: metadata.title,
+        audioLocation: finalAudioFile.path,
+        lyricsLocation: lyricsPath,
+        lyricsFormat: lyricsFormat,
+        quality: metadata.quality,
+        fileSizeBytes: await finalAudioFile.length(),
+        artist: metadata.artist,
+        album: metadata.album,
+        artworkUrl: metadata.artworkUrl,
+        durationSeconds: metadata.durationSeconds,
+        ownerUserId: metadata.ownerUserId,
+        container: ext,
+        codec: metadata.codec,
+        baseFilename: metadata.baseFilename ?? metadata.title,
+        createdAt: metadata.createdAt ?? now,
+        updatedAt: metadata.updatedAt ?? now,
+        isPersistentFile: true,
       );
-      lyricsPath = savedLyrics.path;
-      lyricsFormat = lyrics.format;
+
+      final metaFile = await _metadataFile(metadata.providerId);
+      await metaFile.writeAsString(jsonEncode(record.toJson()), flush: true);
+      return record;
+    } on FileSystemException catch (error) {
+      await _safeDeletePath(handle.stagingLocation);
+      throw _mapFileSystemException(
+        error,
+        fallbackMessage: 'Failed to finalize offline track on disk.',
+      );
     }
-
-    final now = DateTime.now().toUtc();
-    final record = OfflineTrackRecord(
-      providerId: metadata.providerId,
-      title: metadata.title,
-      audioLocation: finalAudioFile.path,
-      lyricsLocation: lyricsPath,
-      lyricsFormat: lyricsFormat,
-      quality: metadata.quality,
-      fileSizeBytes: await finalAudioFile.length(),
-      artist: metadata.artist,
-      album: metadata.album,
-      container: ext,
-      codec: metadata.codec,
-      baseFilename: metadata.baseFilename ?? metadata.title,
-      createdAt: metadata.createdAt ?? now,
-      updatedAt: metadata.updatedAt ?? now,
-      isPersistentFile: true,
-    );
-
-    final metaFile = await _metadataFile(metadata.providerId);
-    await metaFile.writeAsString(jsonEncode(record.toJson()), flush: true);
-    return record;
   }
 
   @override
@@ -456,6 +475,48 @@ class NativeOfflineMediaStorage implements OfflineMediaStorage {
       }
     }
     return removed;
+  }
+
+  static Future<void> _safeDeletePath(String path) async {
+    try {
+      final file = File(path);
+      if (await file.exists()) {
+        await file.delete();
+      }
+    } catch (_) {
+      // Best-effort staging cleanup.
+    }
+  }
+
+  static StorageFailure _mapFileSystemException(
+    FileSystemException error, {
+    required String fallbackMessage,
+  }) {
+    final osCode = error.osError?.errorCode;
+    final combined = '${error.message} ${error.osError?.message ?? ''}'
+        .toLowerCase();
+    final isNoSpace =
+        osCode == 28 ||
+        osCode == 112 ||
+        combined.contains('no space') ||
+        combined.contains('disk full') ||
+        combined.contains('not enough space') ||
+        combined.contains('quota');
+    if (isNoSpace) {
+      return StorageFailure(
+        message: 'Insufficient device storage to save this track offline.',
+        code: 'INSUFFICIENT_STORAGE',
+        cause: error,
+        isInsufficientSpace: true,
+      );
+    }
+    return StorageFailure(
+      message: error.osError?.message.trim().isNotEmpty == true
+          ? '$fallbackMessage (${error.osError!.message.trim()})'
+          : fallbackMessage,
+      code: 'STORAGE_WRITE_FAILED',
+      cause: error,
+    );
   }
 
   static String _basename(String path) {

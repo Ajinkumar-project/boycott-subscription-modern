@@ -94,6 +94,8 @@ class QueueItem {
           album: record.album != null && record.album!.trim().isNotEmpty
               ? SongAlbumRef(id: '', title: record.album!)
               : null,
+          durationSeconds: record.durationSeconds,
+          artworkUrl: record.artworkUrl,
           hasLyrics: record.lyricsLocation != null,
         );
     return QueueItem(

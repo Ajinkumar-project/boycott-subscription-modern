@@ -7,6 +7,7 @@ import 'package:boycott_subscription/app/di/injection.dart';
 import 'package:boycott_subscription/core/storage/offline_media_storage.dart';
 import 'package:boycott_subscription/features/analytics/cubit/analytics_cubit.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_cubit.dart';
+import 'package:boycott_subscription/features/downloads/cubit/downloads_cubit.dart';
 import 'package:boycott_subscription/features/downloads/services/offline_download_service.dart';
 import 'package:boycott_subscription/features/history/cubit/history_cubit.dart';
 import 'package:boycott_subscription/features/home/cubit/home_cubit.dart';
@@ -45,6 +46,7 @@ class BoycottAppScope extends StatelessWidget {
     this.recommendationsCubit,
     this.smartQueueCubit,
     this.analyticsCubit,
+    this.downloadsCubit,
     this.offlineStorage,
     this.downloadCoordinator,
     required this.child,
@@ -62,6 +64,7 @@ class BoycottAppScope extends StatelessWidget {
   final RecommendationsCubit? recommendationsCubit;
   final SmartQueueCubit? smartQueueCubit;
   final AnalyticsCubit? analyticsCubit;
+  final DownloadsCubit? downloadsCubit;
   final OfflineMediaStorage? offlineStorage;
   final OfflineDownloadCoordinator? downloadCoordinator;
   final Widget child;
@@ -100,6 +103,9 @@ class BoycottAppScope extends StatelessWidget {
     final resolvedAnalyticsCubit =
         analyticsCubit ??
         (sl.isRegistered<AnalyticsCubit>() ? sl<AnalyticsCubit>() : null);
+    final resolvedDownloadsCubit =
+        downloadsCubit ??
+        (sl.isRegistered<DownloadsCubit>() ? sl<DownloadsCubit>() : null);
     final resolvedOfflineStorage =
         offlineStorage ??
         (sl.isRegistered<OfflineMediaStorage>()
@@ -137,6 +143,8 @@ class BoycottAppScope extends StatelessWidget {
           BlocProvider<SmartQueueCubit>.value(value: resolvedSmartQueueCubit),
         if (resolvedAnalyticsCubit != null)
           BlocProvider<AnalyticsCubit>.value(value: resolvedAnalyticsCubit),
+        if (resolvedDownloadsCubit != null)
+          BlocProvider<DownloadsCubit>.value(value: resolvedDownloadsCubit),
         BlocProvider<PlayIndex>(create: (BuildContext context) => PlayIndex()),
         BlocProvider<ActiveColor>(
           create: (BuildContext context) => ActiveColor(),

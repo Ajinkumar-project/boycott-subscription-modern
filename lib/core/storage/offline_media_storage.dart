@@ -59,6 +59,9 @@ class OfflineTrackMetadata {
     required this.title,
     this.artist,
     this.album,
+    this.artworkUrl,
+    this.durationSeconds,
+    this.ownerUserId,
     this.quality,
     this.container = 'm4a',
     this.codec,
@@ -71,6 +74,9 @@ class OfflineTrackMetadata {
   final String title;
   final String? artist;
   final String? album;
+  final String? artworkUrl;
+  final int? durationSeconds;
+  final String? ownerUserId;
   final String? quality;
   final String container;
   final String? codec;
@@ -104,6 +110,9 @@ class OfflineTrackRecord {
     this.fileSizeBytes = 0,
     this.artist,
     this.album,
+    this.artworkUrl,
+    this.durationSeconds,
+    this.ownerUserId,
     this.container,
     this.codec,
     this.baseFilename,
@@ -125,6 +134,9 @@ class OfflineTrackRecord {
   final int fileSizeBytes;
   final String? artist;
   final String? album;
+  final String? artworkUrl;
+  final int? durationSeconds;
+  final String? ownerUserId;
   final String? container;
   final String? codec;
   final String? baseFilename;
@@ -142,6 +154,9 @@ class OfflineTrackRecord {
     int? fileSizeBytes,
     String? artist,
     String? album,
+    String? artworkUrl,
+    int? durationSeconds,
+    String? ownerUserId,
     String? container,
     String? codec,
     String? baseFilename,
@@ -159,6 +174,9 @@ class OfflineTrackRecord {
       fileSizeBytes: fileSizeBytes ?? this.fileSizeBytes,
       artist: artist ?? this.artist,
       album: album ?? this.album,
+      artworkUrl: artworkUrl ?? this.artworkUrl,
+      durationSeconds: durationSeconds ?? this.durationSeconds,
+      ownerUserId: ownerUserId ?? this.ownerUserId,
       container: container ?? this.container,
       codec: codec ?? this.codec,
       baseFilename: baseFilename ?? this.baseFilename,
@@ -181,6 +199,9 @@ class OfflineTrackRecord {
       fileSizeBytes: JsonParsers.asInt(json['file_size_bytes']) ?? 0,
       artist: JsonParsers.asString(json['artist']),
       album: JsonParsers.asString(json['album']),
+      artworkUrl: JsonParsers.asString(json['artwork_url']),
+      durationSeconds: JsonParsers.asInt(json['duration_seconds']),
+      ownerUserId: JsonParsers.asString(json['owner_user_id']),
       container: JsonParsers.asString(json['container']),
       codec: JsonParsers.asString(json['codec']),
       baseFilename: JsonParsers.asString(json['base_filename']),
@@ -200,6 +221,9 @@ class OfflineTrackRecord {
     'file_size_bytes': fileSizeBytes,
     if (artist != null) 'artist': artist,
     if (album != null) 'album': album,
+    if (artworkUrl != null) 'artwork_url': artworkUrl,
+    if (durationSeconds != null) 'duration_seconds': durationSeconds,
+    if (ownerUserId != null) 'owner_user_id': ownerUserId,
     if (container != null) 'container': container,
     if (codec != null) 'codec': codec,
     if (baseFilename != null) 'base_filename': baseFilename,

@@ -21,6 +21,7 @@ import 'package:boycott_subscription/features/catalog/cubit/artist_detail_cubit.
 import 'package:boycott_subscription/features/catalog/cubit/provider_playlist_detail_cubit.dart';
 import 'package:boycott_subscription/features/catalog/cubit/song_detail_cubit.dart';
 import 'package:boycott_subscription/features/catalog/repositories/catalog_repository.dart';
+import 'package:boycott_subscription/features/downloads/cubit/downloads_cubit.dart';
 import 'package:boycott_subscription/features/downloads/repositories/downloads_repository.dart';
 import 'package:boycott_subscription/features/downloads/services/offline_download_service.dart';
 import 'package:boycott_subscription/features/health/repositories/health_repository.dart';
@@ -222,6 +223,7 @@ Future<void> configureDependencies({
   RecommendationsCubit? recommendationsCubit,
   SmartQueueCubit? smartQueueCubit,
   AnalyticsCubit? analyticsCubit,
+  DownloadsCubit? downloadsCubit,
   SongPipelineService? songPipelineService,
 }) async {
   await sl.reset();
@@ -607,6 +609,24 @@ Future<void> configureDependencies({
         analyticsRepository: sl<AnalyticsRepository>(),
         cacheStorage: sl<AnalyticsCacheStorage>(),
         authCubit: sl<AuthCubit>(),
+      ),
+      onDispose: (cubit) => cubit.close(),
+    );
+  }
+
+  if (downloadsCubit != null) {
+    sl.registerSingleton<DownloadsCubit>(
+      downloadsCubit,
+      onDispose: (cubit) => cubit.close(),
+    );
+  } else {
+    sl.registerLazySingleton<DownloadsCubit>(
+      () => DownloadsCubit(
+        coordinator: sl<OfflineDownloadCoordinator>(),
+        offlineStorage: sl<OfflineMediaStorage>(),
+        accountRepository: sl<AccountRepository>(),
+        authCubit: sl<AuthCubit>(),
+        playerBloc: sl<PlayerBloc>(),
       ),
       onDispose: (cubit) => cubit.close(),
     );

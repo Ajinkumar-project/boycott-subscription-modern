@@ -3,6 +3,8 @@ import 'package:boycott_subscription/Lyrics/id&lrc_convertor.dart';
 import 'package:boycott_subscription/Lyrics/lyric_model.dart';
 import 'package:boycott_subscription/Models/song_model.dart';
 import 'package:boycott_subscription/Song_Data/playingSong.dart';
+import 'package:boycott_subscription/Ui/download_quality_dialog.dart';
+import 'package:boycott_subscription/Ui/downloads_page.dart';
 import 'package:boycott_subscription/Ui/lyric_page.dart';
 import 'package:boycott_subscription/Ui/playlist_picker_dialog.dart';
 import 'package:boycott_subscription/Ui/smart_queue_sheet.dart';
@@ -10,6 +12,8 @@ import 'package:boycott_subscription/app/di/injection.dart';
 import 'package:boycott_subscription/core/network/models/catalog_models.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_cubit.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_state.dart';
+import 'package:boycott_subscription/features/downloads/cubit/downloads_cubit.dart';
+import 'package:boycott_subscription/features/downloads/cubit/downloads_state.dart';
 import 'package:boycott_subscription/features/library/cubit/library_cubit.dart';
 import 'package:boycott_subscription/features/library/cubit/library_state.dart';
 import 'package:boycott_subscription/features/lyrics/cubit/lyrics_cubit.dart';
@@ -747,36 +751,143 @@ class _PlayerPageState extends State<PlayerPage> {
                             iconSize: 50,
                             color: Color(activeColor),
                           ),
-                          BlocBuilder<SongDownloads, SongDownloadStatus>(
-                            builder: (context, state) {
-                              switch (state.status) {
-                                case DownloadState.downloaded:
-                                  return Icon(
-                                    Icons.download_done_rounded,
-                                    size: 30,
-                                    color: Color(activeColor),
-                                  );
-                                case DownloadState.downloading:
-                                  return const SizedBox(
-                                    width: 20,
-                                    height: 20,
-                                    child: CircularProgressIndicator(),
-                                  );
-                                case DownloadState.failed:
-                                  return IconButton(
-                                    onPressed: triggerDownload,
-                                    icon: const Icon(Icons.refresh_rounded),
-                                    iconSize: 30,
-                                    color: Color(activeColor),
-                                  );
-                                case DownloadState.notDownloaded:
-                                  return IconButton(
-                                    onPressed: triggerDownload,
-                                    icon: const Icon(Icons.download),
-                                    iconSize: 30,
-                                    color: Color(activeColor),
-                                  );
+                          Builder(
+                            builder: (context) {
+                              final downloadsCubit =
+                                  _maybeRead<DownloadsCubit>(context) ??
+                                  (sl.isRegistered<DownloadsCubit>()
+                                      ? sl<DownloadsCubit>()
+                                      : null);
+                              if (downloadsCubit != null) {
+                                return BlocConsumer<
+                                  DownloadsCubit,
+                                  DownloadsState
+                                >(
+                                  bloc: downloadsCubit,
+                                  listenWhen: (prev, curr) =>
+                                      prev.mutationError !=
+                                          curr.mutationError &&
+                                      curr.mutationError != null,
+                                  listener: (context, downloadsState) {
+                                    final err = downloadsState.mutationError;
+                                    if (err == null) return;
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(content: Text(err.message)),
+                                    );
+                                    downloadsCubit.clearMutationError();
+                                  },
+                                  builder: (context, downloadsState) {
+                                    final isDownloaded = downloadsState
+                                        .isTrackDownloaded(providerId);
+                                    final task = downloadsState.taskForTrack(
+                                      providerId,
+                                    );
+                                    if (isDownloaded) {
+                                      return IconButton(
+                                        tooltip: 'Saved offline (View Library)',
+                                        onPressed: () {
+                                          Navigator.push(
+                                            context,
+                                            MaterialPageRoute(
+                                              builder: (_) => DownloadsPage(
+                                                player: widget.player,
+                                                downloadsCubit: downloadsCubit,
+                                              ),
+                                            ),
+                                          );
+                                        },
+                                        icon: const Icon(
+                                          Icons.download_done_rounded,
+                                        ),
+                                        iconSize: 30,
+                                        color: Color(activeColor),
+                                      );
+                                    }
+                                    if (task != null && task.isActive) {
+                                      return IconButton(
+                                        tooltip: 'Cancel Download',
+                                        onPressed: () => downloadsCubit
+                                            .cancelDownload(providerId),
+                                        icon: SizedBox(
+                                          width: 24,
+                                          height: 24,
+                                          child: CircularProgressIndicator(
+                                            value: task.progress,
+                                            strokeWidth: 2.5,
+                                            color: Color(activeColor),
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                    if (task != null && task.isFailed) {
+                                      return IconButton(
+                                        tooltip: 'Retry Download',
+                                        onPressed: () => downloadsCubit
+                                            .retryDownload(providerId),
+                                        icon: const Icon(Icons.refresh_rounded),
+                                        iconSize: 30,
+                                        color: Color(activeColor),
+                                      );
+                                    }
+                                    return IconButton(
+                                      tooltip: 'Download Offline',
+                                      onPressed: () {
+                                        final targetSong =
+                                            queueTrack?.song ??
+                                            _normalizedSongFromLegacy(
+                                              legacySong,
+                                            );
+                                        showDownloadQualityDialog(
+                                          context,
+                                          song: targetSong,
+                                          downloadsCubit: downloadsCubit,
+                                          initialQuality:
+                                              queueTrack?.selectedQuality,
+                                        );
+                                      },
+                                      icon: const Icon(Icons.download),
+                                      iconSize: 30,
+                                      color: Color(activeColor),
+                                    );
+                                  },
+                                );
                               }
+
+                              return BlocBuilder<
+                                SongDownloads,
+                                SongDownloadStatus
+                              >(
+                                builder: (context, state) {
+                                  switch (state.status) {
+                                    case DownloadState.downloaded:
+                                      return Icon(
+                                        Icons.download_done_rounded,
+                                        size: 30,
+                                        color: Color(activeColor),
+                                      );
+                                    case DownloadState.downloading:
+                                      return const SizedBox(
+                                        width: 20,
+                                        height: 20,
+                                        child: CircularProgressIndicator(),
+                                      );
+                                    case DownloadState.failed:
+                                      return IconButton(
+                                        onPressed: triggerDownload,
+                                        icon: const Icon(Icons.refresh_rounded),
+                                        iconSize: 30,
+                                        color: Color(activeColor),
+                                      );
+                                    case DownloadState.notDownloaded:
+                                      return IconButton(
+                                        onPressed: triggerDownload,
+                                        icon: const Icon(Icons.download),
+                                        iconSize: 30,
+                                        color: Color(activeColor),
+                                      );
+                                  }
+                                },
+                              );
                             },
                           ),
                         ],

@@ -185,46 +185,54 @@ class WebOfflineMediaStorage implements OfflineMediaStorage {
   }) async {
     final bytes = _stagedBuffers.remove(handle.stagingLocation);
     if (bytes == null || bytes.isEmpty) {
-      throw const UnexpectedFailure(
+      throw const StorageFailure(
         message: 'Staged Web offline audio buffer is missing or empty.',
         code: 'OFFLINE_STAGE_EMPTY',
       );
     }
 
-    final safeId = OfflinePathSanitizer.safeTrackId(metadata.providerId);
-    final audioBox = await _openBox(audioBoxName);
-    final metaBox = await _openBox(metaBoxName);
-    await audioBox.put(safeId, bytes);
+    try {
+      final safeId = OfflinePathSanitizer.safeTrackId(metadata.providerId);
+      final audioBox = await _openBox(audioBoxName);
+      final metaBox = await _openBox(metaBoxName);
+      await audioBox.put(safeId, bytes);
 
-    String? lyricsLocation;
-    OfflineLyricsFormat? lyricsFormat;
-    if (lyrics != null && lyrics.content.isNotEmpty) {
-      await saveLyricsSidecar(metadata.providerId, lyrics);
-      lyricsLocation = 'indexeddb://$lyricsBoxName/$safeId';
-      lyricsFormat = lyrics.format;
+      String? lyricsLocation;
+      OfflineLyricsFormat? lyricsFormat;
+      if (lyrics != null && lyrics.content.isNotEmpty) {
+        await saveLyricsSidecar(metadata.providerId, lyrics);
+        lyricsLocation = 'indexeddb://$lyricsBoxName/$safeId';
+        lyricsFormat = lyrics.format;
+      }
+
+      final now = DateTime.now().toUtc();
+      final record = OfflineTrackRecord(
+        providerId: metadata.providerId,
+        title: metadata.title,
+        audioLocation: 'indexeddb://$audioBoxName/$safeId',
+        lyricsLocation: lyricsLocation,
+        lyricsFormat: lyricsFormat,
+        quality: metadata.quality,
+        fileSizeBytes: bytes.length,
+        artist: metadata.artist,
+        album: metadata.album,
+        artworkUrl: metadata.artworkUrl,
+        durationSeconds: metadata.durationSeconds,
+        ownerUserId: metadata.ownerUserId,
+        container: metadata.container,
+        codec: metadata.codec,
+        baseFilename: metadata.baseFilename ?? metadata.title,
+        createdAt: metadata.createdAt ?? now,
+        updatedAt: metadata.updatedAt ?? now,
+        isPersistentFile: false,
+      );
+
+      await metaBox.put(safeId, jsonEncode(record.toJson()));
+      return record;
+    } catch (error) {
+      if (error is AppFailure) rethrow;
+      throw _mapWebStorageError(error);
     }
-
-    final now = DateTime.now().toUtc();
-    final record = OfflineTrackRecord(
-      providerId: metadata.providerId,
-      title: metadata.title,
-      audioLocation: 'indexeddb://$audioBoxName/$safeId',
-      lyricsLocation: lyricsLocation,
-      lyricsFormat: lyricsFormat,
-      quality: metadata.quality,
-      fileSizeBytes: bytes.length,
-      artist: metadata.artist,
-      album: metadata.album,
-      container: metadata.container,
-      codec: metadata.codec,
-      baseFilename: metadata.baseFilename ?? metadata.title,
-      createdAt: metadata.createdAt ?? now,
-      updatedAt: metadata.updatedAt ?? now,
-      isPersistentFile: false,
-    );
-
-    await metaBox.put(safeId, jsonEncode(record.toJson()));
-    return record;
   }
 
   @override
@@ -328,6 +336,22 @@ class WebOfflineMediaStorage implements OfflineMediaStorage {
     final count = _stagedBuffers.length;
     _stagedBuffers.clear();
     return count;
+  }
+
+  static StorageFailure _mapWebStorageError(Object error) {
+    final text = error.toString().toLowerCase();
+    final isQuota =
+        text.contains('quota') ||
+        text.contains('no space') ||
+        text.contains('disk full');
+    return StorageFailure(
+      message: isQuota
+          ? 'Browser storage quota exceeded for offline audio.'
+          : 'Failed to store offline media in browser storage.',
+      code: isQuota ? 'INSUFFICIENT_STORAGE' : 'STORAGE_WRITE_FAILED',
+      cause: error,
+      isInsufficientSpace: isQuota,
+    );
   }
 
   static String _mimeTypeFor(String? container) {

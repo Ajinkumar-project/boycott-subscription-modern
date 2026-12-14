@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:boycott_subscription/core/errors/app_failure.dart';
 import 'package:boycott_subscription/core/platform/platform_capabilities.dart';
 import 'package:boycott_subscription/core/storage/offline_media_storage.dart';
 import 'package:boycott_subscription/core/storage/offline_media_storage_factory.dart';
@@ -83,6 +84,9 @@ void main() {
             title: 'Halla Bol',
             artist: 'Pritam',
             album: 'Goal',
+            artworkUrl: 'https://cdn.example.com/halla.jpg',
+            durationSeconds: 245,
+            ownerUserId: '42',
             quality: '320',
             container: 'm4a',
             codec: 'aac-lc',
@@ -98,6 +102,9 @@ void main() {
         expect(File(committed.lyricsLocation!).existsSync(), isTrue);
         expect(committed.fileSizeBytes, 5);
         expect(committed.isPersistentFile, isTrue);
+        expect(committed.artworkUrl, 'https://cdn.example.com/halla.jpg');
+        expect(committed.durationSeconds, 245);
+        expect(committed.ownerUserId, '42');
 
         expect(await storage.hasAudio('dRAtNrGk'), isTrue);
         expect(await storage.hasTrackByTitle('Halla Bol'), isTrue);
@@ -106,7 +113,11 @@ void main() {
           committed.audioLocation,
         );
         expect(await storage.readLyrics('dRAtNrGk'), '[00:12.50] Halla Bol');
-        expect(await storage.listTracks(), hasLength(1));
+        final listed = await storage.listTracks();
+        expect(listed, hasLength(1));
+        expect(listed.single.artworkUrl, 'https://cdn.example.com/halla.jpg');
+        expect(listed.single.durationSeconds, 245);
+        expect(listed.single.ownerUserId, '42');
         expect(
           await storage.computeTotalSizeBytes(),
           5 + '[00:12.50] Halla Bol'.length,
@@ -114,12 +125,36 @@ void main() {
 
         final renamed = await storage.renameTrack('dRAtNrGk', 'Halla Bol Live');
         expect(renamed.title, 'Halla Bol Live');
+        expect(renamed.ownerUserId, '42');
         expect(await storage.hasTrackByTitle('Halla Bol Live'), isTrue);
 
         await storage.deleteTrackMedia('dRAtNrGk');
         expect(await storage.hasAudio('dRAtNrGk'), isFalse);
         expect(await storage.listTracks(), isEmpty);
         expect(await storage.computeTotalSizeBytes(), 0);
+      },
+    );
+
+    test(
+      'throws StorageFailure when committing a missing staged file',
+      () async {
+        final missingStage = await storage.beginStagedAudio('missing_stage');
+        await expectLater(
+          () => storage.commitStagedAudio(
+            missingStage,
+            metadata: const OfflineTrackMetadata(
+              providerId: 'missing_stage',
+              title: 'Missing',
+            ),
+          ),
+          throwsA(
+            isA<StorageFailure>().having(
+              (f) => f.code,
+              'code',
+              'OFFLINE_STAGE_MISSING',
+            ),
+          ),
+        );
       },
     );
 
@@ -203,6 +238,9 @@ void main() {
           metadata: const OfflineTrackMetadata(
             providerId: 'track_web',
             title: 'Web Song',
+            artworkUrl: 'https://cdn.example.com/web.jpg',
+            durationSeconds: 180,
+            ownerUserId: '7',
             container: 'm4a',
           ),
           lyrics: const OfflineLyricsPayload(
@@ -212,6 +250,9 @@ void main() {
         );
 
         expect(record.isPersistentFile, isFalse);
+        expect(record.artworkUrl, 'https://cdn.example.com/web.jpg');
+        expect(record.durationSeconds, 180);
+        expect(record.ownerUserId, '7');
         expect(await webStorage.hasAudio('track_web'), isTrue);
         final uri = await webStorage.resolveAudioLocation('track_web');
         expect(uri, startsWith('data:audio/mp4;base64,'));
@@ -226,6 +267,7 @@ void main() {
           'Renamed Web',
         );
         expect(renamed.title, 'Renamed Web');
+        expect(renamed.ownerUserId, '7');
 
         await webStorage.deleteTrackMedia('track_web');
         expect(await webStorage.hasAudio('track_web'), isFalse);

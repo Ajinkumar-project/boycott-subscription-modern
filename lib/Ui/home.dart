@@ -1,6 +1,8 @@
 import 'package:boycott_subscription/Bloc/bloc_model.dart';
 import 'package:boycott_subscription/Song_Data/playingSong.dart';
 import 'package:boycott_subscription/Ui/analytics_page.dart';
+import 'package:boycott_subscription/Ui/download_quality_dialog.dart';
+import 'package:boycott_subscription/Ui/downloads_page.dart';
 import 'package:boycott_subscription/Ui/history_page.dart';
 import 'package:boycott_subscription/Ui/library_page.dart';
 import 'package:boycott_subscription/Ui/miniPlayer.dart';
@@ -359,6 +361,11 @@ class _HomeState extends State<Home> {
                                       track.song,
                                       sourceContext: 'home_recommended',
                                     );
+                                  } else if (action == 'download') {
+                                    handleTrackDownloadAction(
+                                      context,
+                                      song: track.song,
+                                    );
                                   }
                                 },
                                 itemBuilder: (_) => const [
@@ -377,6 +384,10 @@ class _HomeState extends State<Home> {
                                   PopupMenuItem(
                                     value: 'queue',
                                     child: Text('Add to Queue'),
+                                  ),
+                                  PopupMenuItem(
+                                    value: 'download',
+                                    child: Text('Download Offline'),
                                   ),
                                   PopupMenuItem(
                                     value: 'dismiss',
@@ -758,6 +769,26 @@ class _HomeState extends State<Home> {
                               MaterialPageRoute(
                                 builder: (_) =>
                                     RecommendationsPage(player: widget.player),
+                              ),
+                            );
+                          },
+                        ),
+                        ListTile(
+                          leading: Icon(
+                            Icons.download_for_offline_rounded,
+                            color: Color(activeColor),
+                          ),
+                          title: Text(
+                            'Offline Library & Downloads',
+                            style: TextStyle(color: Color(activeColor)),
+                          ),
+                          onTap: () {
+                            Navigator.pop(context);
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) =>
+                                    DownloadsPage(player: widget.player),
                               ),
                             );
                           },

@@ -2,6 +2,7 @@ import 'package:boycott_subscription/API_Calls/playlist&song_fetcher.dart';
 import 'package:boycott_subscription/Bloc/bloc_model.dart';
 import 'package:boycott_subscription/Models/song_model.dart';
 import 'package:boycott_subscription/Song_Data/playingSong.dart';
+import 'package:boycott_subscription/Ui/download_quality_dialog.dart';
 import 'package:boycott_subscription/Ui/miniPlayer.dart';
 import 'package:boycott_subscription/Ui/player_page.dart';
 import 'package:boycott_subscription/Ui/playlist_picker_dialog.dart';
@@ -358,6 +359,11 @@ class _SongListViewState extends State<SongListView> {
                                                   song: song,
                                                   player: widget.player,
                                                 );
+                                              } else if (action == 'download') {
+                                                handleTrackDownloadAction(
+                                                  context,
+                                                  song: song,
+                                                );
                                               } else if (action == 'remove') {
                                                 _libraryCubit!.removeFavorite(
                                                   item.id?.toString() ??
@@ -378,6 +384,10 @@ class _SongListViewState extends State<SongListView> {
                                               PopupMenuItem(
                                                 value: 'playlist',
                                                 child: Text('Add to Playlist'),
+                                              ),
+                                              PopupMenuItem(
+                                                value: 'download',
+                                                child: Text('Download Offline'),
                                               ),
                                               PopupMenuItem(
                                                 value: 'remove',
@@ -583,6 +593,11 @@ class _SongListViewState extends State<SongListView> {
                                     song: song,
                                     player: widget.player,
                                   );
+                                } else if (action == 'download') {
+                                  handleTrackDownloadAction(
+                                    context,
+                                    song: song,
+                                  );
                                 }
                               },
                               itemBuilder: (_) => const [
@@ -597,6 +612,10 @@ class _SongListViewState extends State<SongListView> {
                                 PopupMenuItem(
                                   value: 'playlist',
                                   child: Text('Add to Playlist'),
+                                ),
+                                PopupMenuItem(
+                                  value: 'download',
+                                  child: Text('Download Offline'),
                                 ),
                               ],
                             ),
@@ -834,6 +853,11 @@ class _SongListViewState extends State<SongListView> {
                                             song: song,
                                             player: widget.player,
                                           );
+                                        } else if (action == 'download') {
+                                          handleTrackDownloadAction(
+                                            context,
+                                            song: song,
+                                          );
                                         }
                                       },
                                       itemBuilder: (_) => const [
@@ -848,6 +872,10 @@ class _SongListViewState extends State<SongListView> {
                                         PopupMenuItem(
                                           value: 'playlist',
                                           child: Text('Add to Playlist'),
+                                        ),
+                                        PopupMenuItem(
+                                          value: 'download',
+                                          child: Text('Download Offline'),
                                         ),
                                       ],
                                     ),

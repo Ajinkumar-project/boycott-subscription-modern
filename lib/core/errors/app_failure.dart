@@ -106,6 +106,18 @@ final class ConfigurationFailure extends AppFailure {
   const ConfigurationFailure({required super.message, super.code, super.cause});
 }
 
+/// Local filesystem or browser IndexedDB read/write/quota failures.
+final class StorageFailure extends AppFailure {
+  const StorageFailure({
+    required super.message,
+    super.code,
+    super.cause,
+    this.isInsufficientSpace = false,
+  });
+
+  final bool isInsufficientSpace;
+}
+
 /// Catch-all failure for unhandled exceptions.
 final class UnexpectedFailure extends AppFailure {
   const UnexpectedFailure({

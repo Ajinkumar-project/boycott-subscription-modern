@@ -26,6 +26,7 @@ import 'package:boycott_subscription/features/catalog/cubit/artist_detail_cubit.
 import 'package:boycott_subscription/features/catalog/cubit/provider_playlist_detail_cubit.dart';
 import 'package:boycott_subscription/features/catalog/cubit/song_detail_cubit.dart';
 import 'package:boycott_subscription/features/catalog/repositories/catalog_repository.dart';
+import 'package:boycott_subscription/features/downloads/cubit/downloads_cubit.dart';
 import 'package:boycott_subscription/features/downloads/repositories/downloads_repository.dart';
 import 'package:boycott_subscription/features/downloads/services/offline_download_service.dart';
 import 'package:boycott_subscription/features/health/repositories/health_repository.dart';
@@ -164,6 +165,7 @@ void main() {
         expect(sl.isRegistered<RecommendationsCubit>(), isTrue);
         expect(sl.isRegistered<SmartQueueCubit>(), isTrue);
         expect(sl.isRegistered<AnalyticsCubit>(), isTrue);
+        expect(sl.isRegistered<DownloadsCubit>(), isTrue);
         expect(sl.isRegistered<SongDetailCubit>(), isTrue);
         expect(sl.isRegistered<AlbumDetailCubit>(), isTrue);
         expect(sl.isRegistered<ArtistDetailCubit>(), isTrue);
@@ -191,6 +193,7 @@ void main() {
         final registeredRecommendationsCubit = sl<RecommendationsCubit>();
         final registeredSmartQueueCubit = sl<SmartQueueCubit>();
         final registeredAnalyticsCubit = sl<AnalyticsCubit>();
+        final registeredDownloadsCubit = sl<DownloadsCubit>();
         await sl.reset();
         expect(registeredAuthCubit.isClosed, isTrue);
         expect(registeredLyricsCubit.isClosed, isTrue);
@@ -203,6 +206,7 @@ void main() {
         expect(registeredRecommendationsCubit.isClosed, isTrue);
         expect(registeredSmartQueueCubit.isClosed, isTrue);
         expect(registeredAnalyticsCubit.isClosed, isTrue);
+        expect(registeredDownloadsCubit.isClosed, isTrue);
 
         await configureDependencies(
           config: config,
@@ -269,6 +273,7 @@ void main() {
 
           hydrateGate.complete(true);
           await duplicateCall;
+          await sl<DownloadsCubit>().loadOfflineLibrary();
 
           expect(stubAuth.hydrateCalls, 1);
           expect(stubAuth.getMeCalls, 1);
@@ -331,6 +336,7 @@ void main() {
           await Future<void>.delayed(const Duration(milliseconds: 20));
           hydrateGate.complete(false);
           await Future<void>.delayed(const Duration(milliseconds: 20));
+          await sl<DownloadsCubit>().loadOfflineLibrary();
 
           final restoredState = sl<PlayerBloc>().state;
           expect(restoredState.queue, hasLength(1));

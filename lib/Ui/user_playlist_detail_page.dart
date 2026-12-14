@@ -1,5 +1,6 @@
 import 'package:boycott_subscription/Bloc/bloc_model.dart';
 import 'package:boycott_subscription/Song_Data/playingSong.dart';
+import 'package:boycott_subscription/Ui/download_quality_dialog.dart';
 import 'package:boycott_subscription/Ui/miniPlayer.dart';
 import 'package:boycott_subscription/Ui/player_page.dart';
 import 'package:boycott_subscription/Ui/playlist_picker_dialog.dart';
@@ -348,6 +349,11 @@ class _UserPlaylistDetailPageState extends State<UserPlaylistDetailPage> {
                                           song,
                                           playlistId: widget.playlistId,
                                         );
+                                      } else if (action == 'download') {
+                                        handleTrackDownloadAction(
+                                          context,
+                                          song: song,
+                                        );
                                       } else if (action == 'remove') {
                                         cubit.removeTrack(
                                           widget.playlistId,
@@ -359,6 +365,10 @@ class _UserPlaylistDetailPageState extends State<UserPlaylistDetailPage> {
                                       PopupMenuItem(
                                         value: 'queue',
                                         child: Text('Add to Queue'),
+                                      ),
+                                      PopupMenuItem(
+                                        value: 'download',
+                                        child: Text('Download Offline'),
                                       ),
                                       PopupMenuItem(
                                         value: 'remove',

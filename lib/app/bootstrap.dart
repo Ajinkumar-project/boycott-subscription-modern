@@ -9,10 +9,12 @@ import 'package:boycott_subscription/core/config/app_config.dart';
 import 'package:boycott_subscription/core/network/auth_api_service.dart';
 import 'package:boycott_subscription/core/platform/platform_capabilities.dart';
 import 'package:boycott_subscription/core/storage/offline_media_storage.dart';
+import 'package:boycott_subscription/core/storage/offline_media_storage_web.dart';
 import 'package:boycott_subscription/core/storage/preferences_storage.dart';
 import 'package:boycott_subscription/features/analytics/cubit/analytics_cubit.dart';
 import 'package:boycott_subscription/features/analytics/services/analytics_cache_storage.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_cubit.dart';
+import 'package:boycott_subscription/features/downloads/cubit/downloads_cubit.dart';
 import 'package:boycott_subscription/features/downloads/services/offline_download_service.dart';
 import 'package:boycott_subscription/features/history/cubit/history_cubit.dart';
 import 'package:boycott_subscription/features/history/services/history_cache_storage.dart';
@@ -83,6 +85,11 @@ Future<void> bootstrap({
   final analyticsCacheBox = await Hive.openBox(
     HiveAnalyticsCacheStorage.defaultBoxName,
   );
+  if (resolvedCapabilities.isWeb && offlineMediaStorage == null) {
+    await Hive.openBox<dynamic>(WebOfflineMediaStorage.defaultMetaBoxName);
+    await Hive.openBox<dynamic>(WebOfflineMediaStorage.defaultAudioBoxName);
+    await Hive.openBox<dynamic>(WebOfflineMediaStorage.defaultLyricsBoxName);
+  }
 
   await initializeNativePlatformServices(resolvedCapabilities);
 
@@ -119,6 +126,9 @@ Future<void> bootstrap({
   final resolvedPlayerBloc = sl<PlayerBloc>();
   resolvedPlayerBloc.add(const RestoreSavedQueueRequested());
 
+  final resolvedDownloadsCubit = sl<DownloadsCubit>();
+  unawaited(resolvedDownloadsCubit.loadOfflineLibrary(cleanupStaging: true));
+
   final app = BoycottAppScope(
     songPipelineService: sl<SongPipelineService>(),
     authCubit: resolvedAuthCubit,
@@ -132,6 +142,7 @@ Future<void> bootstrap({
     recommendationsCubit: sl<RecommendationsCubit>(),
     smartQueueCubit: sl<SmartQueueCubit>(),
     analyticsCubit: sl<AnalyticsCubit>(),
+    downloadsCubit: resolvedDownloadsCubit,
     offlineStorage: sl<OfflineMediaStorage>(),
     downloadCoordinator: sl<OfflineDownloadCoordinator>(),
     child: MyApp(player: sl<AudioPlayer>()),
