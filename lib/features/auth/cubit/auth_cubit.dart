@@ -5,6 +5,7 @@ import 'package:boycott_subscription/core/errors/app_failure.dart';
 import 'package:boycott_subscription/core/errors/app_failure_mapper.dart';
 import 'package:boycott_subscription/core/network/auth_api_service.dart';
 import 'package:boycott_subscription/core/network/models/auth_models.dart';
+import 'package:boycott_subscription/features/account/models/user_preferences.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_state.dart';
 import 'package:boycott_subscription/features/auth/models/auth_operation.dart';
 import 'package:dio/dio.dart';
@@ -19,12 +20,23 @@ class AuthCubit extends Cubit<AuthState> {
   AuthCubit({
     required AuthApiService authApiService,
     Future<void> Function()? clearLocalSession,
+    Future<DeleteAccountResponse> Function({
+      required String password,
+      CancelToken? cancelToken,
+    })?
+    deleteAccountHandler,
   }) : _authApiService = authApiService,
        _clearLocalSession = clearLocalSession,
+       _deleteAccountHandler = deleteAccountHandler,
        super(const AuthInitial());
 
   final AuthApiService _authApiService;
   final Future<void> Function()? _clearLocalSession;
+  final Future<DeleteAccountResponse> Function({
+    required String password,
+    CancelToken? cancelToken,
+  })?
+  _deleteAccountHandler;
 
   int _authEpoch = 0;
   bool _startupRestoreStarted = false;
@@ -438,6 +450,237 @@ class AuthCubit extends Cubit<AuthState> {
     }();
 
     _activeMutationType = AuthOperationType.changePassword;
+    _inFlightMutation = future;
+    return future;
+  }
+
+  /// Updates the authenticated user's profile (`PATCH /api/auth/me/`).
+  Future<void> updateProfile({
+    String? email,
+    String? displayName,
+    String? avatarUrl,
+  }) {
+    if (_inFlightMutation != null) {
+      if (_activeMutationType == AuthOperationType.updateProfile) {
+        return _inFlightMutation!;
+      }
+      return Future<void>.value();
+    }
+
+    final currentUser = state.user;
+    if (state is! AuthAuthenticated || currentUser == null) {
+      if (state is AuthSessionUnavailable) {
+        return Future<void>.value();
+      }
+      const authFailure = AuthenticationFailure(
+        message: 'Authentication is required to update your profile.',
+        code: ApiErrorCodes.unauthorized,
+        statusCode: 401,
+      );
+      _safeEmit(const AuthUnauthenticated(failure: authFailure));
+      return Future<void>.value();
+    }
+
+    if (email != null && !AuthInputValidator.isValidEmail(email)) {
+      final validationFailure = ValidationFailure(
+        message: 'Enter a valid email address.',
+        code: ApiErrorCodes.validationError,
+        statusCode: 400,
+        details: const <String, List<String>>{
+          'email': <String>['Enter a valid email address.'],
+        },
+      );
+      _safeEmit(
+        AuthAuthenticated(user: currentUser, failure: validationFailure),
+      );
+      return Future<void>.value();
+    }
+
+    late final Future<void> future;
+    future = () async {
+      final epoch = _authEpoch;
+      final cancelToken = CancelToken();
+      _mutationCancelToken = cancelToken;
+
+      _safeEmit(
+        AuthOperationInProgress(
+          operation: AuthOperationType.updateProfile,
+          user: currentUser,
+        ),
+      );
+
+      try {
+        final updatedUser = await _authApiService.updateMe(
+          email: email,
+          displayName: displayName,
+          avatarUrl: avatarUrl,
+          cancelToken: cancelToken,
+        );
+        if (_isStaleOrClosed(epoch, cancelToken)) {
+          return;
+        }
+
+        _safeEmit(
+          AuthAuthenticated(
+            user: updatedUser,
+            lastCompletedOperation: AuthOperationType.updateProfile,
+          ),
+        );
+      } catch (error, stackTrace) {
+        if (_isStaleOrClosed(epoch, cancelToken)) {
+          return;
+        }
+
+        final failure = AppFailureMapper.mapError(error, stackTrace);
+        if (failure.code == 'REQUEST_CANCELLED') {
+          return;
+        }
+
+        if (failure is AuthenticationFailure) {
+          await _safelyClearLocalSession();
+          if (_isStaleOrClosed(epoch, cancelToken)) {
+            return;
+          }
+          _safeEmit(AuthUnauthenticated(failure: failure));
+        } else {
+          _safeEmit(AuthAuthenticated(user: currentUser, failure: failure));
+        }
+      } finally {
+        if (identical(_mutationCancelToken, cancelToken)) {
+          _mutationCancelToken = null;
+        }
+        if (identical(_inFlightMutation, future)) {
+          _inFlightMutation = null;
+          _activeMutationType = null;
+        }
+      }
+    }();
+
+    _activeMutationType = AuthOperationType.updateProfile;
+    _inFlightMutation = future;
+    return future;
+  }
+
+  /// Deletes the authenticated user's account (`DELETE /api/auth/me/`).
+  ///
+  /// Requires password confirmation. If the password is rejected (e.g. 400
+  /// `INVALID_PASSWORD`), the user remains authenticated with the failure
+  /// surfaced. If deletion succeeds, the session is cleared and the user is
+  /// emitted as unauthenticated.
+  Future<void> deleteAccount({required String password}) {
+    if (_inFlightMutation != null) {
+      if (_activeMutationType == AuthOperationType.deleteAccount) {
+        return _inFlightMutation!;
+      }
+      return Future<void>.value();
+    }
+
+    final currentUser = state.user;
+    if (state is! AuthAuthenticated || currentUser == null) {
+      if (state is AuthSessionUnavailable) {
+        return Future<void>.value();
+      }
+      const authFailure = AuthenticationFailure(
+        message: 'Authentication is required to delete your account.',
+        code: ApiErrorCodes.unauthorized,
+        statusCode: 401,
+      );
+      _safeEmit(const AuthUnauthenticated(failure: authFailure));
+      return Future<void>.value();
+    }
+
+    if (password.trim().isEmpty) {
+      final validationFailure = ValidationFailure(
+        message: 'Password is required to delete your account.',
+        code: ApiErrorCodes.validationError,
+        statusCode: 400,
+        details: const <String, List<String>>{
+          'password': <String>['Password is required.'],
+        },
+      );
+      _safeEmit(
+        AuthAuthenticated(user: currentUser, failure: validationFailure),
+      );
+      return Future<void>.value();
+    }
+
+    late final Future<void> future;
+    future = () async {
+      final epoch = _authEpoch;
+      final cancelToken = CancelToken();
+      _mutationCancelToken = cancelToken;
+
+      _safeEmit(
+        AuthOperationInProgress(
+          operation: AuthOperationType.deleteAccount,
+          user: currentUser,
+        ),
+      );
+
+      try {
+        final handler = _deleteAccountHandler;
+        if (handler == null) {
+          throw const UnexpectedFailure(
+            message: 'Account deletion service is not configured.',
+            code: 'DELETE_ACCOUNT_UNAVAILABLE',
+          );
+        }
+        final result = await handler(
+          password: password,
+          cancelToken: cancelToken,
+        );
+        if (!result.deleted) {
+          throw const UnexpectedFailure(
+            message: 'Account deletion was not confirmed by server.',
+            code: 'DELETE_ACCOUNT_FAILED',
+          );
+        }
+        if (_isStaleOrClosed(epoch, cancelToken)) {
+          return;
+        }
+
+        await _safelyClearLocalSession();
+        if (_isStaleOrClosed(epoch, cancelToken)) {
+          return;
+        }
+
+        _safeEmit(
+          const AuthUnauthenticated(
+            lastCompletedOperation: AuthOperationType.deleteAccount,
+          ),
+        );
+      } catch (error, stackTrace) {
+        if (_isStaleOrClosed(epoch, cancelToken)) {
+          return;
+        }
+
+        final failure = AppFailureMapper.mapError(error, stackTrace);
+        if (failure.code == 'REQUEST_CANCELLED') {
+          return;
+        }
+
+        if (failure is AuthenticationFailure) {
+          await _safelyClearLocalSession();
+          if (_isStaleOrClosed(epoch, cancelToken)) {
+            return;
+          }
+          _safeEmit(AuthUnauthenticated(failure: failure));
+        } else {
+          // Password incorrect or server error: user remains authenticated
+          _safeEmit(AuthAuthenticated(user: currentUser, failure: failure));
+        }
+      } finally {
+        if (identical(_mutationCancelToken, cancelToken)) {
+          _mutationCancelToken = null;
+        }
+        if (identical(_inFlightMutation, future)) {
+          _inFlightMutation = null;
+          _activeMutationType = null;
+        }
+      }
+    }();
+
+    _activeMutationType = AuthOperationType.deleteAccount;
     _inFlightMutation = future;
     return future;
   }

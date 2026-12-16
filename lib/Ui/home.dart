@@ -1,8 +1,10 @@
 import 'package:boycott_subscription/Bloc/bloc_model.dart';
 import 'package:boycott_subscription/Song_Data/playingSong.dart';
+import 'package:boycott_subscription/Ui/account_page.dart';
 import 'package:boycott_subscription/Ui/analytics_page.dart';
 import 'package:boycott_subscription/Ui/download_quality_dialog.dart';
 import 'package:boycott_subscription/Ui/downloads_page.dart';
+import 'package:boycott_subscription/Ui/settings_page.dart';
 import 'package:boycott_subscription/Ui/history_page.dart';
 import 'package:boycott_subscription/Ui/library_page.dart';
 import 'package:boycott_subscription/Ui/miniPlayer.dart';
@@ -809,6 +811,46 @@ class _HomeState extends State<Home> {
                               MaterialPageRoute(
                                 builder: (_) =>
                                     AnalyticsPage(player: widget.player),
+                              ),
+                            );
+                          },
+                        ),
+                        const Divider(),
+                        ListTile(
+                          leading: Icon(
+                            Icons.settings_outlined,
+                            color: Color(activeColor),
+                          ),
+                          title: Text(
+                            'Settings & Preferences',
+                            style: TextStyle(color: Color(activeColor)),
+                          ),
+                          onTap: () {
+                            Navigator.pop(context);
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) =>
+                                    SettingsPage(player: widget.player),
+                              ),
+                            );
+                          },
+                        ),
+                        ListTile(
+                          leading: Icon(
+                            Icons.account_circle_outlined,
+                            color: Color(activeColor),
+                          ),
+                          title: Text(
+                            'Account & Profile',
+                            style: TextStyle(color: Color(activeColor)),
+                          ),
+                          onTap: () {
+                            Navigator.pop(context);
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const AccountPage(),
                               ),
                             );
                           },

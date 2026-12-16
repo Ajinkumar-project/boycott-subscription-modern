@@ -220,6 +220,60 @@ class SettingsData {
         'personalize_recommendations': personalizeRecommendations,
     };
   }
+
+  SettingsData copyWith({
+    bool? smartQueueEnabled,
+    bool? autoplaySimilar,
+    int? discoveryBalance,
+    bool? excludeRecentInSmartQueue,
+    bool? preloadNextTrack,
+    int? crossfadeSeconds,
+    bool? skipSilence,
+    double? silenceThresholdDb,
+    int? silenceSafetyMarginMs,
+    String? eqPreset,
+    List<num>? eqBands,
+    double? defaultVolume,
+    String? accentColor,
+    String? layoutDensity,
+    bool? showLyrics,
+    bool? showVisualizers,
+    PlaybackQuality? downloadQuality,
+    String? downloadQualityRaw,
+    bool? privateListeningMode,
+    bool? recordListeningHistory,
+    bool? personalizeRecommendations,
+    Map<String, dynamic>? extra,
+  }) {
+    return SettingsData(
+      smartQueueEnabled: smartQueueEnabled ?? this.smartQueueEnabled,
+      autoplaySimilar: autoplaySimilar ?? this.autoplaySimilar,
+      discoveryBalance: discoveryBalance ?? this.discoveryBalance,
+      excludeRecentInSmartQueue:
+          excludeRecentInSmartQueue ?? this.excludeRecentInSmartQueue,
+      preloadNextTrack: preloadNextTrack ?? this.preloadNextTrack,
+      crossfadeSeconds: crossfadeSeconds ?? this.crossfadeSeconds,
+      skipSilence: skipSilence ?? this.skipSilence,
+      silenceThresholdDb: silenceThresholdDb ?? this.silenceThresholdDb,
+      silenceSafetyMarginMs:
+          silenceSafetyMarginMs ?? this.silenceSafetyMarginMs,
+      eqPreset: eqPreset ?? this.eqPreset,
+      eqBands: eqBands ?? this.eqBands,
+      defaultVolume: defaultVolume ?? this.defaultVolume,
+      accentColor: accentColor ?? this.accentColor,
+      layoutDensity: layoutDensity ?? this.layoutDensity,
+      showLyrics: showLyrics ?? this.showLyrics,
+      showVisualizers: showVisualizers ?? this.showVisualizers,
+      downloadQuality: downloadQuality ?? this.downloadQuality,
+      downloadQualityRaw: downloadQualityRaw ?? this.downloadQualityRaw,
+      privateListeningMode: privateListeningMode ?? this.privateListeningMode,
+      recordListeningHistory:
+          recordListeningHistory ?? this.recordListeningHistory,
+      personalizeRecommendations:
+          personalizeRecommendations ?? this.personalizeRecommendations,
+      extra: extra ?? this.extra,
+    );
+  }
 }
 
 /// Typed representation of `preferences.recommendation_notes`.
@@ -362,6 +416,35 @@ class UserPreferences {
       if (recommendationNotes != null)
         'recommendation_notes': recommendationNotes!.toJson(),
     };
+  }
+
+  UserPreferences copyWith({
+    String? displayName,
+    String? avatarUrl,
+    List<String>? preferredLanguages,
+    PlaybackQuality? playbackQuality,
+    String? playbackQualityRaw,
+    bool? explicitContentEnabled,
+    ThemePreference? theme,
+    String? themeRaw,
+    SettingsData? settingsData,
+    RecommendationNotes? recommendationNotes,
+    Map<String, dynamic>? extra,
+  }) {
+    return UserPreferences(
+      displayName: displayName ?? this.displayName,
+      avatarUrl: avatarUrl ?? this.avatarUrl,
+      preferredLanguages: preferredLanguages ?? this.preferredLanguages,
+      playbackQuality: playbackQuality ?? this.playbackQuality,
+      playbackQualityRaw: playbackQualityRaw ?? this.playbackQualityRaw,
+      explicitContentEnabled:
+          explicitContentEnabled ?? this.explicitContentEnabled,
+      theme: theme ?? this.theme,
+      themeRaw: themeRaw ?? this.themeRaw,
+      settingsData: settingsData ?? this.settingsData,
+      recommendationNotes: recommendationNotes ?? this.recommendationNotes,
+      extra: extra ?? this.extra,
+    );
   }
 }
 

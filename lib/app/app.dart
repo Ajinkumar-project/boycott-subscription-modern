@@ -21,6 +21,9 @@ import 'package:boycott_subscription/features/playback/cubit/smart_queue_cubit.d
 import 'package:boycott_subscription/features/playlists/cubit/playlists_cubit.dart';
 import 'package:boycott_subscription/features/recommendations/cubit/recommendations_cubit.dart';
 import 'package:boycott_subscription/features/search/cubit/search_cubit.dart';
+import 'package:boycott_subscription/features/settings/cubit/settings_cubit.dart';
+import 'package:boycott_subscription/features/settings/cubit/settings_state.dart';
+import 'package:boycott_subscription/features/settings/models/accent_color_mapper.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:material_ui/material_ui.dart';
@@ -47,6 +50,7 @@ class BoycottAppScope extends StatelessWidget {
     this.smartQueueCubit,
     this.analyticsCubit,
     this.downloadsCubit,
+    this.settingsCubit,
     this.offlineStorage,
     this.downloadCoordinator,
     required this.child,
@@ -65,6 +69,7 @@ class BoycottAppScope extends StatelessWidget {
   final SmartQueueCubit? smartQueueCubit;
   final AnalyticsCubit? analyticsCubit;
   final DownloadsCubit? downloadsCubit;
+  final SettingsCubit? settingsCubit;
   final OfflineMediaStorage? offlineStorage;
   final OfflineDownloadCoordinator? downloadCoordinator;
   final Widget child;
@@ -106,6 +111,9 @@ class BoycottAppScope extends StatelessWidget {
     final resolvedDownloadsCubit =
         downloadsCubit ??
         (sl.isRegistered<DownloadsCubit>() ? sl<DownloadsCubit>() : null);
+    final resolvedSettingsCubit =
+        settingsCubit ??
+        (sl.isRegistered<SettingsCubit>() ? sl<SettingsCubit>() : null);
     final resolvedOfflineStorage =
         offlineStorage ??
         (sl.isRegistered<OfflineMediaStorage>()
@@ -145,6 +153,8 @@ class BoycottAppScope extends StatelessWidget {
           BlocProvider<AnalyticsCubit>.value(value: resolvedAnalyticsCubit),
         if (resolvedDownloadsCubit != null)
           BlocProvider<DownloadsCubit>.value(value: resolvedDownloadsCubit),
+        if (resolvedSettingsCubit != null)
+          BlocProvider<SettingsCubit>.value(value: resolvedSettingsCubit),
         BlocProvider<PlayIndex>(create: (BuildContext context) => PlayIndex()),
         BlocProvider<ActiveColor>(
           create: (BuildContext context) => ActiveColor(),
@@ -193,6 +203,7 @@ class _MyAppState extends State<MyApp> {
   StreamSubscription<PlayerState>? _legacyPlayerSub;
   StreamSubscription<playback.PlayerState>? _playerBlocSub;
   StreamSubscription<LyricsState>? _lyricsCubitSub;
+  StreamSubscription<SettingsState>? _settingsCubitSub;
 
   @override
   void initState() {
@@ -245,6 +256,50 @@ class _MyAppState extends State<MyApp> {
         }
       });
     }
+
+    SettingsCubit? settingsCubit;
+    try {
+      settingsCubit = context.read<SettingsCubit>();
+    } catch (_) {}
+
+    if (settingsCubit != null) {
+      _syncLegacyAppearanceFromSettings(settingsCubit.state);
+      _settingsCubitSub = settingsCubit.stream.listen((settingsState) {
+        if (mounted) {
+          _syncLegacyAppearanceFromSettings(settingsState);
+        }
+      });
+    }
+  }
+
+  void _syncLegacyAppearanceFromSettings(SettingsState state) {
+    if (state.status != SettingsStatus.loaded && !state.isSaving) {
+      return;
+    }
+
+    final apptheam = context.read<Apptheam>();
+    final themePref = state.preferences.theme;
+    if (themePref != null) {
+      final targetDark = switch (themePref.wireValue) {
+        'dark' => true,
+        'light' => false,
+        _ =>
+          WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+              Brightness.dark,
+      };
+      if (apptheam.state != targetDark) {
+        apptheam.darkmode(targetDark);
+      }
+    }
+
+    final accentName = state.preferences.settingsData?.accentColor;
+    if (accentName != null) {
+      final activeColor = context.read<ActiveColor>();
+      final targetArgb = AccentColorMapper.toArgb(accentName);
+      if (activeColor.state != targetArgb) {
+        activeColor.activeColor(targetArgb);
+      }
+    }
   }
 
   void _syncLegacyCubitsFromPlayerState(playback.PlayerState state) {
@@ -277,6 +332,7 @@ class _MyAppState extends State<MyApp> {
     _legacyPlayerSub?.cancel();
     _playerBlocSub?.cancel();
     _lyricsCubitSub?.cancel();
+    _settingsCubitSub?.cancel();
     if (_ownsPlayer) {
       _player.dispose();
     }

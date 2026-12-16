@@ -1,0 +1,1337 @@
+import 'package:boycott_subscription/Bloc/bloc_model.dart';
+import 'package:boycott_subscription/core/platform/platform_capabilities.dart';
+import 'package:boycott_subscription/features/account/models/user_preferences.dart';
+import 'package:boycott_subscription/features/auth/cubit/auth_cubit.dart';
+import 'package:boycott_subscription/features/auth/cubit/auth_state.dart';
+import 'package:boycott_subscription/features/history/cubit/history_cubit.dart';
+import 'package:boycott_subscription/features/settings/cubit/settings_cubit.dart';
+import 'package:boycott_subscription/features/settings/cubit/settings_state.dart';
+import 'package:boycott_subscription/features/settings/models/accent_color_mapper.dart';
+import 'package:boycott_subscription/Ui/account_page.dart';
+import 'package:boycott_subscription/Ui/support_report_page.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:just_audio/just_audio.dart';
+import 'package:material_ui/material_ui.dart';
+
+const Color _bgDark = Color(0xff121212);
+const Color _cardDark = Color(0xff1e1e1e);
+
+T? _maybeRead<T>(BuildContext context) {
+  try {
+    return context.read<T>();
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Comprehensive Settings and Preferences screen for Boycott Sub.
+class SettingsPage extends StatefulWidget {
+  const SettingsPage({
+    super.key,
+    this.player,
+    this.settingsCubit,
+    this.authCubit,
+    this.capabilities,
+  });
+
+  final AudioPlayer? player;
+  final SettingsCubit? settingsCubit;
+  final AuthCubit? authCubit;
+  final PlatformCapabilities? capabilities;
+
+  @override
+  State<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends State<SettingsPage> {
+  SettingsCubit? get _settingsCubit =>
+      widget.settingsCubit ?? _maybeRead<SettingsCubit>(context);
+
+  AuthCubit? get _authCubit =>
+      widget.authCubit ?? _maybeRead<AuthCubit>(context);
+
+  PlatformCapabilities get _capabilities =>
+      widget.capabilities ?? PlatformCapabilities.current();
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocBuilder<ActiveColor, int>(
+      builder: (context, activeColor) {
+        final color = Color(activeColor);
+        return BlocBuilder<Apptheam, bool>(
+          builder: (context, isDark) {
+            final cubit = _settingsCubit;
+            return Scaffold(
+              backgroundColor: isDark ? _bgDark : Colors.white,
+              appBar: AppBar(
+                backgroundColor: isDark ? _bgDark : Colors.white,
+                elevation: 0,
+                title: Text(
+                  'Settings & Preferences',
+                  style: TextStyle(
+                    color: color,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 20,
+                  ),
+                ),
+                leading: IconButton(
+                  icon: Icon(Icons.arrow_back, color: color),
+                  onPressed: () => Navigator.maybePop(context),
+                ),
+              ),
+              body: cubit == null
+                  ? const Center(
+                      child: Text(
+                        'Settings service not available.',
+                        style: TextStyle(color: Colors.grey),
+                      ),
+                    )
+                  : BlocConsumer<SettingsCubit, SettingsState>(
+                      bloc: cubit,
+                      listener: (context, state) {
+                        if (state.failure != null) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(state.failure!.message),
+                              backgroundColor: Colors.redAccent,
+                            ),
+                          );
+                        }
+                        if (state.status == SettingsStatus.loaded ||
+                            state.isSaving) {
+                          final apptheam = _maybeRead<Apptheam>(context);
+                          final themePref = state.preferences.theme;
+                          if (apptheam != null && themePref != null) {
+                            final targetDark = switch (themePref.wireValue) {
+                              'dark' => true,
+                              'light' => false,
+                              _ =>
+                                WidgetsBinding
+                                        .instance
+                                        .platformDispatcher
+                                        .platformBrightness ==
+                                    Brightness.dark,
+                            };
+                            if (apptheam.state != targetDark) {
+                              apptheam.darkmode(targetDark);
+                            }
+                          }
+                          final activeColorCubit = _maybeRead<ActiveColor>(
+                            context,
+                          );
+                          final accentName =
+                              state.preferences.settingsData?.accentColor;
+                          if (activeColorCubit != null && accentName != null) {
+                            final targetArgb = AccentColorMapper.toArgb(
+                              accentName,
+                            );
+                            if (activeColorCubit.state != targetArgb) {
+                              activeColorCubit.activeColor(targetArgb);
+                            }
+                          }
+                        }
+                      },
+                      builder: (context, state) {
+                        return ListView(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 16,
+                          ),
+                          children: [
+                            _buildAccountHeader(context, isDark, color),
+                            const SizedBox(height: 20),
+                            _buildAppearanceSection(
+                              context,
+                              state,
+                              isDark,
+                              color,
+                              cubit,
+                            ),
+                            const SizedBox(height: 20),
+                            _buildAudioPlaybackSection(
+                              context,
+                              state,
+                              isDark,
+                              color,
+                              cubit,
+                            ),
+                            const SizedBox(height: 20),
+                            _buildPrivacySection(
+                              context,
+                              state,
+                              isDark,
+                              color,
+                              cubit,
+                            ),
+                            const SizedBox(height: 20),
+                            _buildDisplaySection(
+                              context,
+                              state,
+                              isDark,
+                              color,
+                              cubit,
+                            ),
+                            const SizedBox(height: 20),
+                            _buildSupportSection(context, isDark, color),
+                            const SizedBox(height: 24),
+                            _buildResetSection(context, state, isDark, cubit),
+                            const SizedBox(height: 40),
+                          ],
+                        );
+                      },
+                    ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildAccountHeader(BuildContext context, bool isDark, Color color) {
+    final cardBg = isDark ? _cardDark : Colors.grey.shade100;
+    final textColor = isDark ? Colors.white : Colors.black87;
+    final subtextColor = isDark ? Colors.white70 : Colors.black54;
+    final authCubit = _authCubit;
+
+    return Card(
+      color: cardBg,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      elevation: 0,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => AccountPage(authCubit: authCubit),
+            ),
+          );
+        },
+        child: Padding(
+          padding: const EdgeInsets.all(16.0),
+          child: Row(
+            children: [
+              CircleAvatar(
+                radius: 26,
+                backgroundColor: color.withValues(alpha: 0.2),
+                child: Icon(Icons.person, color: color, size: 28),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: authCubit == null
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Account & Profile',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
+                              color: textColor,
+                            ),
+                          ),
+                          Text(
+                            'Manage your account',
+                            style: TextStyle(fontSize: 13, color: subtextColor),
+                          ),
+                        ],
+                      )
+                    : BlocBuilder<AuthCubit, AuthState>(
+                        bloc: authCubit,
+                        builder: (context, authState) {
+                          final user = authState.user;
+                          if (user != null) {
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  user.displayName ?? user.email,
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 16,
+                                    color: textColor,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  user.email,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: subtextColor,
+                                  ),
+                                ),
+                              ],
+                            );
+                          }
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Not Signed In',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 16,
+                                  color: textColor,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                'Tap to view account details',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: subtextColor,
+                                ),
+                              ),
+                            ],
+                          );
+                        },
+                      ),
+              ),
+              Icon(Icons.chevron_right, color: subtextColor),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSectionHeader(String title, Color color) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 4, bottom: 8),
+      child: Text(
+        title.toUpperCase(),
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.bold,
+          letterSpacing: 1.2,
+          color: color,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAppearanceSection(
+    BuildContext context,
+    SettingsState state,
+    bool isDark,
+    Color color,
+    SettingsCubit cubit,
+  ) {
+    final cardBg = isDark ? _cardDark : Colors.grey.shade100;
+    final textColor = isDark ? Colors.white : Colors.black87;
+    final currentTheme = state.theme;
+    final currentAccent = state.accentColor;
+    final currentDensity = state.layoutDensity;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildSectionHeader('Appearance & Theme', color),
+        Card(
+          color: cardBg,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          elevation: 0,
+          child: Column(
+            children: [
+              ListTile(
+                title: Text(
+                  'Theme Mode',
+                  style: TextStyle(
+                    color: textColor,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                subtitle: Text(
+                  switch (currentTheme) {
+                    ThemePreference.dark => 'Dark Theme',
+                    ThemePreference.light => 'Light Theme',
+                    ThemePreference.system => 'Follow System Mode',
+                  },
+                  style: TextStyle(
+                    color: isDark ? Colors.white70 : Colors.black54,
+                    fontSize: 13,
+                  ),
+                ),
+                trailing: DropdownButton<ThemePreference>(
+                  value: currentTheme,
+                  dropdownColor: isDark ? _cardDark : Colors.white,
+                  underline: const SizedBox.shrink(),
+                  items: const [
+                    DropdownMenuItem(
+                      value: ThemePreference.dark,
+                      child: Text('Dark'),
+                    ),
+                    DropdownMenuItem(
+                      value: ThemePreference.light,
+                      child: Text('Light'),
+                    ),
+                    DropdownMenuItem(
+                      value: ThemePreference.system,
+                      child: Text('System'),
+                    ),
+                  ],
+                  onChanged: (theme) {
+                    if (theme != null) {
+                      cubit.updatePreferences(
+                        UpdatePreferencesRequest(theme: theme),
+                      );
+                    }
+                  },
+                ),
+              ),
+              Divider(
+                height: 1,
+                indent: 16,
+                endIndent: 16,
+                color: isDark ? Colors.white12 : Colors.black12,
+              ),
+              Padding(
+                padding: const EdgeInsets.all(16.0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Accent Color',
+                          style: TextStyle(
+                            color: textColor,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Text(
+                          currentAccent.toUpperCase(),
+                          style: TextStyle(
+                            color: AccentColorMapper.toColor(currentAccent),
+                            fontWeight: FontWeight.bold,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
+                      children: AccentColorMapper.availablePresets.map((
+                        preset,
+                      ) {
+                        final presetColor = AccentColorMapper.toColor(preset);
+                        final isSelected =
+                            currentAccent.toLowerCase() == preset.toLowerCase();
+                        return GestureDetector(
+                          onTap: () {
+                            cubit.updatePreferences(
+                              UpdatePreferencesRequest(
+                                settingsData: SettingsData(accentColor: preset),
+                              ),
+                            );
+                          },
+                          child: Container(
+                            width: 38,
+                            height: 38,
+                            decoration: BoxDecoration(
+                              color: presetColor,
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: isSelected
+                                    ? Colors.white
+                                    : Colors.transparent,
+                                width: 3,
+                              ),
+                              boxShadow: isSelected
+                                  ? [
+                                      BoxShadow(
+                                        color: presetColor.withValues(
+                                          alpha: 0.5,
+                                        ),
+                                        blurRadius: 8,
+                                        spreadRadius: 2,
+                                      ),
+                                    ]
+                                  : null,
+                            ),
+                            child: isSelected
+                                ? const Icon(
+                                    Icons.check,
+                                    size: 20,
+                                    color: Colors.white,
+                                  )
+                                : null,
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ],
+                ),
+              ),
+              Divider(
+                height: 1,
+                indent: 16,
+                endIndent: 16,
+                color: isDark ? Colors.white12 : Colors.black12,
+              ),
+              ListTile(
+                title: Text(
+                  'Layout Density',
+                  style: TextStyle(
+                    color: textColor,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                subtitle: Text(
+                  currentDensity == 'compact'
+                      ? 'Compact spacing'
+                      : 'Comfortable spacing',
+                  style: TextStyle(
+                    color: isDark ? Colors.white70 : Colors.black54,
+                    fontSize: 13,
+                  ),
+                ),
+                trailing: DropdownButton<String>(
+                  value: currentDensity == 'compact'
+                      ? 'compact'
+                      : 'comfortable',
+                  dropdownColor: isDark ? _cardDark : Colors.white,
+                  underline: const SizedBox.shrink(),
+                  items: const [
+                    DropdownMenuItem(
+                      value: 'comfortable',
+                      child: Text('Comfortable'),
+                    ),
+                    DropdownMenuItem(value: 'compact', child: Text('Compact')),
+                  ],
+                  onChanged: (density) {
+                    if (density != null) {
+                      cubit.updatePreferences(
+                        UpdatePreferencesRequest(
+                          settingsData: SettingsData(layoutDensity: density),
+                        ),
+                      );
+                    }
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildAudioPlaybackSection(
+    BuildContext context,
+    SettingsState state,
+    bool isDark,
+    Color color,
+    SettingsCubit cubit,
+  ) {
+    final cardBg = isDark ? _cardDark : Colors.grey.shade100;
+    final textColor = isDark ? Colors.white : Colors.black87;
+    final subtextColor = isDark ? Colors.white70 : Colors.black54;
+
+    final streamingQuality = state.playbackQuality;
+    final downloadQuality = state.downloadQuality;
+    final smartQueue = state.smartQueueEnabled;
+    final autoplay = state.autoplaySimilar;
+    final discoveryBalance = state.discoveryBalance;
+
+    final crossfadeSec = state.crossfadeSeconds;
+    final skipSilence = state.skipSilence;
+    final eqPreset = state.eqPreset;
+
+    final supportsCrossfade = _capabilities.supportsCrossfade;
+    final supportsSkipSilence = _capabilities.supportsSkipSilence;
+    final supportsEqualizer = _capabilities.supportsEqualizer;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildSectionHeader('Audio & Playback', color),
+        Card(
+          color: cardBg,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          elevation: 0,
+          child: Column(
+            children: [
+              ListTile(
+                title: Text(
+                  'Streaming Quality',
+                  style: TextStyle(
+                    color: textColor,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                subtitle: Text(switch (streamingQuality) {
+                  PlaybackQuality.auto => 'Auto (adaptive)',
+                  PlaybackQuality.kbps96 => '96 kbps (Data saver)',
+                  PlaybackQuality.kbps160 => '160 kbps (Standard)',
+                  PlaybackQuality.kbps320 => '320 kbps (High fidelity)',
+                }, style: TextStyle(color: subtextColor, fontSize: 13)),
+                trailing: DropdownButton<PlaybackQuality>(
+                  value: streamingQuality,
+                  dropdownColor: isDark ? _cardDark : Colors.white,
+                  underline: const SizedBox.shrink(),
+                  items: const [
+                    DropdownMenuItem(
+                      value: PlaybackQuality.auto,
+                      child: Text('Auto'),
+                    ),
+                    DropdownMenuItem(
+                      value: PlaybackQuality.kbps96,
+                      child: Text('96k'),
+                    ),
+                    DropdownMenuItem(
+                      value: PlaybackQuality.kbps160,
+                      child: Text('160k'),
+                    ),
+                    DropdownMenuItem(
+                      value: PlaybackQuality.kbps320,
+                      child: Text('320k'),
+                    ),
+                  ],
+                  onChanged: (quality) {
+                    if (quality != null) {
+                      cubit.updatePreferences(
+                        UpdatePreferencesRequest(playbackQuality: quality),
+                      );
+                    }
+                  },
+                ),
+              ),
+              Divider(
+                height: 1,
+                indent: 16,
+                endIndent: 16,
+                color: isDark ? Colors.white12 : Colors.black12,
+              ),
+              ListTile(
+                title: Text(
+                  'Download Quality',
+                  style: TextStyle(
+                    color: textColor,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                subtitle: Text(switch (downloadQuality) {
+                  PlaybackQuality.auto => 'Standard',
+                  PlaybackQuality.kbps96 => '96 kbps (Compact size)',
+                  PlaybackQuality.kbps160 => '160 kbps (Standard quality)',
+                  PlaybackQuality.kbps320 => '320 kbps (Highest quality)',
+                }, style: TextStyle(color: subtextColor, fontSize: 13)),
+                trailing: DropdownButton<PlaybackQuality>(
+                  value: downloadQuality,
+                  dropdownColor: isDark ? _cardDark : Colors.white,
+                  underline: const SizedBox.shrink(),
+                  items: const [
+                    DropdownMenuItem(
+                      value: PlaybackQuality.kbps96,
+                      child: Text('96k'),
+                    ),
+                    DropdownMenuItem(
+                      value: PlaybackQuality.kbps160,
+                      child: Text('160k'),
+                    ),
+                    DropdownMenuItem(
+                      value: PlaybackQuality.kbps320,
+                      child: Text('320k'),
+                    ),
+                  ],
+                  onChanged: (quality) {
+                    if (quality != null) {
+                      cubit.updatePreferences(
+                        UpdatePreferencesRequest(
+                          settingsData: SettingsData(downloadQuality: quality),
+                        ),
+                      );
+                    }
+                  },
+                ),
+              ),
+              Divider(
+                height: 1,
+                indent: 16,
+                endIndent: 16,
+                color: isDark ? Colors.white12 : Colors.black12,
+              ),
+              SwitchListTile(
+                title: Text(
+                  'Smart Queue',
+                  style: TextStyle(
+                    color: textColor,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                subtitle: Text(
+                  'Intelligently mix upcoming tracks based on your tastes',
+                  style: TextStyle(color: subtextColor, fontSize: 13),
+                ),
+                activeThumbColor: color,
+                value: smartQueue,
+                onChanged: (val) {
+                  cubit.updatePreferences(
+                    UpdatePreferencesRequest(
+                      settingsData: SettingsData(smartQueueEnabled: val),
+                    ),
+                  );
+                },
+              ),
+              Divider(
+                height: 1,
+                indent: 16,
+                endIndent: 16,
+                color: isDark ? Colors.white12 : Colors.black12,
+              ),
+              SwitchListTile(
+                title: Text(
+                  'Autoplay Similar Tracks',
+                  style: TextStyle(
+                    color: textColor,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                subtitle: Text(
+                  'Keep the music going when queue ends',
+                  style: TextStyle(color: subtextColor, fontSize: 13),
+                ),
+                activeThumbColor: color,
+                value: autoplay,
+                onChanged: (val) {
+                  cubit.updatePreferences(
+                    UpdatePreferencesRequest(
+                      settingsData: SettingsData(autoplaySimilar: val),
+                    ),
+                  );
+                },
+              ),
+              Divider(
+                height: 1,
+                indent: 16,
+                endIndent: 16,
+                color: isDark ? Colors.white12 : Colors.black12,
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Discovery Balance',
+                          style: TextStyle(
+                            color: textColor,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Text(
+                          '$discoveryBalance%',
+                          style: TextStyle(
+                            color: color,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '0: Familiar Favorites  •  50: Balanced  •  100: Adventurous',
+                      style: TextStyle(color: subtextColor, fontSize: 12),
+                    ),
+                    Slider(
+                      value: discoveryBalance.toDouble().clamp(0.0, 100.0),
+                      min: 0,
+                      max: 100,
+                      divisions: 10,
+                      activeColor: color,
+                      onChanged: (newVal) {
+                        cubit.updatePreferences(
+                          UpdatePreferencesRequest(
+                            settingsData: SettingsData(
+                              discoveryBalance: newVal.toInt(),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ),
+
+              // Gated DSP Features
+              Divider(
+                height: 1,
+                indent: 16,
+                endIndent: 16,
+                color: isDark ? Colors.white12 : Colors.black12,
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Row(
+                          children: [
+                            Text(
+                              'Audio Crossfade',
+                              style: TextStyle(
+                                color: supportsCrossfade
+                                    ? textColor
+                                    : Colors.grey,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            if (!supportsCrossfade) ...[
+                              const SizedBox(width: 8),
+                              _buildCapabilityBadge(
+                                _capabilities.isWeb
+                                    ? 'Unavailable on Web'
+                                    : 'Mobile only',
+                              ),
+                            ],
+                          ],
+                        ),
+                        Text(
+                          supportsCrossfade
+                              ? (crossfadeSec > 0 ? '${crossfadeSec}s' : 'Off')
+                              : 'N/A',
+                          style: TextStyle(
+                            color: supportsCrossfade ? color : Colors.grey,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (supportsCrossfade)
+                      Slider(
+                        value: crossfadeSec.toDouble().clamp(0.0, 15.0),
+                        min: 0,
+                        max: 15,
+                        divisions: 15,
+                        activeColor: color,
+                        onChanged: (newVal) {
+                          cubit.updatePreferences(
+                            UpdatePreferencesRequest(
+                              settingsData: SettingsData(
+                                crossfadeSeconds: newVal.toInt(),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                  ],
+                ),
+              ),
+              Divider(
+                height: 1,
+                indent: 16,
+                endIndent: 16,
+                color: isDark ? Colors.white12 : Colors.black12,
+              ),
+              SwitchListTile(
+                title: Row(
+                  children: [
+                    Text(
+                      'Skip Silence',
+                      style: TextStyle(
+                        color: supportsSkipSilence ? textColor : Colors.grey,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    if (!supportsSkipSilence) ...[
+                      const SizedBox(width: 8),
+                      _buildCapabilityBadge(
+                        _capabilities.isWeb
+                            ? 'Unavailable on Web'
+                            : 'Mobile only',
+                      ),
+                    ],
+                  ],
+                ),
+                subtitle: Text(
+                  'Skip dead air and quiet segments',
+                  style: TextStyle(color: subtextColor, fontSize: 13),
+                ),
+                activeThumbColor: color,
+                value: supportsSkipSilence ? skipSilence : false,
+                onChanged: supportsSkipSilence
+                    ? (val) {
+                        cubit.updatePreferences(
+                          UpdatePreferencesRequest(
+                            settingsData: SettingsData(skipSilence: val),
+                          ),
+                        );
+                      }
+                    : null,
+              ),
+              Divider(
+                height: 1,
+                indent: 16,
+                endIndent: 16,
+                color: isDark ? Colors.white12 : Colors.black12,
+              ),
+              ListTile(
+                title: Row(
+                  children: [
+                    Text(
+                      'Equalizer Preset',
+                      style: TextStyle(
+                        color: supportsEqualizer ? textColor : Colors.grey,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    if (!supportsEqualizer) ...[
+                      const SizedBox(width: 8),
+                      _buildCapabilityBadge(
+                        _capabilities.isWeb
+                            ? 'Native DSP unavailable on Web'
+                            : 'Android hardware EQ only',
+                      ),
+                    ],
+                  ],
+                ),
+                subtitle: Text(
+                  supportsEqualizer
+                      ? eqPreset.toUpperCase()
+                      : 'Hardware EQ not available on this platform',
+                  style: TextStyle(color: subtextColor, fontSize: 13),
+                ),
+                trailing: supportsEqualizer
+                    ? DropdownButton<String>(
+                        value:
+                            const [
+                              'flat',
+                              'rock',
+                              'pop',
+                              'jazz',
+                              'classical',
+                              'bass_boost',
+                              'vocal',
+                            ].contains(eqPreset)
+                            ? eqPreset
+                            : 'flat',
+                        dropdownColor: isDark ? _cardDark : Colors.white,
+                        underline: const SizedBox.shrink(),
+                        items: const [
+                          DropdownMenuItem(value: 'flat', child: Text('Flat')),
+                          DropdownMenuItem(value: 'rock', child: Text('Rock')),
+                          DropdownMenuItem(value: 'pop', child: Text('Pop')),
+                          DropdownMenuItem(value: 'jazz', child: Text('Jazz')),
+                          DropdownMenuItem(
+                            value: 'classical',
+                            child: Text('Classical'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'bass_boost',
+                            child: Text('Bass Boost'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'vocal',
+                            child: Text('Vocal'),
+                          ),
+                        ],
+                        onChanged: (preset) {
+                          if (preset != null) {
+                            cubit.updatePreferences(
+                              UpdatePreferencesRequest(
+                                settingsData: SettingsData(eqPreset: preset),
+                              ),
+                            );
+                          }
+                        },
+                      )
+                    : null,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildCapabilityBadge(String text) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: Colors.grey.withValues(alpha: 0.2),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Text(
+        text,
+        style: const TextStyle(
+          fontSize: 10,
+          color: Colors.grey,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPrivacySection(
+    BuildContext context,
+    SettingsState state,
+    bool isDark,
+    Color color,
+    SettingsCubit cubit,
+  ) {
+    final cardBg = isDark ? _cardDark : Colors.grey.shade100;
+    final textColor = isDark ? Colors.white : Colors.black87;
+    final subtextColor = isDark ? Colors.white70 : Colors.black54;
+
+    final privateMode = state.privateListeningMode;
+    final recordHistory = state.recordListeningHistory;
+    final personalize = state.personalizeRecommendations;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildSectionHeader('Privacy & History', color),
+        Card(
+          color: cardBg,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          elevation: 0,
+          child: Column(
+            children: [
+              SwitchListTile(
+                title: Text(
+                  'Private Listening Mode',
+                  style: TextStyle(
+                    color: textColor,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                subtitle: Text(
+                  'Temporary sessions are not recorded or used for recommendations',
+                  style: TextStyle(color: subtextColor, fontSize: 13),
+                ),
+                activeThumbColor: color,
+                value: privateMode,
+                onChanged: (val) {
+                  cubit.updatePreferences(
+                    UpdatePreferencesRequest(
+                      settingsData: SettingsData(privateListeningMode: val),
+                    ),
+                  );
+                },
+              ),
+              Divider(
+                height: 1,
+                indent: 16,
+                endIndent: 16,
+                color: isDark ? Colors.white12 : Colors.black12,
+              ),
+              SwitchListTile(
+                title: Text(
+                  'Record Listening History',
+                  style: TextStyle(
+                    color: textColor,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                subtitle: Text(
+                  'Save recently played tracks in your account history',
+                  style: TextStyle(color: subtextColor, fontSize: 13),
+                ),
+                activeThumbColor: color,
+                value: recordHistory,
+                onChanged: (val) {
+                  cubit.updatePreferences(
+                    UpdatePreferencesRequest(
+                      settingsData: SettingsData(recordListeningHistory: val),
+                    ),
+                  );
+                },
+              ),
+              Divider(
+                height: 1,
+                indent: 16,
+                endIndent: 16,
+                color: isDark ? Colors.white12 : Colors.black12,
+              ),
+              SwitchListTile(
+                title: Text(
+                  'Personalize Recommendations',
+                  style: TextStyle(
+                    color: textColor,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                subtitle: Text(
+                  'Generate smart mixes tailored to your listening taste',
+                  style: TextStyle(color: subtextColor, fontSize: 13),
+                ),
+                activeThumbColor: color,
+                value: personalize,
+                onChanged: (val) {
+                  cubit.updatePreferences(
+                    UpdatePreferencesRequest(
+                      settingsData: SettingsData(
+                        personalizeRecommendations: val,
+                      ),
+                    ),
+                  );
+                },
+              ),
+              Divider(
+                height: 1,
+                indent: 16,
+                endIndent: 16,
+                color: isDark ? Colors.white12 : Colors.black12,
+              ),
+              ListTile(
+                leading: const Icon(
+                  Icons.delete_sweep,
+                  color: Colors.redAccent,
+                ),
+                title: const Text(
+                  'Clear Listening History',
+                  style: TextStyle(
+                    color: Colors.redAccent,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                subtitle: Text(
+                  'Remove all stored plays from your listening history',
+                  style: TextStyle(color: subtextColor, fontSize: 13),
+                ),
+                onTap: () => _confirmClearHistory(context),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  void _confirmClearHistory(BuildContext context) {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text('Clear Listening History'),
+          content: const Text(
+            'Are you sure you want to clear your listening history? This will remove all previously recorded playback entries.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.redAccent,
+              ),
+              onPressed: () {
+                Navigator.pop(dialogContext);
+                final historyCubit = _maybeRead<HistoryCubit>(context);
+                historyCubit?.clearHistory();
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Listening history cleared.'),
+                    duration: Duration(seconds: 2),
+                  ),
+                );
+              },
+              child: const Text('Clear History'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildDisplaySection(
+    BuildContext context,
+    SettingsState state,
+    bool isDark,
+    Color color,
+    SettingsCubit cubit,
+  ) {
+    final cardBg = isDark ? _cardDark : Colors.grey.shade100;
+    final textColor = isDark ? Colors.white : Colors.black87;
+    final subtextColor = isDark ? Colors.white70 : Colors.black54;
+
+    final showLyrics = state.showLyrics;
+    final showVisualizers = state.showVisualizers;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildSectionHeader('Display Options', color),
+        Card(
+          color: cardBg,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          elevation: 0,
+          child: Column(
+            children: [
+              SwitchListTile(
+                title: Text(
+                  'Synchronized Lyrics',
+                  style: TextStyle(
+                    color: textColor,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                subtitle: Text(
+                  'Display synced or plain lyrics during playback',
+                  style: TextStyle(color: subtextColor, fontSize: 13),
+                ),
+                activeThumbColor: color,
+                value: showLyrics,
+                onChanged: (val) {
+                  cubit.updatePreferences(
+                    UpdatePreferencesRequest(
+                      settingsData: SettingsData(showLyrics: val),
+                    ),
+                  );
+                },
+              ),
+              Divider(
+                height: 1,
+                indent: 16,
+                endIndent: 16,
+                color: isDark ? Colors.white12 : Colors.black12,
+              ),
+              SwitchListTile(
+                title: Text(
+                  'Audio Visualizers',
+                  style: TextStyle(
+                    color: textColor,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                subtitle: Text(
+                  'Show animated waveform/visualizer effects on player screens',
+                  style: TextStyle(color: subtextColor, fontSize: 13),
+                ),
+                activeThumbColor: color,
+                value: showVisualizers,
+                onChanged: (val) {
+                  cubit.updatePreferences(
+                    UpdatePreferencesRequest(
+                      settingsData: SettingsData(showVisualizers: val),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSupportSection(BuildContext context, bool isDark, Color color) {
+    final cardBg = isDark ? _cardDark : Colors.grey.shade100;
+    final textColor = isDark ? Colors.white : Colors.black87;
+    final subtextColor = isDark ? Colors.white70 : Colors.black54;
+    final cubit = _settingsCubit;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildSectionHeader('Help & Support', color),
+        Card(
+          color: cardBg,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          elevation: 0,
+          child: ListTile(
+            leading: Icon(Icons.help_outline, color: color),
+            title: Text(
+              'Report a Problem / Send Feedback',
+              style: TextStyle(color: textColor, fontWeight: FontWeight.w600),
+            ),
+            subtitle: Text(
+              'Submit bugs, playback issues, or feature requests',
+              style: TextStyle(color: subtextColor, fontSize: 13),
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => SupportReportPage(settingsCubit: cubit),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildResetSection(
+    BuildContext context,
+    SettingsState state,
+    bool isDark,
+    SettingsCubit cubit,
+  ) {
+    return Center(
+      child: state.isResetting
+          ? const CircularProgressIndicator()
+          : OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.grey,
+                side: BorderSide(
+                  color: isDark ? Colors.white24 : Colors.black26,
+                ),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 12,
+                ),
+              ),
+              onPressed: () => _confirmResetPreferences(context, cubit),
+              icon: const Icon(Icons.restore, size: 18),
+              label: const Text('Reset Preferences to Defaults'),
+            ),
+    );
+  }
+
+  void _confirmResetPreferences(BuildContext context, SettingsCubit cubit) {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text('Reset Preferences?'),
+          content: const Text(
+            'This will reset your audio quality, theme, accent color, and playback settings back to server defaults.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                Navigator.pop(dialogContext);
+                cubit.resetPreferences();
+              },
+              child: const Text('Reset'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}

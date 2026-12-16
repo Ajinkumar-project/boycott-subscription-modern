@@ -10,6 +10,7 @@ import 'package:boycott_subscription/core/network/auth_api_service.dart';
 import 'package:boycott_subscription/core/network/models/auth_models.dart';
 import 'package:boycott_subscription/core/platform/platform_capabilities.dart';
 import 'package:boycott_subscription/core/storage/auth_session_storage.dart';
+import 'package:boycott_subscription/features/account/models/user_preferences.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_cubit.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_state.dart';
 import 'package:boycott_subscription/features/auth/models/auth_operation.dart';
@@ -60,6 +61,7 @@ class _FakeAuthApiService implements AuthApiService {
   int hydrateCalls = 0;
   int logoutCalls = 0;
   int getMeCalls = 0;
+  int updateMeCalls = 0;
   int changePasswordCalls = 0;
 
   bool localSessionCleared = false;
@@ -83,6 +85,13 @@ class _FakeAuthApiService implements AuthApiService {
   Future<bool> Function({CancelToken? cancelToken})? onHydrate;
   Future<void> Function({CancelToken? cancelToken})? onLogout;
   Future<UserProfile> Function({CancelToken? cancelToken})? onGetMe;
+  Future<UserProfile> Function({
+    String? email,
+    String? displayName,
+    String? avatarUrl,
+    CancelToken? cancelToken,
+  })?
+  onUpdateMe;
   Future<void> Function({
     required String currentPassword,
     required String newPassword,
@@ -151,7 +160,15 @@ class _FakeAuthApiService implements AuthApiService {
     String? displayName,
     String? avatarUrl,
     CancelToken? cancelToken,
-  }) => throw UnimplementedError();
+  }) {
+    updateMeCalls++;
+    return onUpdateMe!(
+      email: email,
+      displayName: displayName,
+      avatarUrl: avatarUrl,
+      cancelToken: cancelToken,
+    );
+  }
 
   @override
   Future<void> changePassword({
@@ -1172,5 +1189,103 @@ void main() {
       expect(cubit.isClosed, isTrue);
       expect(cubit.state, isNot(isA<AuthAuthenticated>()));
     });
+
+    test('updateProfile validates email and updates user profile', () async {
+      final fake = _FakeAuthApiService();
+      fake.onLogin = ({required email, required password, cancelToken}) async =>
+          AuthSessionResponse(
+            tokens: const AuthTokens(accessToken: 'jwt'),
+            user: _sampleUser(),
+          );
+      fake.onUpdateMe = ({email, displayName, avatarUrl, cancelToken}) async =>
+          _sampleUser(
+            email: email ?? 'fan@example.com',
+            displayName: displayName ?? 'Music Fan',
+          );
+
+      final cubit = AuthCubit(authApiService: fake);
+
+      // Unauthenticated guard
+      await cubit.updateProfile(displayName: 'New Name');
+      expect(fake.updateMeCalls, 0);
+      expect(cubit.state, isA<AuthUnauthenticated>());
+
+      // Sign in
+      await cubit.login(email: 'fan@example.com', password: 'Password123!');
+
+      // Invalid email validation
+      await cubit.updateProfile(email: 'not-an-email');
+      expect(fake.updateMeCalls, 0);
+      expect(cubit.state, isA<AuthAuthenticated>());
+      expect(cubit.state.failure, isA<ValidationFailure>());
+
+      // Success
+      await cubit.updateProfile(
+        displayName: 'Updated Fan',
+        email: 'updated@example.com',
+      );
+      expect(fake.updateMeCalls, 1);
+      expect(cubit.state, isA<AuthAuthenticated>());
+      expect(cubit.state.user?.displayName, 'Updated Fan');
+      expect(cubit.state.user?.email, 'updated@example.com');
+      expect(
+        (cubit.state as AuthAuthenticated).lastCompletedOperation,
+        AuthOperationType.updateProfile,
+      );
+
+      await cubit.close();
+    });
+
+    test(
+      'deleteAccount keeps session on invalid password and clears session on success',
+      () async {
+        final fake = _FakeAuthApiService()
+          ..onLogin =
+              ({required email, required password, cancelToken}) async =>
+                  AuthSessionResponse(
+                    tokens: const AuthTokens(accessToken: 'jwt'),
+                    user: _sampleUser(),
+                  );
+
+        var clearCalls = 0;
+        var deleteMode = 'wrong_password';
+        final cubit = AuthCubit(
+          authApiService: fake,
+          clearLocalSession: () async {
+            clearCalls++;
+          },
+          deleteAccountHandler: ({required password, cancelToken}) async {
+            if (deleteMode == 'wrong_password') {
+              throw const ValidationFailure(
+                message: 'Current password is incorrect.',
+                code: ApiErrorCodes.invalidPassword,
+                statusCode: 400,
+              );
+            }
+            return const DeleteAccountResponse(deleted: true);
+          },
+        );
+
+        await cubit.login(email: 'fan@example.com', password: 'Password123!');
+
+        // Wrong password keeps authenticated state and surfaces failure
+        await cubit.deleteAccount(password: 'wrong-pw');
+        expect(cubit.state, isA<AuthAuthenticated>());
+        expect(cubit.state.failure?.code, ApiErrorCodes.invalidPassword);
+        expect(clearCalls, 0);
+
+        // Correct password deletes account and transitions to unauthenticated
+        deleteMode = 'success';
+        await cubit.deleteAccount(password: 'Password123!');
+        expect(cubit.state, isA<AuthUnauthenticated>());
+        expect(
+          (cubit.state as AuthUnauthenticated).lastCompletedOperation,
+          AuthOperationType.deleteAccount,
+        );
+        expect(clearCalls, 1);
+
+        await cubit.close();
+      },
+    );
   });
 }

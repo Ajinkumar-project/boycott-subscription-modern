@@ -71,6 +71,15 @@ class PlatformCapabilities {
   bool get supportsHardwareEqualizer =>
       targetPlatform == AppTargetPlatform.android;
 
+  /// Hardware equalizer capability (Android only).
+  bool get supportsEqualizer => supportsHardwareEqualizer;
+
+  /// Native silence skipping capability (Android and iOS mobile only).
+  bool get supportsSkipSilence => isMobile;
+
+  /// Native audio crossfade capability (Android and iOS mobile only).
+  bool get supportsCrossfade => isMobile;
+
   /// Windows and Linux require a desktop media backend (`just_audio_media_kit`)
   /// for `just_audio` playback in later phases.
   bool get requiresDesktopAudioBackend =>

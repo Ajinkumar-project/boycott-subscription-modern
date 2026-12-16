@@ -15,6 +15,9 @@ void main() {
       expect(web.supportsMetadataGodTagging, isFalse);
       expect(web.supportsMobileBackgroundAudioPlugin, isFalse);
       expect(web.requiresDesktopAudioBackend, isFalse);
+      expect(web.supportsEqualizer, isFalse);
+      expect(web.supportsSkipSilence, isFalse);
+      expect(web.supportsCrossfade, isFalse);
     });
 
     test('models Android and iOS mobile capabilities accurately', () {
@@ -26,12 +29,18 @@ void main() {
       expect(android.isMobile, isTrue);
       expect(android.supportsMediaStoreExport, isTrue);
       expect(android.supportsHardwareEqualizer, isTrue);
+      expect(android.supportsEqualizer, isTrue);
+      expect(android.supportsSkipSilence, isTrue);
+      expect(android.supportsCrossfade, isTrue);
       expect(android.supportsMobileBackgroundAudioPlugin, isTrue);
       expect(android.supportsNativeSecureStorage, isTrue);
 
       expect(ios.isMobile, isTrue);
       expect(ios.supportsMediaStoreExport, isFalse);
       expect(ios.supportsHardwareEqualizer, isFalse);
+      expect(ios.supportsEqualizer, isFalse);
+      expect(ios.supportsSkipSilence, isTrue);
+      expect(ios.supportsCrossfade, isTrue);
       expect(ios.supportsMobileBackgroundAudioPlugin, isTrue);
       expect(ios.supportsNativeSecureStorage, isTrue);
     });

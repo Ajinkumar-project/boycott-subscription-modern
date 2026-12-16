@@ -9,6 +9,8 @@ enum AuthOperationType {
   logout,
   refreshProfile,
   changePassword,
+  updateProfile,
+  deleteAccount,
 }
 
 /// Client-side preflight validation for authentication forms before issuing

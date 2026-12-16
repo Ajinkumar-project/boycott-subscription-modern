@@ -33,6 +33,7 @@ import 'package:boycott_subscription/features/playlists/services/playlists_cache
 import 'package:boycott_subscription/features/recommendations/cubit/recommendations_cubit.dart';
 import 'package:boycott_subscription/features/recommendations/services/recommendations_cache_storage.dart';
 import 'package:boycott_subscription/features/search/cubit/search_cubit.dart';
+import 'package:boycott_subscription/features/settings/cubit/settings_cubit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:hive_flutter/adapters.dart';
 import 'package:just_audio/just_audio.dart';
@@ -129,6 +130,9 @@ Future<void> bootstrap({
   final resolvedDownloadsCubit = sl<DownloadsCubit>();
   unawaited(resolvedDownloadsCubit.loadOfflineLibrary(cleanupStaging: true));
 
+  final resolvedSettingsCubit = sl<SettingsCubit>();
+  unawaited(resolvedSettingsCubit.loadPreferences());
+
   final app = BoycottAppScope(
     songPipelineService: sl<SongPipelineService>(),
     authCubit: resolvedAuthCubit,
@@ -143,6 +147,7 @@ Future<void> bootstrap({
     smartQueueCubit: sl<SmartQueueCubit>(),
     analyticsCubit: sl<AnalyticsCubit>(),
     downloadsCubit: resolvedDownloadsCubit,
+    settingsCubit: resolvedSettingsCubit,
     offlineStorage: sl<OfflineMediaStorage>(),
     downloadCoordinator: sl<OfflineDownloadCoordinator>(),
     child: MyApp(player: sl<AudioPlayer>()),

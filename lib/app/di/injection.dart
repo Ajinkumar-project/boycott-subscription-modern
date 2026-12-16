@@ -52,6 +52,7 @@ import 'package:boycott_subscription/features/recommendations/repositories/recom
 import 'package:boycott_subscription/features/recommendations/services/recommendations_cache_storage.dart';
 import 'package:boycott_subscription/features/search/cubit/search_cubit.dart';
 import 'package:boycott_subscription/features/search/repositories/search_repository.dart';
+import 'package:boycott_subscription/features/settings/cubit/settings_cubit.dart';
 import 'package:dio/dio.dart';
 import 'package:just_audio/just_audio.dart';
 
@@ -224,6 +225,7 @@ Future<void> configureDependencies({
   SmartQueueCubit? smartQueueCubit,
   AnalyticsCubit? analyticsCubit,
   DownloadsCubit? downloadsCubit,
+  SettingsCubit? settingsCubit,
   SongPipelineService? songPipelineService,
 }) async {
   await sl.reset();
@@ -289,12 +291,22 @@ Future<void> configureDependencies({
   final resolvedAuthApiService =
       authApiService ?? AuthApiService(apiClient: resolvedApiClient);
   sl.registerSingleton<AuthApiService>(resolvedAuthApiService);
+
+  final resolvedAccountRepository =
+      accountRepository ??
+      BackendAccountRepository(
+        apiClient: resolvedApiClient,
+        authApiService: resolvedAuthApiService,
+      );
+  sl.registerSingleton<AccountRepository>(resolvedAccountRepository);
+
   sl.registerSingleton<AuthCubit>(
     authCubit ??
         AuthCubit(
           authApiService: resolvedAuthApiService,
           clearLocalSession:
               resolvedApiClient.refreshCoordinator.clearLocalSession,
+          deleteAccountHandler: resolvedAccountRepository.deleteAccount,
         ),
     onDispose: (cubit) => cubit.close(),
   );
@@ -302,13 +314,6 @@ Future<void> configureDependencies({
   // Module repositories sharing the single ApiClient and AuthApiService.
   sl.registerSingleton<HealthRepository>(
     healthRepository ?? BackendHealthRepository(apiClient: resolvedApiClient),
-  );
-  sl.registerSingleton<AccountRepository>(
-    accountRepository ??
-        BackendAccountRepository(
-          apiClient: resolvedApiClient,
-          authApiService: resolvedAuthApiService,
-        ),
   );
   sl.registerSingleton<HomeRepository>(
     homeRepository ?? BackendHomeRepository(apiClient: resolvedApiClient),
@@ -627,6 +632,24 @@ Future<void> configureDependencies({
         accountRepository: sl<AccountRepository>(),
         authCubit: sl<AuthCubit>(),
         playerBloc: sl<PlayerBloc>(),
+      ),
+      onDispose: (cubit) => cubit.close(),
+    );
+  }
+
+  if (settingsCubit != null) {
+    sl.registerSingleton<SettingsCubit>(
+      settingsCubit,
+      onDispose: (cubit) => cubit.close(),
+    );
+  } else {
+    sl.registerLazySingleton<SettingsCubit>(
+      () => SettingsCubit(
+        accountRepository: sl<AccountRepository>(),
+        preferencesStorage: sl.isRegistered<PreferencesStorage>()
+            ? sl<PreferencesStorage>()
+            : preferencesStorage,
+        authCubit: sl<AuthCubit>(),
       ),
       onDispose: (cubit) => cubit.close(),
     );
