@@ -138,6 +138,23 @@ jobs:
             fi
           done
 
+      - name: Generate Android APK checksum
+        if: success()
+        run: |
+          cd build/app/outputs/flutter-apk
+          sha256sum app-debug.apk > app-debug.apk.sha256
+
+      - name: Upload Android debug APK artifact
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: boycott-sub-android-debug-apk
+          path: |
+            build/app/outputs/flutter-apk/app-debug.apk
+            build/app/outputs/flutter-apk/app-debug.apk.sha256
+          if-no-files-found: error
+          retention-days: 30
+
   build_web:
     name: Build Web (Ubuntu)
     runs-on: ubuntu-latest
