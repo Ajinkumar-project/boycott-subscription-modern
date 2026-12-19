@@ -63,6 +63,12 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Set up Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+          cache-cleanup: on-success
+
       - name: Install pinned Flutter SDK (3.50.2)
         uses: subosito/flutter-action@v2
         with:
@@ -94,7 +100,43 @@ jobs:
           "$SDKMANAGER" --install "platforms;android-35" "platforms;android-36" "build-tools;35.0.0" "build-tools;36.0.0"
 
       - name: Build Android debug APK
-        run: flutter build apk --debug
+        shell: bash
+        run: |
+          set -euo pipefail
+          LOG_FILE="$(mktemp)"
+          trap 'rm -f "$LOG_FILE"' EXIT
+
+          MAX_ATTEMPTS=4
+          RETRY_DELAYS=(30 60 120)
+          TRANSIENT_PATTERN='(status code 429|HTTP 429|Too Many Requests|status code 50[234]|Bad Gateway|Service Unavailable|Gateway Timeout|Could not (GET|HEAD) '\''https://(repo\.maven\.apache\.org|dl\.google\.com|plugins\.gradle\.org)|Read timed out|Connect timed out|Connection reset|SocketTimeoutException|UnknownHostException)'
+          NON_TRANSIENT_PATTERN='(Script compilation error|Unresolved reference:|Compilation failed|error: cannot find symbol|^[[:space:]]*lib/.*\.dart:[0-9]+:[0-9]+: Error:)'
+
+          for ((attempt = 1; attempt <= MAX_ATTEMPTS; attempt++)); do
+            echo "Android debug APK build attempt ${attempt}/${MAX_ATTEMPTS}..."
+            : > "$LOG_FILE"
+
+            set +e
+            flutter build apk --debug 2>&1 | tee "$LOG_FILE"
+            BUILD_EXIT=${PIPESTATUS[0]}
+            set -e
+
+            if [ "$BUILD_EXIT" -eq 0 ]; then
+              exit 0
+            fi
+
+            if grep -Eq "$NON_TRANSIENT_PATTERN" "$LOG_FILE"; then
+              echo "Build failed with a compilation or configuration error; not retrying."
+              exit "$BUILD_EXIT"
+            fi
+
+            if [ "$attempt" -lt "$MAX_ATTEMPTS" ] && grep -Eiq "$TRANSIENT_PATTERN" "$LOG_FILE"; then
+              DELAY="${RETRY_DELAYS[$((attempt - 1))]}"
+              echo "Transient Maven/network failure detected (exit ${BUILD_EXIT}). Waiting ${DELAY}s before retry..."
+              sleep "$DELAY"
+            else
+              exit "$BUILD_EXIT"
+            fi
+          done
 
   build_web:
     name: Build Web (Ubuntu)
