@@ -1,3 +1,7 @@
+import com.android.build.api.dsl.ApplicationExtension
+import java.util.Properties
+import org.gradle.api.GradleException
+
 plugins {
     id("com.android.application")
     id("kotlin-android")
@@ -5,7 +9,39 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-android {
+val keystorePropertiesFile = rootProject.file("key.properties")
+val hasKeystorePropertiesFile = keystorePropertiesFile.exists()
+val keystoreProperties = Properties()
+if (hasKeystorePropertiesFile) {
+    keystorePropertiesFile.inputStream().use { inputStream ->
+        keystoreProperties.load(inputStream)
+    }
+}
+
+val requiredSigningKeys = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+val hasCompleteReleaseSigning =
+    if (hasKeystorePropertiesFile) {
+        val missingKeys =
+            requiredSigningKeys.filter { key ->
+                keystoreProperties.getProperty(key).isNullOrBlank()
+            }
+        if (missingKeys.isNotEmpty()) {
+            throw GradleException(
+                "Incomplete android/key.properties configuration; missing or blank keys: ${missingKeys.joinToString(", ")}",
+            )
+        }
+        val configuredStoreFile = file(keystoreProperties.getProperty("storeFile").trim())
+        if (!configuredStoreFile.exists()) {
+            throw GradleException(
+                "Release keystore referenced by storeFile in android/key.properties does not exist.",
+            )
+        }
+        true
+    } else {
+        false
+    }
+
+extensions.configure<ApplicationExtension> {
     namespace = "com.example.boycott_subscription"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
@@ -27,33 +63,26 @@ android {
     }
 
     signingConfigs {
-        create("release") {
-            val keystorePropertiesFile = rootProject.file("key.properties")
-            if (keystorePropertiesFile.exists()) {
-                val props = java.util.Properties().apply {
-                    keystorePropertiesFile.inputStream().use { load(it) }
-                }
-                val storePath = props.getProperty("storeFile")
-                if (!storePath.isNullOrBlank()) {
-                    storeFile = file(storePath)
-                }
-                storePassword = props.getProperty("storePassword")
-                keyAlias = props.getProperty("keyAlias")
-                keyPassword = props.getProperty("keyPassword")
+        if (hasCompleteReleaseSigning) {
+            create("release") {
+                storeFile = file(keystoreProperties.getProperty("storeFile").trim())
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
             }
         }
     }
 
     buildTypes {
-        release {
-            // Uses release keystore from android/key.properties when present;
+        getByName("release") {
+            // Uses validated release keystore from android/key.properties when present;
             // falls back to debug keys for local/CI verification builds without secrets.
-            val hasReleaseKeystore = rootProject.file("key.properties").exists()
-            signingConfig = if (hasReleaseKeystore) {
-                signingConfigs.getByName("release")
-            } else {
-                signingConfigs.getByName("debug")
-            }
+            signingConfig =
+                if (hasCompleteReleaseSigning) {
+                    signingConfigs.getByName("release")
+                } else {
+                    signingConfigs.getByName("debug")
+                }
         }
     }
 }
