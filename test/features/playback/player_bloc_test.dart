@@ -23,6 +23,7 @@ import 'package:boycott_subscription/features/playback/services/playback_source_
 import 'package:boycott_subscription/features/playback/services/playback_telemetry_service.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:just_audio/just_audio.dart' as ja;
 import 'package:just_audio_background/just_audio_background.dart';
 
 class _FakeAudioPlaybackDriver implements AudioPlaybackDriver {
@@ -183,10 +184,23 @@ class _FakeAudioPlaybackDriver implements AudioPlaybackDriver {
     positionController.add(position);
   }
 
+  final List<bool> skipSilenceCalls = <bool>[];
+  final List<String> equalizerCalls = <String>[];
+
   @override
   Future<void> setVolume(double volume) async {
     volumeCalls.add(volume);
     volumeController.add(volume);
+  }
+
+  @override
+  Future<void> setSkipSilence(bool enabled) async {
+    skipSilenceCalls.add(enabled);
+  }
+
+  @override
+  Future<void> setEqualizerPreset(String preset, {List<num>? bands}) async {
+    equalizerCalls.add(preset);
   }
 
   @override
@@ -326,6 +340,66 @@ class _TestAuthCredentialStorage implements AuthCredentialStorage {
   Future<void> writeRefreshCredential(String? value) async {
     credential = value;
   }
+}
+
+class _UnsupportedSkipSilenceAudioPlayer implements ja.AudioPlayer {
+  final StreamController<ja.PlayerState> _stateController =
+      StreamController<ja.PlayerState>.broadcast();
+  final StreamController<Duration> _positionController =
+      StreamController<Duration>.broadcast();
+  final StreamController<Duration?> _durationController =
+      StreamController<Duration?>.broadcast();
+  final StreamController<Duration> _bufferedController =
+      StreamController<Duration>.broadcast();
+  final StreamController<double> _volumeController =
+      StreamController<double>.broadcast();
+  final StreamController<ja.PlaybackEvent> _eventController =
+      StreamController<ja.PlaybackEvent>.broadcast();
+
+  @override
+  Stream<ja.PlayerState> get playerStateStream => _stateController.stream;
+
+  @override
+  Stream<Duration> get positionStream => _positionController.stream;
+
+  @override
+  Stream<Duration?> get durationStream => _durationController.stream;
+
+  @override
+  Stream<Duration> get bufferedPositionStream => _bufferedController.stream;
+
+  @override
+  Stream<double> get volumeStream => _volumeController.stream;
+
+  @override
+  Stream<ja.PlaybackEvent> get playbackEventStream => _eventController.stream;
+
+  @override
+  bool get playing => false;
+
+  @override
+  Duration get position => Duration.zero;
+
+  @override
+  Duration? get duration => Duration.zero;
+
+  @override
+  Future<void> setSkipSilenceEnabled(bool enabled) async {
+    throw UnsupportedError('Skip silence unsupported on non-Android platform');
+  }
+
+  @override
+  Future<void> dispose() async {
+    await _stateController.close();
+    await _positionController.close();
+    await _durationController.close();
+    await _bufferedController.close();
+    await _volumeController.close();
+    await _eventController.close();
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 QueueItem _track(String id, {String title = 'Track'}) {
@@ -824,5 +898,54 @@ void main() {
       expect(bloc.isClosed, isTrue);
       expect(driver.disposeCalls, 1);
     });
+
+    test(
+      'preloads next queue track when enabled and forwards DSP commands safely',
+      () async {
+        final t1 = _track('pre_1');
+        final t2 = _track('pre_2');
+
+        bloc.add(const PreloadNextTrackChanged(true));
+        bloc.add(
+          SetQueueRequested(queue: <QueueItem>[t1, t2], initialIndex: 0),
+        );
+        await _pumpEventQueue();
+
+        expect(
+          playbackRepo.resolveRequests.any(
+            (r) =>
+                r.providerId == 'pre_2' &&
+                r.mode == PlaybackResolveMode.preload,
+          ),
+          isTrue,
+        );
+
+        bloc.add(const SkipSilenceChanged(true));
+        bloc.add(const EqualizerChanged('rock', bands: <num>[4, 2, -1, 2, 4]));
+        await _pumpEventQueue();
+
+        expect(driver.skipSilenceCalls, <bool>[true]);
+        expect(driver.equalizerCalls, <String>['rock']);
+      },
+    );
+
+    test(
+      'JustAudioPlaybackDriver degrades gracefully on UnsupportedError skip silence and null AndroidEqualizer',
+      () async {
+        final mockPlayer = _UnsupportedSkipSilenceAudioPlayer();
+        final justAudioDriver = JustAudioPlaybackDriver(
+          player: mockPlayer,
+          ownsPlayer: true,
+        );
+
+        await expectLater(justAudioDriver.setSkipSilence(true), completes);
+        await expectLater(
+          justAudioDriver.setEqualizerPreset('bass_boost'),
+          completes,
+        );
+
+        await justAudioDriver.dispose();
+      },
+    );
   });
 }

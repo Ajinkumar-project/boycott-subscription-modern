@@ -60,6 +60,24 @@ class SearchCubit extends Cubit<SearchState> {
   int _suggestionsEpoch = 0;
   CancelToken? _suggestionsCancelToken;
   RecommendationNotes? _cachedRecommendationNotes;
+  bool _explicitContentEnabled = true;
+
+  bool get explicitContentEnabled => _explicitContentEnabled;
+
+  /// Updates explicit-content filtering dynamically across subsequent and
+  /// active search results without inventing undocumented API parameters.
+  void setExplicitContentEnabled(bool enabled) {
+    if (_explicitContentEnabled == enabled &&
+        state.explicitContentEnabled == enabled) {
+      return;
+    }
+    _explicitContentEnabled = enabled;
+    _emitSafe(state.copyWith(explicitContentEnabled: enabled));
+    if (state.query.trim().isNotEmpty &&
+        state.stateForCategory(state.activeCategory).hasItems) {
+      unawaited(refreshResults());
+    }
+  }
 
   final Map<SearchEntityType, int> _categoryEpochs = <SearchEntityType, int>{
     for (final type in SearchEntityType.values) type: 0,
@@ -567,16 +585,17 @@ class SearchCubit extends Cubit<SearchState> {
     required String Function(T item) idSelector,
     required void Function(SearchCategoryState<T> next) assign,
   }) {
+    final filteredResponseItems = _filterExplicitItems<T>(response.items);
     final List<T> merged;
     if (append) {
       final seen = <String>{for (final item in current.items) idSelector(item)};
       merged = <T>[
         ...current.items,
-        for (final item in response.items)
+        for (final item in filteredResponseItems)
           if (seen.add(idSelector(item))) item,
       ];
     } else {
-      merged = response.items;
+      merged = filteredResponseItems;
     }
 
     final totalCount = response.total ?? current.total;
@@ -793,6 +812,23 @@ class SearchCubit extends Cubit<SearchState> {
           ),
         );
     }
+  }
+
+  List<T> _filterExplicitItems<T>(List<T> items) {
+    if (_explicitContentEnabled) {
+      return items;
+    }
+    return items
+        .where((item) {
+          if (item is NormalizedSong) {
+            return item.explicit != true;
+          }
+          if (item is NormalizedAlbum) {
+            return item.explicit != true;
+          }
+          return true;
+        })
+        .toList(growable: false);
   }
 
   static SearchSuggestionsStatus _mapSuggestionsFailureStatus(

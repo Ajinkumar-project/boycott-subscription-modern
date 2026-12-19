@@ -512,5 +512,74 @@ void main() {
         await cubit.close();
       },
     );
+
+    test(
+      'filters explicit songs and albums client-side when explicitContentEnabled is false',
+      () async {
+        final repo = _FakeSearchRepository();
+        repo.onSearchSongs = (query, page, _, _) async =>
+            PaginatedResponse<NormalizedSong>(
+              items: <NormalizedSong>[
+                const NormalizedSong(
+                  id: 'jiosaavn:song:clean',
+                  provider: 'jiosaavn',
+                  providerId: 'clean',
+                  title: 'Clean Song',
+                  explicit: false,
+                ),
+                const NormalizedSong(
+                  id: 'jiosaavn:song:exp',
+                  provider: 'jiosaavn',
+                  providerId: 'exp',
+                  title: 'Explicit Song',
+                  explicit: true,
+                ),
+              ],
+              page: 1,
+              pageSize: 20,
+              total: 2,
+            );
+        repo.onSearchAlbums = (query, page, _, _) async =>
+            const PaginatedResponse<NormalizedAlbum>(
+              items: <NormalizedAlbum>[
+                NormalizedAlbum(
+                  id: 'al_clean',
+                  title: 'Clean Album',
+                  explicit: false,
+                ),
+                NormalizedAlbum(
+                  id: 'al_exp',
+                  title: 'Explicit Album',
+                  explicit: true,
+                ),
+              ],
+              page: 1,
+              pageSize: 20,
+              total: 2,
+            );
+
+        final cubit = SearchCubit(searchRepository: repo);
+        cubit.setExplicitContentEnabled(false);
+
+        await cubit.submitSearch('hits');
+        expect(
+          cubit.state.songsState.items.map((s) => s.title).toList(),
+          <String>['Clean Song'],
+        );
+
+        await cubit.selectCategory(SearchEntityType.albums);
+        expect(
+          cubit.state.albumsState.items.map((a) => a.title).toList(),
+          <String>['Clean Album'],
+        );
+
+        // Re-enabling explicit content triggers refresh showing both items.
+        cubit.setExplicitContentEnabled(true);
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        expect(cubit.state.albumsState.items, hasLength(2));
+
+        await cubit.close();
+      },
+    );
   });
 }

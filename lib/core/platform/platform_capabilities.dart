@@ -74,11 +74,11 @@ class PlatformCapabilities {
   /// Hardware equalizer capability (Android only).
   bool get supportsEqualizer => supportsHardwareEqualizer;
 
-  /// Native silence skipping capability (Android and iOS mobile only).
-  bool get supportsSkipSilence => isMobile;
+  /// Silence skipping capability (Android only in `just_audio` 0.10.5).
+  bool get supportsSkipSilence => targetPlatform == AppTargetPlatform.android;
 
-  /// Native audio crossfade capability (Android and iOS mobile only).
-  bool get supportsCrossfade => isMobile;
+  /// Crossfade capability (unavailable in single-player `just_audio` 0.10.5).
+  bool get supportsCrossfade => false;
 
   /// Windows and Linux require a desktop media backend (`just_audio_media_kit`)
   /// for `just_audio` playback in later phases.

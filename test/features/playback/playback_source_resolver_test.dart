@@ -270,5 +270,42 @@ void main() {
         }
       },
     );
+
+    test(
+      'preload resolves remote stream with PlaybackResolveMode.preload and skips network for local offline tracks',
+      () async {
+        final remotePreloaded = await resolver.preload(
+          _makeTrack(providerId: 'remote_preload'),
+          quality: PlaybackQuality.kbps160,
+        );
+        expect(remotePreloaded, isNotNull);
+        expect(remotePreloaded!.isOffline, isFalse);
+        expect(playbackRepo.resolveCalls, hasLength(1));
+        expect(
+          playbackRepo.resolveCalls.single.mode,
+          PlaybackResolveMode.preload,
+        );
+
+        final stage = await nativeStorage.beginStagedAudio('offline_preload');
+        await nativeStorage.writeStagedAudioBytes(
+          stage,
+          Uint8List.fromList(<int>[9, 8, 7, 6]),
+        );
+        await nativeStorage.commitStagedAudio(
+          stage,
+          metadata: const OfflineTrackMetadata(
+            providerId: 'offline_preload',
+            title: 'Offline Preload',
+          ),
+        );
+
+        final offlinePreloaded = await resolver.preload(
+          _makeTrack(providerId: 'offline_preload', title: 'Offline Preload'),
+        );
+        expect(offlinePreloaded, isNotNull);
+        expect(offlinePreloaded!.isOffline, isTrue);
+        expect(playbackRepo.resolveCalls, hasLength(1));
+      },
+    );
   });
 }

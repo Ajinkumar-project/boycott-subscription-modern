@@ -55,6 +55,17 @@ class SettingsState {
 
   String get eqPreset => settingsData.eqPreset ?? 'flat';
 
+  List<num> get eqBands => settingsData.eqBands ?? const <num>[];
+
+  double get defaultVolume =>
+      (settingsData.defaultVolume ?? 1.0).clamp(0.0, 1.0);
+
+  bool get preloadNextTrack => settingsData.preloadNextTrack ?? true;
+
+  List<String> get preferredLanguages => preferences.preferredLanguages;
+
+  bool get explicitContentEnabled => preferences.explicitContentEnabled ?? true;
+
   bool get showLyrics => settingsData.showLyrics ?? true;
 
   bool get showVisualizers => settingsData.showVisualizers ?? true;
@@ -66,7 +77,6 @@ class SettingsState {
 
   bool get personalizeRecommendations =>
       settingsData.personalizeRecommendations ?? true;
-
   SettingsState copyWith({
     SettingsStatus? status,
     UserPreferences? preferences,

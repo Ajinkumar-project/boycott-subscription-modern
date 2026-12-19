@@ -151,6 +151,25 @@ final class QualityChanged extends PlayerEvent {
   final bool reloadActiveTrack;
 }
 
+final class PreloadNextTrackChanged extends PlayerEvent {
+  const PreloadNextTrackChanged(this.enabled);
+
+  final bool enabled;
+}
+
+final class SkipSilenceChanged extends PlayerEvent {
+  const SkipSilenceChanged(this.enabled);
+
+  final bool enabled;
+}
+
+final class EqualizerChanged extends PlayerEvent {
+  const EqualizerChanged(this.preset, {this.bands});
+
+  final String preset;
+  final List<num>? bands;
+}
+
 /// Restores a previously saved queue metadata snapshot without auto-playing.
 final class RestoreSavedQueueRequested extends PlayerEvent {
   const RestoreSavedQueueRequested();

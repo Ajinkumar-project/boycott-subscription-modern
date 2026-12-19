@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:boycott_subscription/Downloads/download_lookup.dart';
 import 'package:boycott_subscription/Downloads/song_pipeline_service.dart';
 import 'package:boycott_subscription/Lyrics/id&lrc_convertor.dart';
-import 'package:boycott_subscription/Lyrics/lyric_provider.dart';
 import 'package:boycott_subscription/core/network/models/catalog_models.dart';
 import 'package:boycott_subscription/core/storage/offline_media_storage.dart';
 import 'package:boycott_subscription/features/account/models/user_preferences.dart';
@@ -161,11 +160,9 @@ class Lyrices extends Cubit<List<LyricLine>> {
     }
   }
 
-  void setLyrics(String title, String album, music) async {
-    final lyx = await fetchLyricsFromQuery(title);
-    final lyx1 = await fetchLyricLinesFromTitleArtist2(title, music);
+  void setLyrics(String title, String album, dynamic music) {
     if (!isClosed) {
-      emit(lyx1 ?? lyx);
+      emit(const <LyricLine>[]);
     }
   }
 
@@ -394,32 +391,6 @@ class SongDownloads extends Cubit<SongDownloadStatus> {
           }
         },
       );
-
-      // 2️⃣ Lyrics (missing lyrics never fail audio download)
-      try {
-        Future<dynamic> fetchlrc() async {
-          final lrc = await fetchLyricLinesFromTitleArtist3(
-            title,
-            primaryArtist.length >= 15 ? language : primaryArtist,
-          );
-          if (lrc.toString() == "null") {
-            final lyx = await fetchLyricsFromQuery1(title);
-            return lyx;
-          }
-          return lrc;
-        }
-
-        final lrc = await fetchlrc();
-        if (lrc is String && lrc.trim().isNotEmpty) {
-          await service.writeLrcToTemp(
-            title: title,
-            lrcContent: lrc,
-            providerId: trackKey,
-          );
-        }
-      } catch (_) {
-        // Gracefully skip lyrics when unavailable.
-      }
 
       if (!isClosed) {
         emit(

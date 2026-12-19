@@ -1,8 +1,12 @@
 import 'package:boycott_subscription/Bloc/bloc_model.dart';
+import 'package:boycott_subscription/app/di/injection.dart';
+import 'package:boycott_subscription/core/errors/app_failure.dart';
 import 'package:boycott_subscription/core/platform/platform_capabilities.dart';
 import 'package:boycott_subscription/features/account/models/user_preferences.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_cubit.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_state.dart';
+import 'package:boycott_subscription/features/health/models/health_status.dart';
+import 'package:boycott_subscription/features/health/repositories/health_repository.dart';
 import 'package:boycott_subscription/features/history/cubit/history_cubit.dart';
 import 'package:boycott_subscription/features/settings/cubit/settings_cubit.dart';
 import 'package:boycott_subscription/features/settings/cubit/settings_state.dart';
@@ -31,12 +35,14 @@ class SettingsPage extends StatefulWidget {
     this.player,
     this.settingsCubit,
     this.authCubit,
+    this.healthRepository,
     this.capabilities,
   });
 
   final AudioPlayer? player;
   final SettingsCubit? settingsCubit;
   final AuthCubit? authCubit;
+  final HealthRepository? healthRepository;
   final PlatformCapabilities? capabilities;
 
   @override
@@ -44,14 +50,61 @@ class SettingsPage extends StatefulWidget {
 }
 
 class _SettingsPageState extends State<SettingsPage> {
+  static const List<String> _availableLanguages = <String>[
+    'english',
+    'hindi',
+    'malayalam',
+    'tamil',
+    'telugu',
+    'punjabi',
+  ];
+
+  double? _volumeDraft;
+  bool _checkingHealth = false;
+  HealthStatus? _lastHealthStatus;
+  String? _healthErrorMessage;
+
   SettingsCubit? get _settingsCubit =>
       widget.settingsCubit ?? _maybeRead<SettingsCubit>(context);
 
   AuthCubit? get _authCubit =>
       widget.authCubit ?? _maybeRead<AuthCubit>(context);
 
+  HealthRepository? get _healthRepository =>
+      widget.healthRepository ??
+      (sl.isRegistered<HealthRepository>() ? sl<HealthRepository>() : null);
+
   PlatformCapabilities get _capabilities =>
       widget.capabilities ?? PlatformCapabilities.current();
+
+  Future<void> _runHealthCheck() async {
+    final repo = _healthRepository;
+    if (repo == null || _checkingHealth) {
+      return;
+    }
+    setState(() {
+      _checkingHealth = true;
+      _healthErrorMessage = null;
+    });
+    try {
+      final result = await repo.checkHealth();
+      if (!mounted) return;
+      setState(() {
+        _checkingHealth = false;
+        _lastHealthStatus = result;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      final message = e is AppFailure && e.message.trim().isNotEmpty
+          ? e.message.trim()
+          : 'Backend unreachable.';
+      setState(() {
+        _checkingHealth = false;
+        _lastHealthStatus = null;
+        _healthErrorMessage = message;
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -149,6 +202,14 @@ class _SettingsPageState extends State<SettingsPage> {
                             ),
                             const SizedBox(height: 20),
                             _buildAudioPlaybackSection(
+                              context,
+                              state,
+                              isDark,
+                              color,
+                              cubit,
+                            ),
+                            const SizedBox(height: 20),
+                            _buildDiscoverySection(
                               context,
                               state,
                               isDark,
@@ -767,6 +828,101 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
               ),
 
+              // Volume & Preload
+              Divider(
+                height: 1,
+                indent: 16,
+                endIndent: 16,
+                color: isDark ? Colors.white12 : Colors.black12,
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Default Volume',
+                          style: TextStyle(
+                            color: textColor,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Text(
+                          '${((_volumeDraft ?? state.defaultVolume) * 100).round()}%',
+                          style: TextStyle(
+                            color: color,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
+                    Slider(
+                      key: const ValueKey<String>(
+                        'settings_default_volume_slider',
+                      ),
+                      value: (_volumeDraft ?? state.defaultVolume).clamp(
+                        0.0,
+                        1.0,
+                      ),
+                      min: 0.0,
+                      max: 1.0,
+                      divisions: 20,
+                      activeColor: color,
+                      onChanged: (newVal) {
+                        setState(() {
+                          _volumeDraft = newVal;
+                        });
+                      },
+                      onChangeEnd: (newVal) {
+                        final rounded = double.parse(newVal.toStringAsFixed(2));
+                        setState(() {
+                          _volumeDraft = null;
+                        });
+                        cubit.updatePreferences(
+                          UpdatePreferencesRequest(
+                            settingsData: SettingsData(defaultVolume: rounded),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ),
+              Divider(
+                height: 1,
+                indent: 16,
+                endIndent: 16,
+                color: isDark ? Colors.white12 : Colors.black12,
+              ),
+              SwitchListTile(
+                title: Text(
+                  'Preload Next Track',
+                  style: TextStyle(
+                    color: textColor,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                subtitle: Text(
+                  'Pre-resolve the next track in your queue for smoother transitions',
+                  style: TextStyle(color: subtextColor, fontSize: 13),
+                ),
+                activeThumbColor: color,
+                value: state.preloadNextTrack,
+                onChanged: (val) {
+                  cubit.updatePreferences(
+                    UpdatePreferencesRequest(
+                      settingsData: SettingsData(preloadNextTrack: val),
+                    ),
+                  );
+                },
+              ),
+
               // Gated DSP Features
               Divider(
                 height: 1,
@@ -798,11 +954,7 @@ class _SettingsPageState extends State<SettingsPage> {
                             ),
                             if (!supportsCrossfade) ...[
                               const SizedBox(width: 8),
-                              _buildCapabilityBadge(
-                                _capabilities.isWeb
-                                    ? 'Unavailable on Web'
-                                    : 'Mobile only',
-                              ),
+                              _buildCapabilityBadge('Unavailable'),
                             ],
                           ],
                         ),
@@ -858,7 +1010,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       _buildCapabilityBadge(
                         _capabilities.isWeb
                             ? 'Unavailable on Web'
-                            : 'Mobile only',
+                            : 'Android only',
                       ),
                     ],
                   ],
@@ -979,6 +1131,116 @@ class _SettingsPageState extends State<SettingsPage> {
           fontWeight: FontWeight.w600,
         ),
       ),
+    );
+  }
+
+  Widget _buildDiscoverySection(
+    BuildContext context,
+    SettingsState state,
+    bool isDark,
+    Color color,
+    SettingsCubit cubit,
+  ) {
+    final cardBg = isDark ? _cardDark : Colors.grey.shade100;
+    final textColor = isDark ? Colors.white : Colors.black87;
+    final subtextColor = isDark ? Colors.white70 : Colors.black54;
+    final selectedLanguages = state.preferredLanguages
+        .map((e) => e.trim().toLowerCase())
+        .where((e) => e.isNotEmpty)
+        .toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildSectionHeader('Discovery & Content', color),
+        Card(
+          color: cardBg,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          elevation: 0,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(16.0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Preferred Languages',
+                      style: TextStyle(
+                        color: textColor,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Customize home feed charts and discovery recommendations',
+                      style: TextStyle(color: subtextColor, fontSize: 13),
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: _availableLanguages.map((lang) {
+                        final isSelected = selectedLanguages.contains(lang);
+                        final label = lang[0].toUpperCase() + lang.substring(1);
+                        return FilterChip(
+                          label: Text(label),
+                          selected: isSelected,
+                          selectedColor: color.withValues(alpha: 0.25),
+                          checkmarkColor: color,
+                          onSelected: (selected) {
+                            final next = List<String>.from(selectedLanguages);
+                            if (selected) {
+                              if (!next.contains(lang)) {
+                                next.add(lang);
+                              }
+                            } else if (next.length > 1) {
+                              next.remove(lang);
+                            }
+                            cubit.updatePreferences(
+                              UpdatePreferencesRequest(
+                                preferredLanguages: next,
+                              ),
+                            );
+                          },
+                        );
+                      }).toList(),
+                    ),
+                  ],
+                ),
+              ),
+              Divider(
+                height: 1,
+                indent: 16,
+                endIndent: 16,
+                color: isDark ? Colors.white12 : Colors.black12,
+              ),
+              SwitchListTile(
+                title: Text(
+                  'Explicit Content',
+                  style: TextStyle(
+                    color: textColor,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                subtitle: Text(
+                  'Include tracks marked explicit in search and recommendations',
+                  style: TextStyle(color: subtextColor, fontSize: 13),
+                ),
+                activeThumbColor: color,
+                value: state.explicitContentEnabled,
+                onChanged: (val) {
+                  cubit.updatePreferences(
+                    UpdatePreferencesRequest(explicitContentEnabled: val),
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
@@ -1140,7 +1402,11 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
               onPressed: () {
                 Navigator.pop(dialogContext);
-                final historyCubit = _maybeRead<HistoryCubit>(context);
+                final historyCubit =
+                    _maybeRead<HistoryCubit>(context) ??
+                    (sl.isRegistered<HistoryCubit>()
+                        ? sl<HistoryCubit>()
+                        : null);
                 historyCubit?.clearHistory();
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
@@ -1245,6 +1511,19 @@ class _SettingsPageState extends State<SettingsPage> {
     final textColor = isDark ? Colors.white : Colors.black87;
     final subtextColor = isDark ? Colors.white70 : Colors.black54;
     final cubit = _settingsCubit;
+    final healthRepo = _healthRepository;
+
+    final String healthSubtitle;
+    if (_checkingHealth) {
+      healthSubtitle = 'Checking backend server health...';
+    } else if (_healthErrorMessage != null) {
+      healthSubtitle = _healthErrorMessage!;
+    } else if (_lastHealthStatus != null) {
+      healthSubtitle =
+          'Status: ${_lastHealthStatus!.status} • Database: ${_lastHealthStatus!.database}';
+    } else {
+      healthSubtitle = 'Verify connection to the Boycott Sub backend API';
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1256,25 +1535,77 @@ class _SettingsPageState extends State<SettingsPage> {
             borderRadius: BorderRadius.circular(16),
           ),
           elevation: 0,
-          child: ListTile(
-            leading: Icon(Icons.help_outline, color: color),
-            title: Text(
-              'Report a Problem / Send Feedback',
-              style: TextStyle(color: textColor, fontWeight: FontWeight.w600),
-            ),
-            subtitle: Text(
-              'Submit bugs, playback issues, or feature requests',
-              style: TextStyle(color: subtextColor, fontSize: 13),
-            ),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => SupportReportPage(settingsCubit: cubit),
+          child: Column(
+            children: [
+              ListTile(
+                leading: Icon(Icons.help_outline, color: color),
+                title: Text(
+                  'Report a Problem / Send Feedback',
+                  style: TextStyle(
+                    color: textColor,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
-              );
-            },
+                subtitle: Text(
+                  'Submit bugs, playback issues, or feature requests',
+                  style: TextStyle(color: subtextColor, fontSize: 13),
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => SupportReportPage(settingsCubit: cubit),
+                    ),
+                  );
+                },
+              ),
+              if (healthRepo != null) ...[
+                Divider(
+                  height: 1,
+                  indent: 16,
+                  endIndent: 16,
+                  color: isDark ? Colors.white12 : Colors.black12,
+                ),
+                ListTile(
+                  leading: Icon(
+                    _lastHealthStatus?.isHealthy == true
+                        ? Icons.cloud_done_outlined
+                        : Icons.health_and_safety_outlined,
+                    color: _healthErrorMessage != null
+                        ? Colors.redAccent
+                        : color,
+                  ),
+                  title: Text(
+                    'Backend Connection Status',
+                    style: TextStyle(
+                      color: textColor,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  subtitle: Text(
+                    healthSubtitle,
+                    style: TextStyle(
+                      color: _healthErrorMessage != null
+                          ? Colors.redAccent
+                          : subtextColor,
+                      fontSize: 13,
+                    ),
+                  ),
+                  trailing: _checkingHealth
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : TextButton(
+                          onPressed: _runHealthCheck,
+                          child: Text('Check', style: TextStyle(color: color)),
+                        ),
+                  onTap: _checkingHealth ? null : _runHealthCheck,
+                ),
+              ],
+            ],
           ),
         ),
       ],

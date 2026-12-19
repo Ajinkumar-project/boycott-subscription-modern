@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:boycott_subscription/Bloc/bloc_model.dart';
 import 'package:boycott_subscription/Ui/settings_page.dart';
+import 'package:boycott_subscription/core/errors/app_failure.dart';
 import 'package:boycott_subscription/core/network/auth_api_service.dart';
 import 'package:boycott_subscription/core/network/models/auth_models.dart';
 import 'package:boycott_subscription/core/platform/platform_capabilities.dart';
@@ -9,6 +10,8 @@ import 'package:boycott_subscription/features/account/models/user_preferences.da
 import 'package:boycott_subscription/features/account/repositories/account_repository.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_cubit.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_state.dart';
+import 'package:boycott_subscription/features/health/models/health_status.dart';
+import 'package:boycott_subscription/features/health/repositories/health_repository.dart';
 import 'package:boycott_subscription/features/settings/cubit/settings_cubit.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -58,15 +61,22 @@ class _FakeAccountRepository implements AccountRepository {
     prefs = prefs.copyWith(
       theme: request.theme ?? prefs.theme,
       playbackQuality: request.playbackQuality ?? prefs.playbackQuality,
+      preferredLanguages:
+          request.preferredLanguages ?? prefs.preferredLanguages,
+      explicitContentEnabled:
+          request.explicitContentEnabled ?? prefs.explicitContentEnabled,
       settingsData: reqSettings == null
           ? currentSettings
           : currentSettings.copyWith(
               smartQueueEnabled: reqSettings.smartQueueEnabled,
               autoplaySimilar: reqSettings.autoplaySimilar,
               discoveryBalance: reqSettings.discoveryBalance,
+              preloadNextTrack: reqSettings.preloadNextTrack,
+              defaultVolume: reqSettings.defaultVolume,
               crossfadeSeconds: reqSettings.crossfadeSeconds,
               skipSilence: reqSettings.skipSilence,
               eqPreset: reqSettings.eqPreset,
+              eqBands: reqSettings.eqBands,
               accentColor: reqSettings.accentColor,
               layoutDensity: reqSettings.layoutDensity,
               showLyrics: reqSettings.showLyrics,
@@ -99,6 +109,20 @@ class _FakeAccountRepository implements AccountRepository {
 class _StubAuthApiService implements AuthApiService {
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _StubHealthRepository implements HealthRepository {
+  bool shouldFail = false;
+  int calls = 0;
+
+  @override
+  Future<HealthStatus> checkHealth({CancelToken? cancelToken}) async {
+    calls++;
+    if (shouldFail) {
+      throw const NetworkFailure(message: 'Backend unreachable.');
+    }
+    return const HealthStatus(status: 'ok', database: 'connected');
+  }
 }
 
 void main() {
@@ -142,7 +166,10 @@ void main() {
     }
   });
 
-  Widget buildSubject({required PlatformCapabilities capabilities}) {
+  Widget buildSubject({
+    required PlatformCapabilities capabilities,
+    HealthRepository? healthRepository,
+  }) {
     return MultiBlocProvider(
       providers: [
         BlocProvider<ActiveColor>(create: (_) => ActiveColor()),
@@ -152,6 +179,7 @@ void main() {
         home: SettingsPage(
           settingsCubit: settingsCubit,
           authCubit: authCubit,
+          healthRepository: healthRepository,
           capabilities: capabilities,
         ),
       ),
@@ -181,7 +209,8 @@ void main() {
       await tester.pumpAndSettle();
 
       // Web capability badges should be displayed
-      expect(find.text('Unavailable on Web'), findsNWidgets(2));
+      expect(find.text('Unavailable'), findsOneWidget);
+      expect(find.text('Unavailable on Web'), findsOneWidget);
       expect(find.text('Native DSP unavailable on Web'), findsOneWidget);
 
       // Skip Silence switch on Web should have null onChanged (disabled)
@@ -191,49 +220,51 @@ void main() {
       expect(skipSilenceTile.onChanged, isNull);
     });
 
-    testWidgets('enables Crossfade, Skip Silence, and Equalizer on Android', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        buildSubject(
-          capabilities: PlatformCapabilities.forPlatform(
-            AppTargetPlatform.android,
+    testWidgets(
+      'enables Skip Silence and Equalizer on Android while gating Crossfade honestly',
+      (tester) async {
+        await tester.pumpWidget(
+          buildSubject(
+            capabilities: PlatformCapabilities.forPlatform(
+              AppTargetPlatform.android,
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      await tester.scrollUntilVisible(
-        find.text('Equalizer Preset'),
-        300,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.text('Equalizer Preset'),
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.text('Unavailable on Web'), findsNothing);
-      expect(find.text('Native DSP unavailable on Web'), findsNothing);
+        expect(find.text('Unavailable on Web'), findsNothing);
+        expect(find.text('Native DSP unavailable on Web'), findsNothing);
+        expect(find.text('Unavailable'), findsOneWidget);
 
-      await tester.scrollUntilVisible(
-        find.widgetWithText(SwitchListTile, 'Skip Silence'),
-        -150,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.ensureVisible(
-        find.widgetWithText(SwitchListTile, 'Skip Silence'),
-      );
-      await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.widgetWithText(SwitchListTile, 'Skip Silence'),
+          -150,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.ensureVisible(
+          find.widgetWithText(SwitchListTile, 'Skip Silence'),
+        );
+        await tester.pumpAndSettle();
 
-      final skipSilenceTile = tester.widget<SwitchListTile>(
-        find.widgetWithText(SwitchListTile, 'Skip Silence'),
-      );
-      expect(skipSilenceTile.onChanged, isNotNull);
+        final skipSilenceTile = tester.widget<SwitchListTile>(
+          find.widgetWithText(SwitchListTile, 'Skip Silence'),
+        );
+        expect(skipSilenceTile.onChanged, isNotNull);
 
-      await tester.tap(find.widgetWithText(SwitchListTile, 'Skip Silence'));
-      await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(SwitchListTile, 'Skip Silence'));
+        await tester.pumpAndSettle();
 
-      expect(repo.updateCalls, 1);
-      expect(repo.lastUpdate?.settingsData?.skipSilence, isTrue);
-    });
+        expect(repo.updateCalls, 1);
+        expect(repo.lastUpdate?.settingsData?.skipSilence, isTrue);
+      },
+    );
 
     testWidgets('toggling Smart Queue and resetting preferences calls cubit', (
       tester,
@@ -276,5 +307,85 @@ void main() {
 
       expect(repo.resetCalls, 1);
     });
+
+    testWidgets(
+      'controls Default Volume, Preload Next Track, Discovery languages & explicit switch, and Backend Connection Status',
+      (tester) async {
+        final healthRepo = _StubHealthRepository();
+        await tester.pumpWidget(
+          buildSubject(
+            capabilities: PlatformCapabilities.forPlatform(
+              AppTargetPlatform.android,
+            ),
+            healthRepository: healthRepo,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Scroll to Default Volume & Preload Next Track.
+        await tester.scrollUntilVisible(
+          find.byKey(const ValueKey<String>('settings_default_volume_slider')),
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+
+        await tester.drag(
+          find.byKey(const ValueKey<String>('settings_default_volume_slider')),
+          const Offset(-120, 0),
+        );
+        await tester.pumpAndSettle();
+        expect(repo.lastUpdate?.settingsData?.defaultVolume, isNotNull);
+        expect(repo.lastUpdate!.settingsData!.defaultVolume!, lessThan(1.0));
+
+        await tester.scrollUntilVisible(
+          find.widgetWithText(SwitchListTile, 'Preload Next Track'),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.tap(
+          find.widgetWithText(SwitchListTile, 'Preload Next Track'),
+        );
+        await tester.pumpAndSettle();
+        expect(repo.lastUpdate?.settingsData?.preloadNextTrack, isFalse);
+
+        // Discovery & Content section.
+        await tester.scrollUntilVisible(
+          find.text('Preferred Languages'),
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.widgetWithText(FilterChip, 'Tamil'));
+        await tester.pumpAndSettle();
+        expect(repo.lastUpdate?.preferredLanguages, contains('tamil'));
+
+        await tester.tap(
+          find.widgetWithText(SwitchListTile, 'Explicit Content'),
+        );
+        await tester.pumpAndSettle();
+        expect(repo.lastUpdate?.explicitContentEnabled, isFalse);
+
+        // Backend Connection Status health check (healthy & failure states).
+        await tester.scrollUntilVisible(
+          find.text('Backend Connection Status'),
+          400,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.widgetWithText(TextButton, 'Check'));
+        await tester.pumpAndSettle();
+        expect(healthRepo.calls, 1);
+        expect(find.text('Status: ok • Database: connected'), findsOneWidget);
+
+        healthRepo.shouldFail = true;
+        await tester.tap(find.widgetWithText(TextButton, 'Check'));
+        await tester.pumpAndSettle();
+        expect(healthRepo.calls, 2);
+        expect(find.text('Backend unreachable.'), findsOneWidget);
+      },
+    );
   });
 }

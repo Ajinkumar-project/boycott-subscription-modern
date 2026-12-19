@@ -60,6 +60,7 @@ import 'package:boycott_subscription/features/recommendations/repositories/recom
 import 'package:boycott_subscription/features/recommendations/services/recommendations_cache_storage.dart';
 import 'package:boycott_subscription/features/search/cubit/search_cubit.dart';
 import 'package:boycott_subscription/features/search/repositories/search_repository.dart';
+import 'package:boycott_subscription/features/settings/cubit/settings_cubit.dart';
 import 'package:boycott_subscription/core/network/models/catalog_models.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/widgets.dart';
@@ -166,6 +167,7 @@ void main() {
         expect(sl.isRegistered<SmartQueueCubit>(), isTrue);
         expect(sl.isRegistered<AnalyticsCubit>(), isTrue);
         expect(sl.isRegistered<DownloadsCubit>(), isTrue);
+        expect(sl.isRegistered<SettingsCubit>(), isTrue);
         expect(sl.isRegistered<SongDetailCubit>(), isTrue);
         expect(sl.isRegistered<AlbumDetailCubit>(), isTrue);
         expect(sl.isRegistered<ArtistDetailCubit>(), isTrue);
@@ -194,6 +196,7 @@ void main() {
         final registeredSmartQueueCubit = sl<SmartQueueCubit>();
         final registeredAnalyticsCubit = sl<AnalyticsCubit>();
         final registeredDownloadsCubit = sl<DownloadsCubit>();
+        final registeredSettingsCubit = sl<SettingsCubit>();
         await sl.reset();
         expect(registeredAuthCubit.isClosed, isTrue);
         expect(registeredLyricsCubit.isClosed, isTrue);
@@ -207,6 +210,7 @@ void main() {
         expect(registeredSmartQueueCubit.isClosed, isTrue);
         expect(registeredAnalyticsCubit.isClosed, isTrue);
         expect(registeredDownloadsCubit.isClosed, isTrue);
+        expect(registeredSettingsCubit.isClosed, isTrue);
 
         await configureDependencies(
           config: config,
@@ -214,6 +218,18 @@ void main() {
           audioPlayer: _NoopAudioPlayer(),
         );
         expect(sl<OfflineMediaStorage>(), isA<WebOfflineMediaStorage>());
+        expect(sl.isRegistered<AndroidEqualizer>(), isFalse);
+
+        // Android registers hardware AndroidEqualizer when audioPlayer is not injected.
+        await configureDependencies(
+          config: config,
+          capabilities: PlatformCapabilities.forPlatform(
+            AppTargetPlatform.android,
+          ),
+        );
+        expect(sl.isRegistered<AndroidEqualizer>(), isTrue);
+        // Clear before teardown without instantiating lazy AudioPlayer platform channels.
+        await sl.reset();
       },
     );
 

@@ -1,18 +1,28 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:boycott_subscription/Bloc/bloc_model.dart';
 import 'package:boycott_subscription/core/constants/api_constants.dart';
 import 'package:boycott_subscription/core/errors/app_failure.dart';
 import 'package:boycott_subscription/core/errors/app_failure_mapper.dart';
+import 'package:boycott_subscription/core/platform/platform_capabilities.dart';
 import 'package:boycott_subscription/core/storage/preferences_storage.dart';
 import 'package:boycott_subscription/features/account/models/user_preferences.dart';
 import 'package:boycott_subscription/features/account/repositories/account_repository.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_cubit.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_state.dart';
 import 'package:boycott_subscription/features/auth/models/auth_operation.dart';
+import 'package:boycott_subscription/features/history/cubit/history_cubit.dart';
+import 'package:boycott_subscription/features/home/cubit/home_cubit.dart';
+import 'package:boycott_subscription/features/home/cubit/home_state.dart';
+import 'package:boycott_subscription/features/playback/bloc/player_bloc.dart';
+import 'package:boycott_subscription/features/playback/bloc/player_event.dart';
+import 'package:boycott_subscription/features/playback/services/playback_telemetry_service.dart';
+import 'package:boycott_subscription/features/search/cubit/search_cubit.dart';
 import 'package:boycott_subscription/features/settings/cubit/settings_state.dart';
 import 'package:boycott_subscription/features/settings/models/accent_color_mapper.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 /// Centralized Cubit orchestrating settings, preferences synchronization,
@@ -24,11 +34,23 @@ class SettingsCubit extends Cubit<SettingsState> {
     AuthCubit? authCubit,
     Apptheam? apptheam,
     ActiveColor? activeColor,
+    PlayerBloc? playerBloc,
+    PlaybackTelemetryService? telemetryService,
+    HistoryCubit? historyCubit,
+    HomeCubit? homeCubit,
+    SearchCubit? searchCubit,
+    PlatformCapabilities? capabilities,
   }) : _accountRepository = accountRepository,
        _preferencesStorage = preferencesStorage,
        _authCubit = authCubit,
        _apptheam = apptheam,
        _activeColor = activeColor,
+       _playerBloc = playerBloc,
+       _telemetryService = telemetryService,
+       _historyCubit = historyCubit,
+       _homeCubit = homeCubit,
+       _searchCubit = searchCubit,
+       _capabilities = capabilities ?? PlatformCapabilities.current(),
        super(const SettingsState()) {
     _hydrateFromLocalStorage();
     _listenToAuthChanges();
@@ -39,6 +61,12 @@ class SettingsCubit extends Cubit<SettingsState> {
   final AuthCubit? _authCubit;
   final Apptheam? _apptheam;
   final ActiveColor? _activeColor;
+  final PlayerBloc? _playerBloc;
+  final PlaybackTelemetryService? _telemetryService;
+  final HistoryCubit? _historyCubit;
+  final HomeCubit? _homeCubit;
+  final SearchCubit? _searchCubit;
+  final PlatformCapabilities _capabilities;
 
   StreamSubscription<AuthState>? _authSubscription;
   CancelToken? _loadCancelToken;
@@ -47,6 +75,15 @@ class SettingsCubit extends Cubit<SettingsState> {
   CancelToken? _supportCancelToken;
 
   Future<void>? _inFlightLoad;
+
+  double? _lastSyncedDefaultVolume;
+  PlaybackQuality? _lastSyncedQuality;
+  bool? _lastSyncedPreload;
+  bool? _lastSyncedSkipSilence;
+  String? _lastSyncedEqPreset;
+  List<num>? _lastSyncedEqBands;
+  bool? _lastSyncedExplicitEnabled;
+  String? _lastSyncedPrimaryLanguage;
 
   void _hydrateFromLocalStorage() {
     final storage = _preferencesStorage;
@@ -57,13 +94,48 @@ class SettingsCubit extends Cubit<SettingsState> {
     final cachedQualityStr = storage.readString('playback_quality');
     final cachedDownloadQualityStr = storage.readString('download_quality');
     final cachedThemeStr = storage.readString('backend_theme');
+    final cachedDefaultVolume = _readDoubleString(storage, 'default_volume');
+    final cachedPreload = _readBoolString(storage, 'preload_next_track');
+    final cachedSkipSilence = _readBoolString(storage, 'skip_silence');
+    final cachedEqPreset = storage.readString('eq_preset');
+    final cachedEqBands = _readNumListString(storage, 'eq_bands');
+    final cachedPrivateMode = _readBoolString(
+      storage,
+      'private_listening_mode',
+    );
+    final cachedRecordHistory = _readBoolString(
+      storage,
+      'record_listening_history',
+    );
+    final cachedPersonalize = _readBoolString(
+      storage,
+      'personalize_recommendations',
+    );
+    final cachedShowLyrics = _readBoolString(storage, 'show_lyrics');
+    final cachedShowVisualizers = _readBoolString(storage, 'show_visualizers');
+    final cachedLayoutDensity = storage.readString('layout_density');
+    final cachedExplicit = _readBoolString(storage, 'explicit_content_enabled');
+    final cachedLanguages = _readStringList(storage, 'preferred_languages');
 
     final hasCachedData =
         cachedThemeStr != null ||
         isDark ||
         colorArgb != 0 ||
         cachedQualityStr != null ||
-        cachedDownloadQualityStr != null;
+        cachedDownloadQualityStr != null ||
+        cachedDefaultVolume != null ||
+        cachedPreload != null ||
+        cachedSkipSilence != null ||
+        cachedEqPreset != null ||
+        cachedEqBands != null ||
+        cachedPrivateMode != null ||
+        cachedRecordHistory != null ||
+        cachedPersonalize != null ||
+        cachedShowLyrics != null ||
+        cachedShowVisualizers != null ||
+        cachedLayoutDensity != null ||
+        cachedExplicit != null ||
+        cachedLanguages != null;
 
     if (!hasCachedData) {
       return;
@@ -78,9 +150,22 @@ class SettingsCubit extends Cubit<SettingsState> {
           ThemePreference.tryFromWire(cachedThemeStr) ??
           (isDark ? ThemePreference.dark : ThemePreference.light),
       playbackQuality: PlaybackQuality.tryFromWire(cachedQualityStr),
+      preferredLanguages: cachedLanguages ?? const <String>[],
+      explicitContentEnabled: cachedExplicit,
       settingsData: SettingsData(
         accentColor: accentName,
+        layoutDensity: cachedLayoutDensity,
         downloadQuality: PlaybackQuality.tryFromWire(cachedDownloadQualityStr),
+        defaultVolume: cachedDefaultVolume,
+        preloadNextTrack: cachedPreload,
+        skipSilence: cachedSkipSilence,
+        eqPreset: cachedEqPreset,
+        eqBands: cachedEqBands,
+        privateListeningMode: cachedPrivateMode,
+        recordListeningHistory: cachedRecordHistory,
+        personalizeRecommendations: cachedPersonalize,
+        showLyrics: cachedShowLyrics,
+        showVisualizers: cachedShowVisualizers,
       ),
     );
 
@@ -90,6 +175,8 @@ class SettingsCubit extends Cubit<SettingsState> {
         status: SettingsStatus.initial,
       ),
     );
+    _syncAppearanceCubits(initialPreferences);
+    _syncRuntimePreferences(initialPreferences);
   }
 
   void _listenToAuthChanges() {
@@ -137,6 +224,7 @@ class SettingsCubit extends Cubit<SettingsState> {
 
         _persistToLocalStorage(prefs);
         _syncAppearanceCubits(prefs);
+        _syncRuntimePreferences(prefs, propagateHomeLanguage: true);
 
         emit(
           state.copyWith(
@@ -195,6 +283,7 @@ class SettingsCubit extends Cubit<SettingsState> {
 
     _persistToLocalStorage(merged);
     _syncAppearanceCubits(merged);
+    _syncRuntimePreferences(merged, propagateHomeLanguage: true);
 
     _saveCancelToken?.cancel('Superseded by newer preference update');
     final cancelToken = CancelToken();
@@ -209,6 +298,7 @@ class SettingsCubit extends Cubit<SettingsState> {
 
       _persistToLocalStorage(serverPrefs);
       _syncAppearanceCubits(serverPrefs);
+      _syncRuntimePreferences(serverPrefs, propagateHomeLanguage: true);
 
       emit(
         state.copyWith(
@@ -226,6 +316,7 @@ class SettingsCubit extends Cubit<SettingsState> {
       // Rollback to previous preferences
       _persistToLocalStorage(previousPreferences);
       _syncAppearanceCubits(previousPreferences);
+      _syncRuntimePreferences(previousPreferences, propagateHomeLanguage: true);
 
       emit(
         state.copyWith(
@@ -257,6 +348,11 @@ class SettingsCubit extends Cubit<SettingsState> {
 
       _persistToLocalStorage(resetPrefs);
       _syncAppearanceCubits(resetPrefs);
+      _syncRuntimePreferences(
+        resetPrefs,
+        propagateHomeLanguage: true,
+        forceVolumeSync: true,
+      );
 
       emit(
         state.copyWith(
@@ -395,7 +491,8 @@ class SettingsCubit extends Cubit<SettingsState> {
       }
     }
 
-    final accent = prefs.settingsData?.accentColor;
+    final s = prefs.settingsData;
+    final accent = s?.accentColor;
     if (accent != null) {
       final argb = AccentColorMapper.toArgb(accent);
       storage.writeInt('color1', argb);
@@ -405,9 +502,68 @@ class SettingsCubit extends Cubit<SettingsState> {
       storage.writeString('playback_quality', prefs.playbackQuality!.wireValue);
     }
 
-    final dlQuality = prefs.settingsData?.downloadQuality;
+    if (prefs.preferredLanguages.isNotEmpty) {
+      storage.writeString(
+        'preferred_languages',
+        jsonEncode(prefs.preferredLanguages),
+      );
+    }
+
+    if (prefs.explicitContentEnabled != null) {
+      storage.writeString(
+        'explicit_content_enabled',
+        prefs.explicitContentEnabled!.toString(),
+      );
+    }
+
+    final dlQuality = s?.downloadQuality;
     if (dlQuality != null) {
       storage.writeString('download_quality', dlQuality.wireValue);
+    }
+    if (s?.defaultVolume != null) {
+      storage.writeString('default_volume', s!.defaultVolume!.toString());
+    }
+    if (s?.preloadNextTrack != null) {
+      storage.writeString(
+        'preload_next_track',
+        s!.preloadNextTrack!.toString(),
+      );
+    }
+    if (s?.skipSilence != null) {
+      storage.writeString('skip_silence', s!.skipSilence!.toString());
+    }
+    if (s?.eqPreset != null) {
+      storage.writeString('eq_preset', s!.eqPreset!);
+    }
+    if (s?.eqBands != null) {
+      storage.writeString('eq_bands', jsonEncode(s!.eqBands!));
+    }
+    if (s?.privateListeningMode != null) {
+      storage.writeString(
+        'private_listening_mode',
+        s!.privateListeningMode!.toString(),
+      );
+    }
+    if (s?.recordListeningHistory != null) {
+      storage.writeString(
+        'record_listening_history',
+        s!.recordListeningHistory!.toString(),
+      );
+    }
+    if (s?.personalizeRecommendations != null) {
+      storage.writeString(
+        'personalize_recommendations',
+        s!.personalizeRecommendations!.toString(),
+      );
+    }
+    if (s?.showLyrics != null) {
+      storage.writeString('show_lyrics', s!.showLyrics!.toString());
+    }
+    if (s?.showVisualizers != null) {
+      storage.writeString('show_visualizers', s!.showVisualizers!.toString());
+    }
+    if (s?.layoutDensity != null) {
+      storage.writeString('layout_density', s!.layoutDensity!);
     }
   }
 
@@ -432,13 +588,164 @@ class SettingsCubit extends Cubit<SettingsState> {
     }
   }
 
+  void _syncRuntimePreferences(
+    UserPreferences prefs, {
+    bool propagateHomeLanguage = false,
+    bool forceVolumeSync = false,
+  }) {
+    final s = prefs.settingsData;
+
+    // Playback quality
+    final nextQuality = prefs.playbackQuality;
+    if (nextQuality != null && nextQuality != _lastSyncedQuality) {
+      _lastSyncedQuality = nextQuality;
+      _playerBloc?.add(QualityChanged(nextQuality));
+    }
+
+    // Default volume (only applied when defaultVolume changes or on hydration/reset)
+    final rawVolume = s?.defaultVolume;
+    if (rawVolume != null || forceVolumeSync) {
+      final targetVolume = (rawVolume ?? 1.0).clamp(0.0, 1.0).toDouble();
+      if (_lastSyncedDefaultVolume != targetVolume || forceVolumeSync) {
+        _lastSyncedDefaultVolume = targetVolume;
+        _playerBloc?.add(VolumeChanged(targetVolume));
+      }
+    }
+
+    // Next-track preload
+    final nextPreload = s?.preloadNextTrack;
+    if (nextPreload != null && nextPreload != _lastSyncedPreload) {
+      _lastSyncedPreload = nextPreload;
+      _playerBloc?.add(PreloadNextTrackChanged(nextPreload));
+    }
+
+    // Skip silence (Android only via PlatformCapabilities; driver also degrades safely)
+    if (_capabilities.supportsSkipSilence) {
+      final nextSkipSilence = s?.skipSilence;
+      if (nextSkipSilence != null &&
+          nextSkipSilence != _lastSyncedSkipSilence) {
+        _lastSyncedSkipSilence = nextSkipSilence;
+        _playerBloc?.add(SkipSilenceChanged(nextSkipSilence));
+      }
+    }
+
+    // Equalizer preset/bands (Android hardware EQ only)
+    if (_capabilities.supportsEqualizer) {
+      final nextPreset = s?.eqPreset;
+      final nextBands = s?.eqBands;
+      if (nextPreset != null &&
+          (nextPreset != _lastSyncedEqPreset ||
+              !listEquals(nextBands, _lastSyncedEqBands))) {
+        _lastSyncedEqPreset = nextPreset;
+        _lastSyncedEqBands = nextBands;
+        _playerBloc?.add(EqualizerChanged(nextPreset, bands: nextBands));
+      }
+    }
+
+    // Privacy & telemetry suppression
+    final privateMode = s?.privateListeningMode ?? false;
+    final recordHistory = s?.recordListeningHistory ?? true;
+    final suppressed = privateMode || !recordHistory;
+    _telemetryService?.setLocalPrivacySuppression(suppressed);
+    _historyCubit?.applyLocalPrivacyPreferences(
+      privateListeningMode: privateMode,
+      recordListeningHistory: recordHistory,
+      isTelemetryPrivacySuppressed: suppressed,
+    );
+
+    // Discovery: explicit filter in SearchCubit
+    final explicitEnabled = prefs.explicitContentEnabled ?? true;
+    if (_lastSyncedExplicitEnabled != explicitEnabled) {
+      _lastSyncedExplicitEnabled = explicitEnabled;
+      _searchCubit?.setExplicitContentEnabled(explicitEnabled);
+    }
+
+    // Discovery: primary preferred language in HomeCubit
+    final primaryLang = prefs.preferredLanguages.isNotEmpty
+        ? prefs.preferredLanguages.first.trim().toLowerCase()
+        : null;
+    if (primaryLang != null && primaryLang.isNotEmpty) {
+      if (propagateHomeLanguage && primaryLang != _lastSyncedPrimaryLanguage) {
+        _lastSyncedPrimaryLanguage = primaryLang;
+        final home = _homeCubit;
+        if (home != null &&
+            !home.isClosed &&
+            (home.state.status == HomeStatus.loaded ||
+                home.state.status == HomeStatus.empty)) {
+          unawaited(home.selectLanguage(primaryLang));
+        }
+      } else {
+        _lastSyncedPrimaryLanguage ??= primaryLang;
+      }
+    }
+  }
+
   void _resetToDefaultsLocal() {
+    _lastSyncedDefaultVolume = null;
+    _lastSyncedQuality = null;
+    _lastSyncedPreload = null;
+    _lastSyncedSkipSilence = null;
+    _lastSyncedEqPreset = null;
+    _lastSyncedEqBands = null;
+    _lastSyncedExplicitEnabled = null;
+    _lastSyncedPrimaryLanguage = null;
+
+    _telemetryService?.setLocalPrivacySuppression(false);
+    _searchCubit?.setExplicitContentEnabled(true);
+    _playerBloc?.add(const PreloadNextTrackChanged(false));
+    if (_capabilities.supportsSkipSilence) {
+      _playerBloc?.add(const SkipSilenceChanged(false));
+    }
+    if (_capabilities.supportsEqualizer) {
+      _playerBloc?.add(const EqualizerChanged('flat'));
+    }
+
     emit(
       const SettingsState(
         status: SettingsStatus.initial,
         preferences: UserPreferences(),
       ),
     );
+  }
+
+  static bool? _readBoolString(PreferencesStorage storage, String key) {
+    final raw = storage.readString(key)?.trim().toLowerCase();
+    if (raw == 'true') return true;
+    if (raw == 'false') return false;
+    return null;
+  }
+
+  static double? _readDoubleString(PreferencesStorage storage, String key) {
+    final raw = storage.readString(key)?.trim();
+    if (raw == null || raw.isEmpty) return null;
+    return double.tryParse(raw);
+  }
+
+  static List<num>? _readNumListString(PreferencesStorage storage, String key) {
+    final raw = storage.readString(key)?.trim();
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is List) {
+        return decoded.whereType<num>().toList(growable: false);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  static List<String>? _readStringList(PreferencesStorage storage, String key) {
+    final raw = storage.readString(key)?.trim();
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is List) {
+        return decoded
+            .map((e) => e.toString().trim())
+            .where((e) => e.isNotEmpty)
+            .toList(growable: false);
+      }
+    } catch (_) {}
+    return null;
   }
 
   UserPreferences _mergePreferences(

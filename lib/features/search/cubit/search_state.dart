@@ -146,6 +146,7 @@ class SearchState {
     this.suggestionsError,
     List<String> recentSearches = const <String>[],
     this.isLoadingRecentSearches = false,
+    this.explicitContentEnabled = true,
     this.songsState = const SearchCategoryState<NormalizedSong>.idle(),
     this.albumsState = const SearchCategoryState<NormalizedAlbum>.idle(),
     this.artistsState = const SearchCategoryState<NormalizedArtist>.idle(),
@@ -160,6 +161,7 @@ class SearchState {
       suggestionsError = null,
       recentSearches = const <String>[],
       isLoadingRecentSearches = false,
+      explicitContentEnabled = true,
       songsState = const SearchCategoryState<NormalizedSong>.idle(),
       albumsState = const SearchCategoryState<NormalizedAlbum>.idle(),
       artistsState = const SearchCategoryState<NormalizedArtist>.idle(),
@@ -172,6 +174,7 @@ class SearchState {
   final AppFailure? suggestionsError;
   final List<String> recentSearches;
   final bool isLoadingRecentSearches;
+  final bool explicitContentEnabled;
   final SearchCategoryState<NormalizedSong> songsState;
   final SearchCategoryState<NormalizedAlbum> albumsState;
   final SearchCategoryState<NormalizedArtist> artistsState;
@@ -197,6 +200,7 @@ class SearchState {
     bool clearSuggestionsError = false,
     List<String>? recentSearches,
     bool? isLoadingRecentSearches,
+    bool? explicitContentEnabled,
     SearchCategoryState<NormalizedSong>? songsState,
     SearchCategoryState<NormalizedAlbum>? albumsState,
     SearchCategoryState<NormalizedArtist>? artistsState,
@@ -213,6 +217,8 @@ class SearchState {
       recentSearches: recentSearches ?? this.recentSearches,
       isLoadingRecentSearches:
           isLoadingRecentSearches ?? this.isLoadingRecentSearches,
+      explicitContentEnabled:
+          explicitContentEnabled ?? this.explicitContentEnabled,
       songsState: songsState ?? this.songsState,
       albumsState: albumsState ?? this.albumsState,
       artistsState: artistsState ?? this.artistsState,
@@ -231,6 +237,7 @@ class SearchState {
             other.suggestionsError == suggestionsError &&
             listEquals(other.recentSearches, recentSearches) &&
             other.isLoadingRecentSearches == isLoadingRecentSearches &&
+            other.explicitContentEnabled == explicitContentEnabled &&
             other.songsState == songsState &&
             other.albumsState == albumsState &&
             other.artistsState == artistsState &&
@@ -246,6 +253,7 @@ class SearchState {
     suggestionsError,
     Object.hashAll(recentSearches),
     isLoadingRecentSearches,
+    explicitContentEnabled,
     songsState,
     albumsState,
     artistsState,

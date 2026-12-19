@@ -58,6 +58,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     Duration proactiveTicketRefreshMargin = const Duration(seconds: 30),
     PlaybackQuality initialQuality = PlaybackQuality.auto,
     double initialVolume = 1.0,
+    bool initialPreloadNextTrack = false,
     Random? random,
     DateTime Function()? clock,
   }) : _audioHandler = audioHandler,
@@ -66,6 +67,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
        _queueStorage = queueStorage,
        _lyricsCubit = lyricsCubit,
        _proactiveTicketRefreshMargin = proactiveTicketRefreshMargin,
+       _preloadNextTrackEnabled = initialPreloadNextTrack,
        _random = random ?? Random(),
        _clock = clock ?? DateTime.now,
        super(
@@ -93,6 +95,9 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     on<RepeatModeCycled>(_onRepeatModeCycled);
     on<VolumeChanged>(_onVolumeChanged);
     on<QualityChanged>(_onQualityChanged);
+    on<PreloadNextTrackChanged>(_onPreloadNextTrackChanged);
+    on<SkipSilenceChanged>(_onSkipSilenceChanged);
+    on<EqualizerChanged>(_onEqualizerChanged);
     on<RestoreSavedQueueRequested>(_onRestoreSavedQueueRequested);
     on<_DriverSnapshotReceived>(_onDriverSnapshotReceived);
     on<_DriverPositionReceived>(_onDriverPositionReceived);
@@ -118,6 +123,9 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
 
   int _loadEpoch = 0;
   CancelToken? _resolveCancelToken;
+  CancelToken? _preloadCancelToken;
+  String? _preloadedProviderId;
+  bool _preloadNextTrackEnabled;
   String? _resolvingProviderId;
   int _consecutive401RecoveryCount = 0;
   bool _isRecoveringTicket = false;
@@ -125,6 +133,8 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
   bool _handledCompletionForCurrentLoad = false;
   bool _lastDriverPlaying = false;
   DateTime? _lastQueuePersistAt;
+
+  bool get preloadNextTrackEnabled => _preloadNextTrackEnabled;
 
   void _bindDriverStreams() {
     _subscriptions.add(
@@ -569,6 +579,10 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
       PlayerState.initial(
         preferredQuality: state.preferredQuality,
         defaultVolume: state.volume,
+        preloadNextTrack: state.preloadNextTrack,
+        skipSilenceEnabled: state.skipSilenceEnabled,
+        eqPreset: state.eqPreset,
+        eqBands: state.eqBands,
       ).copyWith(
         shuffleEnabled: state.shuffleEnabled,
         repeatMode: state.repeatMode,
@@ -897,6 +911,58 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
         qualityOverride: event.quality,
         forceRemoteRefresh: true,
       );
+    }
+  }
+
+  Future<void> _onPreloadNextTrackChanged(
+    PreloadNextTrackChanged event,
+    Emitter<PlayerState> emit,
+  ) async {
+    _preloadNextTrackEnabled = event.enabled;
+    emit(state.copyWith(preloadNextTrack: event.enabled));
+    if (!event.enabled) {
+      _cancelPreload();
+      return;
+    }
+    final currentIdx = state.currentIndex;
+    if (currentIdx != null &&
+        !state.isResolvingSource &&
+        state.currentTrack != null) {
+      _scheduleNextTrackPreload(
+        currentIdx,
+        requestedQuality: state.preferredQuality,
+      );
+    }
+  }
+
+  Future<void> _onSkipSilenceChanged(
+    SkipSilenceChanged event,
+    Emitter<PlayerState> emit,
+  ) async {
+    emit(state.copyWith(skipSilenceEnabled: event.enabled));
+    try {
+      await _audioHandler.setSkipSilence(event.enabled);
+    } catch (_) {
+      // DSP control failures must never disrupt playback state.
+    }
+  }
+
+  Future<void> _onEqualizerChanged(
+    EqualizerChanged event,
+    Emitter<PlayerState> emit,
+  ) async {
+    final normalizedPreset = event.preset.trim().isEmpty
+        ? 'flat'
+        : event.preset.trim().toLowerCase();
+    final nextBands = event.bands ?? state.eqBands;
+    emit(state.copyWith(eqPreset: normalizedPreset, eqBands: nextBands));
+    try {
+      await _audioHandler.setEqualizerPreset(
+        normalizedPreset,
+        bands: nextBands,
+      );
+    } catch (_) {
+      // DSP control failures must never disrupt playback state.
     }
   }
 
@@ -1251,6 +1317,9 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
         );
       }
       unawaited(_persistQueueSnapshot(positionOverride: initialPosition));
+      if (!isTicketRecovery && _preloadNextTrackEnabled) {
+        _scheduleNextTrackPreload(index, requestedQuality: requestedQuality);
+      }
     } on DioException catch (dioError) {
       if (CancelToken.isCancel(dioError) || isClosed || epoch != _loadEpoch) {
         return;
@@ -1441,12 +1510,58 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
         .toList(growable: false);
   }
 
+  void _scheduleNextTrackPreload(
+    int currentIndex, {
+    required PlaybackQuality requestedQuality,
+  }) {
+    if (!_preloadNextTrackEnabled || isClosed || state.queue.length <= 1) {
+      return;
+    }
+
+    int? nextIdx;
+    if (currentIndex + 1 < state.queue.length) {
+      nextIdx = currentIndex + 1;
+    } else if (state.repeatMode == RepeatMode.all) {
+      nextIdx = 0;
+    }
+
+    if (nextIdx == null || nextIdx == currentIndex) {
+      return;
+    }
+
+    final nextTrack = state.queue[nextIdx];
+    final nextId = nextTrack.providerId.trim();
+    if (nextId.isEmpty || _preloadedProviderId == nextId) {
+      return;
+    }
+
+    _cancelPreload();
+    final token = CancelToken();
+    _preloadCancelToken = token;
+    _preloadedProviderId = nextId;
+
+    unawaited(
+      _sourceResolver
+          .preload(nextTrack, quality: requestedQuality, cancelToken: token)
+          .catchError((_) => null),
+    );
+  }
+
+  void _cancelPreload() {
+    _preloadedProviderId = null;
+    if (_preloadCancelToken != null && !_preloadCancelToken!.isCancelled) {
+      _preloadCancelToken!.cancel('Preload superseded.');
+    }
+    _preloadCancelToken = null;
+  }
+
   void _cancelResolution() {
     _resolvingProviderId = null;
     if (_resolveCancelToken != null && !_resolveCancelToken!.isCancelled) {
       _resolveCancelToken!.cancel('Superseded by newer playback command.');
     }
     _resolveCancelToken = null;
+    _cancelPreload();
   }
 
   @override

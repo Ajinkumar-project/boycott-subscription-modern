@@ -394,8 +394,20 @@ Future<void> configureDependencies({
     sl.registerSingleton<PreferencesStorage>(preferencesStorage);
   }
 
+  AndroidEqualizer? resolvedAndroidEqualizer;
   if (audioPlayer != null) {
     sl.registerSingleton<AudioPlayer>(audioPlayer);
+  } else if (resolvedCapabilities.supportsHardwareEqualizer) {
+    resolvedAndroidEqualizer = AndroidEqualizer();
+    sl.registerSingleton<AndroidEqualizer>(resolvedAndroidEqualizer);
+    sl.registerLazySingleton<AudioPlayer>(
+      () => AudioPlayer(
+        audioPipeline: AudioPipeline(
+          androidAudioEffects: <AndroidAudioEffect>[resolvedAndroidEqualizer!],
+        ),
+      ),
+      onDispose: (player) => player.dispose(),
+    );
   } else {
     sl.registerLazySingleton<AudioPlayer>(
       AudioPlayer.new,
@@ -410,7 +422,10 @@ Future<void> configureDependencies({
     );
   } else {
     sl.registerLazySingleton<AudioPlaybackDriver>(
-      () => JustAudioPlaybackDriver(player: sl<AudioPlayer>()),
+      () => JustAudioPlaybackDriver(
+        player: sl<AudioPlayer>(),
+        androidEqualizer: resolvedAndroidEqualizer,
+      ),
       onDispose: (driver) => driver.dispose(),
     );
   }
@@ -650,6 +665,12 @@ Future<void> configureDependencies({
             ? sl<PreferencesStorage>()
             : preferencesStorage,
         authCubit: sl<AuthCubit>(),
+        playerBloc: sl<PlayerBloc>(),
+        telemetryService: sl<PlaybackTelemetryService>(),
+        historyCubit: sl<HistoryCubit>(),
+        homeCubit: sl<HomeCubit>(),
+        searchCubit: sl<SearchCubit>(),
+        capabilities: sl<PlatformCapabilities>(),
       ),
       onDispose: (cubit) => cubit.close(),
     );

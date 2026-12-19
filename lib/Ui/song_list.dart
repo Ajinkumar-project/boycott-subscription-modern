@@ -1,4 +1,3 @@
-import 'package:boycott_subscription/API_Calls/playlist&song_fetcher.dart';
 import 'package:boycott_subscription/Bloc/bloc_model.dart';
 import 'package:boycott_subscription/Models/song_model.dart';
 import 'package:boycott_subscription/Song_Data/playingSong.dart';
@@ -56,7 +55,6 @@ class _SongListViewState extends State<SongListView> {
   ProviderPlaylistDetailCubit? _activePlaylistCubit;
   LibraryCubit? _libraryCubit;
   AuthCubit? _authCubit;
-  Future<List<JioSaavnSong>>? _legacyFallbackFuture;
   bool _initialized = false;
 
   static T? _maybeRead<T extends Object>(BuildContext context) {
@@ -112,8 +110,6 @@ class _SongListViewState extends State<SongListView> {
         );
         _activePlaylistCubit = _ownedPlaylistCubit;
         _activePlaylistCubit!.loadPlaylist(widget.playlistid, full: true);
-      } else {
-        _legacyFallbackFuture = PlaylistSongAPI.fetchSongs(widget.playlistid);
       }
     }
   }
@@ -192,16 +188,7 @@ class _SongListViewState extends State<SongListView> {
     if (!context.mounted) {
       return;
     }
-    context.read<Isplaying>().isplaying(true);
-    final fallbackUrl = songs[index].decryptedMediaUrl.trim();
-    if (fallbackUrl.isNotEmpty) {
-      await widget.player.setAudioSource(
-        AudioSource.uri(Uri.parse(fallbackUrl)),
-        preload: false,
-        initialPosition: Duration.zero,
-      );
-      await widget.player.play();
-    }
+    context.read<Isplaying>().isplaying(false);
   }
 
   Widget _buildLeadingArtwork(String imageUrl, Color activeColor) {
@@ -907,72 +894,14 @@ class _SongListViewState extends State<SongListView> {
                       },
                     )
                   else
-                    FutureBuilder<List<JioSaavnSong>>(
-                      future: _legacyFallbackFuture,
-                      builder: (context, snapshot) {
-                        final songdata =
-                            snapshot.data ?? const <JioSaavnSong>[];
-                        if (snapshot.connectionState ==
-                            ConnectionState.waiting) {
-                          return const Center(
-                            child: CircularProgressIndicator(),
-                          );
-                        }
-                        return ListView.builder(
-                          itemCount: songdata.length,
-                          itemBuilder: (context, int index) {
-                            return Padding(
-                              padding: const EdgeInsets.all(8),
-                              child: Material(
-                                borderRadius: BorderRadius.circular(8),
-                                color: isdark
-                                    ? Colors.white10
-                                    : Colors.purple[50],
-                                child: Padding(
-                                  padding: const EdgeInsets.all(8),
-                                  child: ListTile(
-                                    title: Text(
-                                      _unescape.convert(songdata[index].title),
-                                      maxLines: 1,
-                                      style: TextStyle(
-                                        color: Color(activeColor),
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                    subtitle: Text(
-                                      songdata[index].primaryArtists,
-                                      maxLines: 2,
-                                    ),
-                                    leading: _buildLeadingArtwork(
-                                      songdata[index].image,
-                                      Color(activeColor),
-                                    ),
-                                    onTap: () async {
-                                      await _playQueueFromSongs(
-                                        context,
-                                        songdata,
-                                        index,
-                                        sourceContext:
-                                            'playlist:${widget.playlistid}',
-                                      );
-                                      if (!context.mounted) return;
-                                      Navigator.push(
-                                        context,
-                                        MaterialPageRoute(
-                                          builder: (context) => PlayerPage(
-                                            songdata: nowplayingdata,
-                                            player: widget.player,
-                                          ),
-                                        ),
-                                      );
-                                    },
-                                  ),
-                                ),
-                              ),
-                            );
-                          },
-                        );
-                      },
+                    const Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(24),
+                        child: Text(
+                          'Sign in to browse backend playlist tracks.',
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
                     ),
                   Align(
                     alignment: const Alignment(0.0, 0.95),

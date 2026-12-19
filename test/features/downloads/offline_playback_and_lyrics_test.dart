@@ -205,6 +205,12 @@ class _FakeAudioDriver implements AudioPlaybackDriver {
   Future<void> setVolume(double volume) async {}
 
   @override
+  Future<void> setSkipSilence(bool enabled) async {}
+
+  @override
+  Future<void> setEqualizerPreset(String preset, {List<num>? bands}) async {}
+
+  @override
   Future<void> dispose() async {
     await _snap.close();
     await _pos.close();

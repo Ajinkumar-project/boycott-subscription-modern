@@ -5,7 +5,6 @@ import 'dart:io';
 import 'package:boycott_subscription/Bloc/bloc_model.dart';
 import 'package:boycott_subscription/Downloads/song_pipeline_service.dart';
 import 'package:boycott_subscription/Song_Data/playingSong.dart';
-import 'package:boycott_subscription/Song_Data/playlist_collection.dart';
 import 'package:boycott_subscription/app/app.dart';
 import 'package:boycott_subscription/app/di/injection.dart';
 import 'package:boycott_subscription/core/config/app_config.dart';
@@ -278,14 +277,6 @@ void main() {
   tearDown(() async {
     nowplayingdata = [];
     favoriteSongs = [];
-    playlistcollection = [];
-    topGenreTamil = [];
-    topGenreMalayalam = [];
-    topGenreHindi = [];
-    topGenreEnglish = [];
-    editorPick = [];
-    freshHits = [];
-    topKPops = [];
     await sl.reset();
     await fakePlayer.dispose();
     await Hive.close();
@@ -310,7 +301,8 @@ void main() {
     expect(find.byType(MaterialApp), findsOneWidget);
     expect(find.text('Music Api'), findsOneWidget);
     expect(find.text('Favorite'), findsWidgets);
-    expect(find.text('Trending Playlist'), findsOneWidget);
+    expect(find.text('Connect Your Boycott Sub Account'), findsOneWidget);
+    expect(find.text('Sign In'), findsOneWidget);
     expect(find.byIcon(Icons.search), findsOneWidget);
 
     final materialAppContext = tester.element(find.byType(MaterialApp));

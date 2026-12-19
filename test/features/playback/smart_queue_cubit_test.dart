@@ -71,6 +71,12 @@ class _StubDriver implements AudioPlaybackDriver {
   Future<void> setVolume(double volume) async {}
 
   @override
+  Future<void> setSkipSilence(bool enabled) async {}
+
+  @override
+  Future<void> setEqualizerPreset(String preset, {List<num>? bands}) async {}
+
+  @override
   Future<void> setAudioSource({
     required Uri uri,
     required MediaItem mediaItem,

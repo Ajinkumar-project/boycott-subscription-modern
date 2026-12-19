@@ -36,19 +36,32 @@ class PlayerState {
     this.sourceType,
     this.isResolvingSource = false,
     this.isOfflineFallback = false,
+    this.preloadNextTrack = true,
+    this.skipSilenceEnabled = false,
+    this.eqPreset = 'flat',
+    List<num> eqBands = const <num>[],
     this.sourceContext,
     this.error,
     this.errorMessage,
   }) : queue = List<QueueItem>.unmodifiable(queue),
-       originalQueue = List<QueueItem>.unmodifiable(originalQueue);
+       originalQueue = List<QueueItem>.unmodifiable(originalQueue),
+       eqBands = List<num>.unmodifiable(eqBands);
 
   factory PlayerState.initial({
     PlaybackQuality preferredQuality = PlaybackQuality.auto,
     double defaultVolume = 1.0,
+    bool preloadNextTrack = true,
+    bool skipSilenceEnabled = false,
+    String eqPreset = 'flat',
+    List<num> eqBands = const <num>[],
   }) {
     return PlayerState(
       preferredQuality: preferredQuality,
       volume: defaultVolume.clamp(0.0, 1.0),
+      preloadNextTrack: preloadNextTrack,
+      skipSilenceEnabled: skipSilenceEnabled,
+      eqPreset: eqPreset,
+      eqBands: eqBands,
     );
   }
 
@@ -67,6 +80,10 @@ class PlayerState {
   final PlaybackSourceType? sourceType;
   final bool isResolvingSource;
   final bool isOfflineFallback;
+  final bool preloadNextTrack;
+  final bool skipSilenceEnabled;
+  final String eqPreset;
+  final List<num> eqBands;
   final String? sourceContext;
   final AppFailure? error;
   final String? errorMessage;
@@ -126,6 +143,10 @@ class PlayerState {
     bool clearSourceType = false,
     bool? isResolvingSource,
     bool? isOfflineFallback,
+    bool? preloadNextTrack,
+    bool? skipSilenceEnabled,
+    String? eqPreset,
+    List<num>? eqBands,
     String? sourceContext,
     bool clearSourceContext = false,
     AppFailure? error,
@@ -153,6 +174,10 @@ class PlayerState {
       sourceType: clearSourceType ? null : (sourceType ?? this.sourceType),
       isResolvingSource: isResolvingSource ?? this.isResolvingSource,
       isOfflineFallback: isOfflineFallback ?? this.isOfflineFallback,
+      preloadNextTrack: preloadNextTrack ?? this.preloadNextTrack,
+      skipSilenceEnabled: skipSilenceEnabled ?? this.skipSilenceEnabled,
+      eqPreset: eqPreset ?? this.eqPreset,
+      eqBands: eqBands ?? this.eqBands,
       sourceContext: clearSourceContext
           ? null
           : (sourceContext ?? this.sourceContext),
@@ -182,13 +207,17 @@ class PlayerState {
             other.sourceType == sourceType &&
             other.isResolvingSource == isResolvingSource &&
             other.isOfflineFallback == isOfflineFallback &&
+            other.preloadNextTrack == preloadNextTrack &&
+            other.skipSilenceEnabled == skipSilenceEnabled &&
+            other.eqPreset == eqPreset &&
+            listEquals(other.eqBands, eqBands) &&
             other.sourceContext == sourceContext &&
             other.error == error &&
             other.errorMessage == errorMessage);
   }
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll(<Object?>[
     Object.hashAll(queue),
     Object.hashAll(originalQueue),
     currentIndex,
@@ -204,8 +233,12 @@ class PlayerState {
     sourceType,
     isResolvingSource,
     isOfflineFallback,
+    preloadNextTrack,
+    skipSilenceEnabled,
+    eqPreset,
+    Object.hashAll(eqBands),
     sourceContext,
     error,
     errorMessage,
-  );
+  ]);
 }

@@ -1,4 +1,6 @@
 import 'package:boycott_subscription/Bloc/bloc_model.dart';
+import 'package:boycott_subscription/Ui/login_page.dart';
+import 'package:boycott_subscription/Ui/register_page.dart';
 import 'package:boycott_subscription/core/network/models/auth_models.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_cubit.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_state.dart';
@@ -127,8 +129,9 @@ class _AccountPageState extends State<AccountPage> {
 
   Widget _buildSignedOutView(BuildContext context, bool isDark, Color color) {
     final textColor = isDark ? Colors.white : Colors.black87;
+    final authCubit = _authCubit;
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(32.0),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -154,20 +157,62 @@ class _AccountPageState extends State<AccountPage> {
               style: TextStyle(color: isDark ? Colors.white70 : Colors.black54),
             ),
             const SizedBox(height: 24),
-            ElevatedButton.icon(
+            Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              alignment: WrapAlignment.center,
+              children: [
+                ElevatedButton.icon(
+                  key: const ValueKey('account_sign_in_button'),
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => LoginPage(authCubit: authCubit),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.login),
+                  label: const Text('Sign In'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: color,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 24,
+                      vertical: 12,
+                    ),
+                  ),
+                ),
+                OutlinedButton.icon(
+                  key: const ValueKey('account_create_account_button'),
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => RegisterPage(authCubit: authCubit),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.person_add_alt_1),
+                  label: const Text('Create Account'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: color,
+                    side: BorderSide(color: color),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 12,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            TextButton.icon(
               onPressed: () {
                 Navigator.maybePop(context);
               },
               icon: const Icon(Icons.arrow_back),
               label: const Text('Back to Home'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: color,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 24,
-                  vertical: 12,
-                ),
-              ),
             ),
           ],
         ),

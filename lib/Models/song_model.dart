@@ -1,5 +1,3 @@
-import 'package:boycott_subscription/Song_Decoder/decoder.dart';
-
 class JioSaavnSong {
   final String id;
   final String title;
@@ -96,15 +94,9 @@ class JioSaavnSong {
   });
 
   factory JioSaavnSong.fromJson(Map<String, dynamic> json) {
-    final encryptedUrl = json['encrypted_media_url'] ?? '';
-    final decryptedUrl =
-        createDownloadLinks(
-          encryptedUrl,
-        )?.firstWhere((link) => link.quality == '96kbps').link ??
-        '';
-    final decryptedUrl360kbps = createDownloadLinksMaxQuality(
-      encryptedUrl,
-    ).firstWhere((link) => link.quality == '320kbps').link;
+    final decryptedUrl = (json['decrypted_media_url'] ?? '').toString();
+    final decryptedUrl320kbps = (json['decrypted_media_url_320kbps'] ?? '')
+        .toString();
     return JioSaavnSong(
       id: json["id"] ?? "",
       title: json["song"] ?? "",
@@ -150,7 +142,7 @@ class JioSaavnSong {
       labelUrl: json["label_url"] ?? "",
       labelId: json["label_id"] ?? "",
       decryptedMediaUrl: decryptedUrl,
-      decryptedMediaUrl320kbps: decryptedUrl360kbps,
+      decryptedMediaUrl320kbps: decryptedUrl320kbps,
     );
   }
 
@@ -199,6 +191,8 @@ class JioSaavnSong {
       "triller_available": trillerAvailable,
       "label_url": labelUrl,
       "label_id": labelId,
+      "decrypted_media_url": decryptedMediaUrl,
+      "decrypted_media_url_320kbps": decryptedMediaUrl320kbps,
     };
   }
 }

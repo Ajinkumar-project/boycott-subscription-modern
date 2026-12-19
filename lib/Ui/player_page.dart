@@ -26,6 +26,8 @@ import 'package:boycott_subscription/features/playback/models/queue_item.dart';
 import 'package:boycott_subscription/features/playlists/cubit/playlists_cubit.dart';
 import 'package:boycott_subscription/features/recommendations/cubit/recommendations_cubit.dart';
 import 'package:boycott_subscription/features/recommendations/models/recommendation_models.dart';
+import 'package:boycott_subscription/features/settings/cubit/settings_cubit.dart';
+import 'package:boycott_subscription/features/settings/cubit/settings_state.dart';
 import 'package:boycott_subscription/main.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:html_unescape/html_unescape.dart';
@@ -563,21 +565,12 @@ class _PlayerPageState extends State<PlayerPage> {
         );
         return;
       }
-      final fallbackUrl = legacySong.decryptedMediaUrl320kbps.trim();
-      if (fallbackUrl.isEmpty) {
-        return;
-      }
-      downloadsCubit.downloadSong(
-        fallbackUrl,
-        audioUrl: fallbackUrl,
-        title: title,
-        primaryArtist: widget.unescape.convert(legacySong.primaryArtists),
-        album: widget.unescape.convert(legacySong.album),
-        featuredArtist: widget.unescape.convert(legacySong.featuredArtists),
-        language: widget.unescape.convert(legacySong.language),
-        year: widget.unescape.convert(legacySong.year),
-        imageUrl: artworkUrl,
-        providerId: providerId,
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Sign in to download tracks from your backend library.',
+          ),
+        ),
       );
     }
 
@@ -637,7 +630,52 @@ class _PlayerPageState extends State<PlayerPage> {
                       ),
                     ),
                   ),
-                  lyricsWidget,
+                  Builder(
+                    builder: (context) {
+                      final settingsCubit =
+                          _maybeRead<SettingsCubit>(context) ??
+                          (sl.isRegistered<SettingsCubit>()
+                              ? sl<SettingsCubit>()
+                              : null);
+                      if (settingsCubit == null) {
+                        return Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _PlaybackVisualizerBars(
+                              key: const ValueKey<String>(
+                                'player_audio_visualizer',
+                              ),
+                              isPlaying: isPlaying,
+                              color: Color(activeColor),
+                            ),
+                            lyricsWidget,
+                          ],
+                        );
+                      }
+                      return BlocBuilder<SettingsCubit, SettingsState>(
+                        bloc: settingsCubit,
+                        buildWhen: (prev, curr) =>
+                            prev.showLyrics != curr.showLyrics ||
+                            prev.showVisualizers != curr.showVisualizers,
+                        builder: (context, settingsState) {
+                          return Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (settingsState.showVisualizers)
+                                _PlaybackVisualizerBars(
+                                  key: const ValueKey<String>(
+                                    'player_audio_visualizer',
+                                  ),
+                                  isPlaying: isPlaying,
+                                  color: Color(activeColor),
+                                ),
+                              if (settingsState.showLyrics) lyricsWidget,
+                            ],
+                          );
+                        },
+                      );
+                    },
+                  ),
                   Row(
                     children: [
                       Text(
@@ -912,6 +950,93 @@ class _PlayerPageState extends State<PlayerPage> {
         Icons.music_note_rounded,
         size: 96,
         color: Color(activeColor),
+      ),
+    );
+  }
+}
+
+class _PlaybackVisualizerBars extends StatefulWidget {
+  const _PlaybackVisualizerBars({
+    super.key,
+    required this.isPlaying,
+    required this.color,
+  });
+
+  final bool isPlaying;
+  final Color color;
+
+  @override
+  State<_PlaybackVisualizerBars> createState() =>
+      _PlaybackVisualizerBarsState();
+}
+
+class _PlaybackVisualizerBarsState extends State<_PlaybackVisualizerBars>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 900),
+    );
+    if (widget.isPlaying) {
+      _controller.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _PlaybackVisualizerBars oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.isPlaying && !_controller.isAnimating) {
+      _controller.repeat(reverse: true);
+    } else if (!widget.isPlaying && _controller.isAnimating) {
+      _controller.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const baseHeights = <double>[6, 14, 20, 10, 18, 8, 16, 12];
+    return Padding(
+      padding: const EdgeInsets.only(top: 8, bottom: 4),
+      child: SizedBox(
+        height: 22,
+        child: AnimatedBuilder(
+          animation: _controller,
+          builder: (context, _) {
+            final t = widget.isPlaying ? _controller.value : 0.0;
+            return Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: List<Widget>.generate(baseHeights.length, (i) {
+                final phase = ((i % 3) + 1) / 3.0;
+                final wave = widget.isPlaying
+                    ? (0.45 + 0.55 * ((t + phase) % 1.0))
+                    : 0.35;
+                final barHeight = (baseHeights[i] * wave).clamp(4.0, 22.0);
+                return Container(
+                  width: 4,
+                  height: barHeight,
+                  margin: const EdgeInsets.symmetric(horizontal: 2.5),
+                  decoration: BoxDecoration(
+                    color: widget.color.withValues(
+                      alpha: widget.isPlaying ? 0.85 : 0.4,
+                    ),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                );
+              }),
+            );
+          },
+        ),
       ),
     );
   }

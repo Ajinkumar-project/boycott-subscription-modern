@@ -377,6 +377,33 @@ class HistoryCubit extends Cubit<HistoryState> {
     }
   }
 
+  /// Immediately synchronizes local privacy settings (`privateListeningMode`,
+  /// `recordListeningHistory`, and telemetry suppression) from `SettingsCubit`.
+  void applyLocalPrivacyPreferences({
+    bool? privateListeningMode,
+    bool? recordListeningHistory,
+    bool? isTelemetryPrivacySuppressed,
+  }) {
+    final nextPrivate = privateListeningMode ?? state.privateListeningMode;
+    final nextRecord = recordListeningHistory ?? state.recordListeningHistory;
+    final nextSuppressed =
+        isTelemetryPrivacySuppressed ??
+        (_telemetryService?.isPrivacySuppressedForSession ??
+            state.isTelemetryPrivacySuppressed);
+    if (nextPrivate == state.privateListeningMode &&
+        nextRecord == state.recordListeningHistory &&
+        nextSuppressed == state.isTelemetryPrivacySuppressed) {
+      return;
+    }
+    _emitSafe(
+      state.copyWith(
+        privateListeningMode: nextPrivate,
+        recordListeningHistory: nextRecord,
+        isTelemetryPrivacySuppressed: nextSuppressed,
+      ),
+    );
+  }
+
   /// Replays a history entry within the history list queue via [PlayerBloc].
   void playEntry(HistoryTrackEntry entry) {
     final index = state.entries.indexWhere(

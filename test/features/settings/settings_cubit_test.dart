@@ -3,11 +3,24 @@ import 'dart:async';
 import 'package:boycott_subscription/core/errors/app_failure.dart';
 import 'package:boycott_subscription/core/network/auth_api_service.dart';
 import 'package:boycott_subscription/core/network/models/auth_models.dart';
+import 'package:boycott_subscription/core/platform/platform_capabilities.dart';
 import 'package:boycott_subscription/core/storage/preferences_storage.dart';
 import 'package:boycott_subscription/features/account/models/user_preferences.dart';
 import 'package:boycott_subscription/features/account/repositories/account_repository.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_cubit.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_state.dart';
+import 'package:boycott_subscription/features/history/cubit/history_cubit.dart';
+import 'package:boycott_subscription/features/history/repositories/history_repository.dart';
+import 'package:boycott_subscription/features/home/cubit/home_cubit.dart';
+import 'package:boycott_subscription/features/home/models/home_models.dart';
+import 'package:boycott_subscription/features/home/repositories/home_repository.dart';
+import 'package:boycott_subscription/features/playback/bloc/player_bloc.dart';
+import 'package:boycott_subscription/features/playback/bloc/player_event.dart';
+import 'package:boycott_subscription/features/playback/repositories/playback_repository.dart';
+import 'package:boycott_subscription/features/playback/services/playback_telemetry_service.dart';
+import 'package:boycott_subscription/features/search/cubit/search_cubit.dart';
+import 'package:boycott_subscription/features/search/models/search_models.dart';
+import 'package:boycott_subscription/features/search/repositories/search_repository.dart';
 import 'package:boycott_subscription/features/settings/cubit/settings_cubit.dart';
 import 'package:boycott_subscription/features/settings/cubit/settings_state.dart';
 import 'package:boycott_subscription/features/settings/models/accent_color_mapper.dart';
@@ -74,9 +87,12 @@ class _FakeAccountRepository implements AccountRepository {
             smartQueueEnabled: reqSettings.smartQueueEnabled,
             autoplaySimilar: reqSettings.autoplaySimilar,
             discoveryBalance: reqSettings.discoveryBalance,
+            preloadNextTrack: reqSettings.preloadNextTrack,
+            defaultVolume: reqSettings.defaultVolume,
             crossfadeSeconds: reqSettings.crossfadeSeconds,
             skipSilence: reqSettings.skipSilence,
             eqPreset: reqSettings.eqPreset,
+            eqBands: reqSettings.eqBands,
             layoutDensity: reqSettings.layoutDensity,
             showLyrics: reqSettings.showLyrics,
             showVisualizers: reqSettings.showVisualizers,
@@ -89,6 +105,11 @@ class _FakeAccountRepository implements AccountRepository {
       theme: request.theme ?? currentPreferences.theme,
       playbackQuality:
           request.playbackQuality ?? currentPreferences.playbackQuality,
+      preferredLanguages:
+          request.preferredLanguages ?? currentPreferences.preferredLanguages,
+      explicitContentEnabled:
+          request.explicitContentEnabled ??
+          currentPreferences.explicitContentEnabled,
       settingsData: updatedSettings,
     );
     return currentPreferences;
@@ -207,6 +228,55 @@ class _MockAuthCubit extends AuthCubit {
 }
 
 class _MockAuthApiService implements AuthApiService {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _SpyPlayerBloc implements PlayerBloc {
+  final List<PlayerEvent> events = <PlayerEvent>[];
+
+  @override
+  void add(PlayerEvent event) {
+    events.add(event);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _StubPlaybackRepo implements PlaybackRepository {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _StubHistoryRepo implements HistoryRepository {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeHomeRepo implements HomeRepository {
+  final List<String?> homeFeedLanguages = <String?>[];
+
+  @override
+  Future<HomeFeedResponse> getHomeFeed({
+    String? language,
+    CancelToken? cancelToken,
+  }) async {
+    homeFeedLanguages.add(language);
+    return HomeFeedResponse(language: language ?? 'hindi');
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _StubSearchRepo implements SearchRepository {
+  @override
+  Future<SearchSuggestions> getSuggestions({
+    String query = '',
+    CancelToken? cancelToken,
+  }) async => const SearchSuggestions();
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -516,5 +586,148 @@ void main() {
       expect(settingsCubit.state.status, SettingsStatus.loaded);
       expect(settingsCubit.state.isOfflineSynced, isTrue);
     });
+  });
+
+  group('Phase 3.11 runtime preference synchronization', () {
+    test(
+      'hydrates and persists extended runtime fields (defaultVolume, preload, eq, privacy, discovery)',
+      () async {
+        final storage = _InMemoryPreferencesStorage();
+        await storage.writeString('default_volume', '0.65');
+        await storage.writeString('preload_next_track', 'true');
+        await storage.writeString('skip_silence', 'true');
+        await storage.writeString('eq_preset', 'bass_boost');
+        await storage.writeString('eq_bands', '[4,2,0,-1,-2]');
+        await storage.writeString('private_listening_mode', 'true');
+        await storage.writeString('record_listening_history', 'false');
+        await storage.writeString('show_lyrics', 'false');
+        await storage.writeString('show_visualizers', 'false');
+        await storage.writeString('explicit_content_enabled', 'false');
+        await storage.writeString('preferred_languages', '["tamil","english"]');
+
+        final cubit = SettingsCubit(
+          accountRepository: accountRepo,
+          preferencesStorage: storage,
+        );
+
+        expect(cubit.state.defaultVolume, 0.65);
+        expect(cubit.state.preloadNextTrack, isTrue);
+        expect(cubit.state.skipSilence, isTrue);
+        expect(cubit.state.eqPreset, 'bass_boost');
+        expect(cubit.state.eqBands, <num>[4, 2, 0, -1, -2]);
+        expect(cubit.state.privateListeningMode, isTrue);
+        expect(cubit.state.recordListeningHistory, isFalse);
+        expect(cubit.state.showLyrics, isFalse);
+        expect(cubit.state.showVisualizers, isFalse);
+        expect(cubit.state.explicitContentEnabled, isFalse);
+        expect(cubit.state.preferredLanguages, <String>['tamil', 'english']);
+
+        await cubit.close();
+      },
+    );
+
+    test(
+      'syncs volume without clobbering on unrelated updates, syncs DSP on Android only, enforces privacy, and propagates discovery filters',
+      () async {
+        final playerSpy = _SpyPlayerBloc();
+        final telemetry = PlaybackTelemetryService(
+          playbackRepository: _StubPlaybackRepo(),
+        );
+        final historyCubit = HistoryCubit(
+          historyRepository: _StubHistoryRepo(),
+          telemetryService: telemetry,
+        );
+        final homeRepo = _FakeHomeRepo();
+        final homeCubit = HomeCubit(homeRepository: homeRepo);
+        await homeCubit.loadInitial();
+        expect(homeRepo.homeFeedLanguages, <String?>[null]);
+
+        final searchCubit = SearchCubit(searchRepository: _StubSearchRepo());
+
+        accountRepo.currentPreferences = const UserPreferences(
+          theme: ThemePreference.dark,
+          playbackQuality: PlaybackQuality.kbps160,
+          preferredLanguages: <String>['tamil'],
+          explicitContentEnabled: false,
+          settingsData: SettingsData(
+            defaultVolume: 0.75,
+            preloadNextTrack: true,
+            skipSilence: true,
+            eqPreset: 'rock',
+            privateListeningMode: true,
+            recordListeningHistory: true,
+          ),
+        );
+
+        final androidSettings = SettingsCubit(
+          accountRepository: accountRepo,
+          preferencesStorage: _InMemoryPreferencesStorage(),
+          playerBloc: playerSpy,
+          telemetryService: telemetry,
+          historyCubit: historyCubit,
+          homeCubit: homeCubit,
+          searchCubit: searchCubit,
+          capabilities: PlatformCapabilities.forPlatform(
+            AppTargetPlatform.android,
+          ),
+        );
+
+        await androidSettings.loadPreferences();
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+
+        expect(
+          playerSpy.events.whereType<QualityChanged>().single.quality,
+          PlaybackQuality.kbps160,
+        );
+        expect(playerSpy.events.whereType<VolumeChanged>().single.volume, 0.75);
+        expect(
+          playerSpy.events.whereType<PreloadNextTrackChanged>().single.enabled,
+          isTrue,
+        );
+        expect(
+          playerSpy.events.whereType<SkipSilenceChanged>().single.enabled,
+          isTrue,
+        );
+        expect(
+          playerSpy.events.whereType<EqualizerChanged>().single.preset,
+          'rock',
+        );
+
+        expect(telemetry.isLocallyPrivacySuppressed, isTrue);
+        expect(historyCubit.state.isTelemetryPrivacySuppressed, isTrue);
+        expect(searchCubit.explicitContentEnabled, isFalse);
+        expect(homeRepo.homeFeedLanguages, contains('tamil'));
+
+        // Unrelated theme update must NOT emit another VolumeChanged event.
+        playerSpy.events.clear();
+        await androidSettings.updatePreferences(
+          UpdatePreferencesRequest(theme: ThemePreference.light),
+        );
+        expect(playerSpy.events.whereType<VolumeChanged>(), isEmpty);
+
+        // Reset syncs defaultVolume back to 1.0 even if previous was 0.75.
+        await androidSettings.resetPreferences();
+        expect(playerSpy.events.whereType<VolumeChanged>().single.volume, 1.0);
+
+        await androidSettings.close();
+
+        // Non-Android platform (Web) must NOT dispatch SkipSilenceChanged or EqualizerChanged.
+        final webPlayerSpy = _SpyPlayerBloc();
+        final webSettings = SettingsCubit(
+          accountRepository: accountRepo,
+          preferencesStorage: _InMemoryPreferencesStorage(),
+          playerBloc: webPlayerSpy,
+          capabilities: PlatformCapabilities.forPlatform(AppTargetPlatform.web),
+        );
+        await webSettings.loadPreferences();
+        expect(webPlayerSpy.events.whereType<SkipSilenceChanged>(), isEmpty);
+        expect(webPlayerSpy.events.whereType<EqualizerChanged>(), isEmpty);
+
+        await webSettings.close();
+        await searchCubit.close();
+        await homeCubit.close();
+        await historyCubit.close();
+      },
+    );
   });
 }

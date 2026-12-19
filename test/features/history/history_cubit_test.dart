@@ -223,6 +223,14 @@ void main() {
         cubit.applyTelemetryPrivacyStatus(true);
         expect(cubit.state.isRecordingPaused, isTrue);
 
+        cubit.applyLocalPrivacyPreferences(
+          privateListeningMode: false,
+          recordListeningHistory: false,
+        );
+        expect(cubit.state.privateListeningMode, isFalse);
+        expect(cubit.state.recordListeningHistory, isFalse);
+        expect(cubit.state.isRecordingPaused, isTrue);
+
         await authCubit.logout();
         await Future<void>.delayed(Duration.zero);
         expect(cubit.state.status, HistoryStatus.unauthenticated);

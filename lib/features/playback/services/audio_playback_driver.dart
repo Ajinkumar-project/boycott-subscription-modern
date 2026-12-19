@@ -85,6 +85,8 @@ abstract interface class AudioPlaybackDriver {
   Future<void> stop();
   Future<void> seek(Duration position);
   Future<void> setVolume(double volume);
+  Future<void> setSkipSilence(bool enabled);
+  Future<void> setEqualizerPreset(String preset, {List<num>? bands});
   Future<void> dispose();
 }
 
@@ -92,13 +94,17 @@ abstract interface class AudioPlaybackDriver {
 class JustAudioPlaybackDriver implements AudioPlaybackDriver {
   JustAudioPlaybackDriver({
     required AudioPlayer player,
+    AndroidEqualizer? androidEqualizer,
     this.ownsPlayer = false,
-  }) : _player = player {
+  }) : _player = player,
+       _androidEqualizer = androidEqualizer {
     _bindStreams();
   }
 
   final AudioPlayer _player;
+  final AndroidEqualizer? _androidEqualizer;
   final bool ownsPlayer;
+  int _equalizerEpoch = 0;
 
   final StreamController<DriverPlaybackSnapshot> _snapshotController =
       StreamController<DriverPlaybackSnapshot>.broadcast();
@@ -402,6 +408,133 @@ class JustAudioPlaybackDriver implements AudioPlaybackDriver {
     } catch (error) {
       throw classifyPlaybackError(error);
     }
+  }
+
+  @override
+  Future<void> setSkipSilence(bool enabled) async {
+    try {
+      await _player.setSkipSilenceEnabled(enabled);
+    } on NoSuchMethodError {
+      // Ignore if test double omits skip-silence setter.
+    } on UnsupportedError {
+      // Unsupported (or unimplemented) on non-Android targets.
+    } catch (_) {
+      // Degrade gracefully when platform plugin does not support skip-silence.
+    }
+  }
+
+  @override
+  Future<void> setEqualizerPreset(String preset, {List<num>? bands}) async {
+    final equalizer = _androidEqualizer;
+    if (equalizer == null || _disposed) {
+      return;
+    }
+
+    final normalized = preset.trim().toLowerCase();
+    final epoch = ++_equalizerEpoch;
+    final hasCustomBands = bands != null && bands.any((b) => b.toDouble() != 0);
+    final enableEq =
+        (normalized.isNotEmpty && normalized != 'flat') || hasCustomBands;
+
+    try {
+      await equalizer.setEnabled(enableEq);
+    } catch (_) {
+      return;
+    }
+
+    if (!enableEq) {
+      unawaited(
+        _applyEqualizerGains(equalizer, epoch, const <double>[0, 0, 0, 0, 0]),
+      );
+      return;
+    }
+
+    final gains = (bands != null && bands.isNotEmpty)
+        ? bands.map((value) => value.toDouble()).toList(growable: false)
+        : _presetGains(normalized);
+    unawaited(_applyEqualizerGains(equalizer, epoch, gains));
+  }
+
+  Future<void> _applyEqualizerGains(
+    AndroidEqualizer equalizer,
+    int epoch,
+    List<double> targetGains,
+  ) async {
+    try {
+      final params = await equalizer.parameters;
+      if (_disposed || epoch != _equalizerEpoch || params.bands.isEmpty) {
+        return;
+      }
+      final count = params.bands.length;
+      for (var i = 0; i < count; i++) {
+        final rawGain = targetGains.isEmpty
+            ? 0.0
+            : (i < targetGains.length ? targetGains[i] : targetGains.last);
+        final clamped = rawGain
+            .clamp(params.minDecibels, params.maxDecibels)
+            .toDouble();
+        await params.bands[i].setGain(clamped);
+      }
+    } catch (_) {
+      // Best-effort hardware EQ application; never fail active playback.
+    }
+  }
+
+  static List<double> _presetGains(String preset) {
+    return switch (preset) {
+      'rock' => const <double>[4.0, 2.0, -1.0, 2.0, 4.0],
+      'pop' => const <double>[-1.0, 2.0, 4.0, 2.0, -1.0],
+      'jazz' => const <double>[3.0, 1.0, -1.0, 1.0, 3.0],
+      'classical' => const <double>[4.0, 2.0, -1.0, 2.0, 3.0],
+      'bass_boost' => const <double>[6.0, 4.0, 0.0, 0.0, 0.0],
+      'vocal' => const <double>[-2.0, 0.0, 4.0, 3.0, 0.0],
+      _ => const <double>[0.0, 0.0, 0.0, 0.0, 0.0],
+    };
+  }
+
+  /// Resolves decibel gains clamped to `[minDecibels, maxDecibels]` for the
+  /// hardware equalizer bands.
+  static List<double> resolveEqualizerBandGains({
+    required int bandCount,
+    required String preset,
+    List<num>? explicitBands,
+    double minDecibels = -15.0,
+    double maxDecibels = 15.0,
+  }) {
+    if (bandCount <= 0) {
+      return const <double>[];
+    }
+
+    final normalizedPreset = preset.trim().toLowerCase();
+    if (explicitBands != null && explicitBands.isNotEmpty) {
+      return List<double>.generate(bandCount, (index) {
+        final raw = index < explicitBands.length
+            ? explicitBands[index].toDouble()
+            : 0.0;
+        return raw.clamp(minDecibels, maxDecibels);
+      }, growable: false);
+    }
+
+    const presetCurves = <String, List<double>>{
+      'flat': <double>[0.0, 0.0, 0.0, 0.0, 0.0],
+      'rock': <double>[4.0, 2.0, -1.0, 2.5, 4.0],
+      'pop': <double>[-1.0, 2.0, 3.5, 2.0, -0.5],
+      'jazz': <double>[2.5, 1.0, -1.5, 1.5, 3.0],
+      'classical': <double>[3.0, 1.5, -1.0, 2.0, 3.5],
+      'bass_boost': <double>[5.5, 3.5, 0.5, 0.0, 0.0],
+      'vocal': <double>[-1.5, 0.5, 3.5, 3.0, 0.5],
+    };
+
+    final curve = presetCurves[normalizedPreset] ?? presetCurves['flat']!;
+    return List<double>.generate(bandCount, (index) {
+      final curveIdx = bandCount == 1
+          ? 0
+          : ((index * (curve.length - 1)) / (bandCount - 1)).round().clamp(
+              0,
+              curve.length - 1,
+            );
+      return curve[curveIdx].clamp(minDecibels, maxDecibels);
+    }, growable: false);
   }
 
   @override

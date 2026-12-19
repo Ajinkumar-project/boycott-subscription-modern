@@ -284,5 +284,54 @@ void main() {
         }
       },
     );
+
+    test(
+      'setLocalPrivacySuppression blocks events, progress, and flush across resetSession until disabled',
+      () async {
+        service.setLocalPrivacySuppression(true);
+        expect(service.isLocallyPrivacySuppressed, isTrue);
+        expect(service.isPrivacySuppressedForSession, isTrue);
+
+        await service.onTrackStarted(_makeTrack('priv_1'));
+        now = now.add(const Duration(seconds: 20));
+        await service.onPositionUpdated(
+          const Duration(seconds: 20),
+          isPlaying: true,
+        );
+        await service.onPaused(const Duration(seconds: 20));
+        await service.onCompleted(const Duration(seconds: 20));
+        expect(repo.sent, isEmpty);
+
+        // Persists across session reset.
+        service.resetSession();
+        expect(service.isPrivacySuppressedForSession, isTrue);
+        await service.onTrackStarted(_makeTrack('priv_2'));
+        expect(repo.sent, isEmpty);
+
+        // Enqueued offline telemetry is also not flushed while suppressed.
+        await queueStorage.enqueue(
+          QueuedTelemetryEntry(
+            endpoint: TelemetryEndpoint.events,
+            payload: PlaybackTelemetryRequest(
+              sessionId: 'queued_s1',
+              providerId: 'q_1',
+              playedSeconds: 10,
+              positionSeconds: 10,
+              completed: false,
+              skipped: false,
+            ).toJson(),
+            queuedAt: now,
+          ),
+        );
+        expect(await service.flushPending(), 0);
+        expect(repo.sent, isEmpty);
+
+        // Re-enabling telemetry resumes normal event recording.
+        service.resetSession();
+        service.setLocalPrivacySuppression(false);
+        await service.onTrackStarted(_makeTrack('priv_3'));
+        expect(repo.sent, hasLength(1));
+      },
+    );
   });
 }

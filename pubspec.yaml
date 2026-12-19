@@ -36,15 +36,8 @@ dependencies:
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
   flutter_bloc: ^9.1.1
-  http: ^1.6.0
-  ytmusicapi_dart: ^2.3.0
-  youtube_explode_dart: ^3.0.5
   just_audio: ^0.10.5
   dio: ^5.9.0
-  jiosaavn: ^0.1.1
-  uri: ^1.0.0
-  dart_des: ^1.0.2
-  html: ^0.15.4
   html_unescape: ^2.0.0
   just_audio_background: ^0.0.1-beta.17
   hive: ^2.2.3

@@ -29,8 +29,9 @@ import 'package:boycott_subscription/features/recommendations/cubit/recommendati
 import 'package:boycott_subscription/features/recommendations/cubit/recommendations_state.dart';
 import 'package:boycott_subscription/features/recommendations/models/recommendation_models.dart';
 import 'package:boycott_subscription/features/search/cubit/search_cubit.dart';
+import 'package:boycott_subscription/Ui/login_page.dart';
+import 'package:boycott_subscription/Ui/register_page.dart';
 import 'package:boycott_subscription/main.dart';
-import 'package:boycott_subscription/Song_Data/playlist_collection.dart';
 import 'package:boycott_subscription/Ui/song_list.dart';
 import 'package:html_unescape/html_unescape.dart';
 import 'package:material_ui/material_ui.dart';
@@ -608,6 +609,111 @@ class _HomeState extends State<Home> {
                   builder: (context, isdark1) {
                     return ListView(
                       children: [
+                        if (_authCubit != null)
+                          BlocBuilder<AuthCubit, AuthState>(
+                            bloc: _authCubit,
+                            builder: (context, authState) {
+                              final user = authState.user;
+                              if (authState is AuthAuthenticated &&
+                                  user != null) {
+                                return ListTile(
+                                  leading: CircleAvatar(
+                                    backgroundColor: Color(
+                                      activeColor,
+                                    ).withValues(alpha: 0.2),
+                                    child: Icon(
+                                      Icons.person,
+                                      color: Color(activeColor),
+                                    ),
+                                  ),
+                                  title: Text(
+                                    user.displayName ?? 'Signed In',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: Color(activeColor),
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  subtitle: Text(
+                                    user.email,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  onTap: () {
+                                    Navigator.pop(context);
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) => const AccountPage(),
+                                      ),
+                                    );
+                                  },
+                                );
+                              }
+                              return Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  12,
+                                  8,
+                                  12,
+                                  4,
+                                ),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: ElevatedButton(
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor: Color(activeColor),
+                                          foregroundColor: Colors.white,
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: 10,
+                                          ),
+                                        ),
+                                        onPressed: () {
+                                          Navigator.pop(context);
+                                          Navigator.push(
+                                            context,
+                                            MaterialPageRoute(
+                                              builder: (_) => LoginPage(
+                                                authCubit: _authCubit,
+                                              ),
+                                            ),
+                                          );
+                                        },
+                                        child: const Text('Sign In'),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: OutlinedButton(
+                                        style: OutlinedButton.styleFrom(
+                                          foregroundColor: Color(activeColor),
+                                          side: BorderSide(
+                                            color: Color(activeColor),
+                                          ),
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: 10,
+                                          ),
+                                        ),
+                                        onPressed: () {
+                                          Navigator.pop(context);
+                                          Navigator.push(
+                                            context,
+                                            MaterialPageRoute(
+                                              builder: (_) => RegisterPage(
+                                                authCubit: _authCubit,
+                                              ),
+                                            ),
+                                          );
+                                        },
+                                        child: const Text('Register'),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
                         SwitchListTile(
                           activeThumbColor: Color(activeColor),
                           activeTrackColor: Colors.white38,
@@ -850,11 +956,93 @@ class _HomeState extends State<Home> {
                             Navigator.push(
                               context,
                               MaterialPageRoute(
-                                builder: (_) => const AccountPage(),
+                                builder: (_) =>
+                                    AccountPage(authCubit: _authCubit),
                               ),
                             );
                           },
                         ),
+                        if (_authCubit != null)
+                          BlocBuilder<AuthCubit, AuthState>(
+                            bloc: _authCubit,
+                            builder: (context, authState) {
+                              if (authState.isAuthenticated &&
+                                  authState.user != null) {
+                                final user = authState.user!;
+                                return ListTile(
+                                  leading: Icon(
+                                    Icons.verified_user_outlined,
+                                    color: Color(activeColor),
+                                  ),
+                                  title: Text(
+                                    user.displayName ?? user.email,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(color: Color(activeColor)),
+                                  ),
+                                  subtitle: Text(
+                                    user.email,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                );
+                              }
+                              return Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  ListTile(
+                                    key: const ValueKey('drawer_sign_in_tile'),
+                                    leading: Icon(
+                                      Icons.login,
+                                      color: Color(activeColor),
+                                    ),
+                                    title: Text(
+                                      'Sign In',
+                                      style: TextStyle(
+                                        color: Color(activeColor),
+                                      ),
+                                    ),
+                                    onTap: () {
+                                      Navigator.pop(context);
+                                      Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (_) =>
+                                              LoginPage(authCubit: _authCubit),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                  ListTile(
+                                    key: const ValueKey(
+                                      'drawer_create_account_tile',
+                                    ),
+                                    leading: Icon(
+                                      Icons.person_add_outlined,
+                                      color: Color(activeColor),
+                                    ),
+                                    title: Text(
+                                      'Create Account',
+                                      style: TextStyle(
+                                        color: Color(activeColor),
+                                      ),
+                                    ),
+                                    onTap: () {
+                                      Navigator.pop(context);
+                                      Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (_) => RegisterPage(
+                                            authCubit: _authCubit,
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                ],
+                              );
+                            },
+                          ),
                       ],
                     );
                   },
@@ -926,6 +1114,12 @@ class _HomeState extends State<Home> {
                           activeColor,
                         );
                       },
+                    )
+                  else if (_authCubit != null)
+                    BlocBuilder<AuthCubit, AuthState>(
+                      bloc: _authCubit,
+                      builder: (context, _) =>
+                          _buildHomeBodyList(context, null, activeColor),
                     )
                   else
                     _buildHomeBodyList(context, null, activeColor),
@@ -1096,615 +1290,113 @@ class _HomeState extends State<Home> {
             },
           ),
         ),
-        if (!useBackendHome) ...[
-          Padding(
-            padding: const EdgeInsets.only(left: 15),
-            child: Text(
-              "Trending Playlist",
-              style: TextStyle(
-                color: Color(activeColor),
-                fontWeight: FontWeight.w900,
-                fontSize: 25,
-              ),
-            ),
-          ),
-          SizedBox(
-            height: 290,
-            child: FutureBuilder(
-              future: Future(playlistcollections),
-              builder: (context, snapshort) {
-                return GridView.builder(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: playlistcollection.length,
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    mainAxisExtent: 200,
-                    crossAxisCount: 1,
-                  ),
-                  itemBuilder: (context, int index) {
-                    return GestureDetector(
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => SongListView(
-                              playlistid: playlistcollection[index].id,
-                              playlistTitle: playlistcollection[index].title,
-                              player: widget.player,
-                              searchdata: [],
-                            ),
-                          ),
-                        );
-                      },
-                      child: Column(
-                        children: [
-                          Container(
-                            padding: EdgeInsets.all(8),
-                            child: ClipRRect(
-                              borderRadius: BorderRadiusGeometry.circular(8),
-                              child: Image.network(
-                                playlistcollection[index].image,
-                                fit: BoxFit.cover,
-                              ),
-                            ),
-                          ),
-                          Text(
-                            textAlign: TextAlign.center,
-                            playlistcollection[index].title,
-                            style: TextStyle(
-                              color: Color(activeColor),
-                              fontWeight: FontWeight.bold,
-                              fontSize: 20,
-                            ),
-                          ),
-                          Text(
-                            "Song Count- ${playlistcollection[index].songcount}",
-                            style: TextStyle(
-                              color: Color(activeColor),
-                              fontWeight: FontWeight.bold,
-                              fontSize: 18,
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                );
-              },
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(left: 15),
-            child: Text(
-              "Top Genres & Moods- Tamil",
-              style: TextStyle(
-                color: Color(activeColor),
-                fontWeight: FontWeight.w900,
-                fontSize: 25,
-              ),
-            ),
-          ),
-          SizedBox(
-            height: 290,
-            child: FutureBuilder(
-              future: Future(topGenresTamil),
-              builder: (context, snapshort) {
-                return GridView.builder(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: topGenreTamil.length,
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    mainAxisExtent: 200,
-                    crossAxisCount: 1,
-                  ),
-                  itemBuilder: (context, int index) {
-                    return GestureDetector(
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => SongListView(
-                              playlistid: topGenreTamil[index].id,
-                              playlistTitle: topGenreTamil[index].title,
-                              player: widget.player,
-                              searchdata: [],
-                            ),
-                          ),
-                        );
-                      },
-                      child: Column(
-                        children: [
-                          Container(
-                            padding: EdgeInsets.all(8),
-                            child: ClipRRect(
-                              borderRadius: BorderRadiusGeometry.circular(8),
-                              child: Image.network(
-                                topGenreTamil[index].image,
-                                fit: BoxFit.cover,
-                              ),
-                            ),
-                          ),
-                          Text(
-                            textAlign: TextAlign.center,
-                            topGenreTamil[index].title,
-                            style: TextStyle(
-                              color: Color(activeColor),
-                              fontWeight: FontWeight.bold,
-                              fontSize: 20,
-                            ),
-                          ),
-                          Text(
-                            "Song Count- ${topGenreTamil[index].songcount}",
-                            style: TextStyle(
-                              color: Color(activeColor),
-                              fontWeight: FontWeight.bold,
-                              fontSize: 18,
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                );
-              },
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(left: 15),
-            child: Text(
-              "Top Genres & Moods- Malayalam",
-              style: TextStyle(
-                color: Color(activeColor),
-                fontWeight: FontWeight.w900,
-                fontSize: 25,
-              ),
-            ),
-          ),
-          SizedBox(
-            height: 290,
-            child: FutureBuilder(
-              future: Future(topGenresMalayalam),
-              builder: (context, snapshort) {
-                return GridView.builder(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: topGenreMalayalam.length,
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    mainAxisExtent: 200,
-                    crossAxisCount: 1,
-                  ),
-                  itemBuilder: (context, int index) {
-                    return GestureDetector(
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => SongListView(
-                              playlistid: topGenreMalayalam[index].id,
-                              playlistTitle: topGenreMalayalam[index].title,
-                              player: widget.player,
-                              searchdata: [],
-                            ),
-                          ),
-                        );
-                      },
-                      child: Column(
-                        children: [
-                          Container(
-                            padding: EdgeInsets.all(8),
-                            child: ClipRRect(
-                              borderRadius: BorderRadiusGeometry.circular(8),
-                              child: Image.network(
-                                topGenreMalayalam[index].image,
-                                fit: BoxFit.cover,
-                              ),
-                            ),
-                          ),
-                          Text(
-                            textAlign: TextAlign.center,
-                            topGenreMalayalam[index].title,
-                            style: TextStyle(
-                              color: Color(activeColor),
-                              fontWeight: FontWeight.bold,
-                              fontSize: 20,
-                            ),
-                          ),
-                          Text(
-                            "Song Count- ${topGenreMalayalam[index].songcount}",
-                            style: TextStyle(
-                              color: Color(activeColor),
-                              fontWeight: FontWeight.bold,
-                              fontSize: 18,
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                );
-              },
-            ),
-          ),
-
-          Padding(
-            padding: const EdgeInsets.only(left: 15),
-            child: Text(
-              "Top Genres & Moods- Hindi",
-              style: TextStyle(
-                color: Color(activeColor),
-                fontWeight: FontWeight.w900,
-                fontSize: 25,
-              ),
-            ),
-          ),
-          SizedBox(
-            height: 290,
-            child: FutureBuilder(
-              future: Future(topGenresHindi),
-              builder: (context, snapshort) {
-                return GridView.builder(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: topGenreHindi.length,
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    mainAxisExtent: 200,
-                    crossAxisCount: 1,
-                  ),
-                  itemBuilder: (context, int index) {
-                    return GestureDetector(
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => SongListView(
-                              playlistid: topGenreHindi[index].id,
-                              playlistTitle: topGenreHindi[index].title,
-                              player: widget.player,
-                              searchdata: [],
-                            ),
-                          ),
-                        );
-                      },
-                      child: Column(
-                        children: [
-                          Container(
-                            padding: EdgeInsets.all(8),
-                            child: ClipRRect(
-                              borderRadius: BorderRadiusGeometry.circular(8),
-                              child: Image.network(
-                                topGenreHindi[index].image,
-                                fit: BoxFit.cover,
-                              ),
-                            ),
-                          ),
-                          Text(
-                            textAlign: TextAlign.center,
-                            topGenreHindi[index].title,
-                            style: TextStyle(
-                              color: Color(activeColor),
-                              fontWeight: FontWeight.bold,
-                              fontSize: 20,
-                            ),
-                          ),
-                          Text(
-                            "Song Count- ${topGenreHindi[index].songcount}",
-                            style: TextStyle(
-                              color: Color(activeColor),
-                              fontWeight: FontWeight.bold,
-                              fontSize: 18,
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                );
-              },
-            ),
-          ),
-
-          Padding(
-            padding: const EdgeInsets.only(left: 15),
-            child: Text(
-              "Top Genres & Moods- English",
-              style: TextStyle(
-                color: Color(activeColor),
-                fontWeight: FontWeight.w900,
-                fontSize: 25,
-              ),
-            ),
-          ),
-          SizedBox(
-            height: 290,
-            child: FutureBuilder(
-              future: Future(topGenresEnglish),
-              builder: (context, snapshort) {
-                return GridView.builder(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: topGenreEnglish.length,
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    mainAxisExtent: 200,
-                    crossAxisCount: 1,
-                  ),
-                  itemBuilder: (context, int index) {
-                    return GestureDetector(
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => SongListView(
-                              playlistid: topGenreEnglish[index].id,
-                              playlistTitle: topGenreEnglish[index].title,
-                              player: widget.player,
-                              searchdata: [],
-                            ),
-                          ),
-                        );
-                      },
-                      child: Column(
-                        children: [
-                          Container(
-                            padding: EdgeInsets.all(8),
-                            child: ClipRRect(
-                              borderRadius: BorderRadiusGeometry.circular(8),
-                              child: Image.network(
-                                topGenreEnglish[index].image,
-                                fit: BoxFit.cover,
-                              ),
-                            ),
-                          ),
-                          Text(
-                            textAlign: TextAlign.center,
-                            topGenreEnglish[index].title,
-                            style: TextStyle(
-                              color: Color(activeColor),
-                              fontWeight: FontWeight.bold,
-                              fontSize: 20,
-                            ),
-                          ),
-                          Text(
-                            "Song Count- ${topGenreEnglish[index].songcount}",
-                            style: TextStyle(
-                              color: Color(activeColor),
-                              fontWeight: FontWeight.bold,
-                              fontSize: 18,
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                );
-              },
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(left: 15),
-            child: Text(
-              "Editor's Picks",
-              style: TextStyle(
-                color: Color(activeColor),
-                fontWeight: FontWeight.w900,
-                fontSize: 25,
-              ),
-            ),
-          ),
-          SizedBox(
-            height: 290,
-            child: FutureBuilder(
-              future: Future(editorsPick),
-              builder: (context, snapshort) {
-                return GridView.builder(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: editorPick.length,
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    mainAxisExtent: 200,
-                    crossAxisCount: 1,
-                  ),
-                  itemBuilder: (context, int index) {
-                    return GestureDetector(
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => SongListView(
-                              playlistid: editorPick[index].id,
-                              playlistTitle: editorPick[index].title,
-                              player: widget.player,
-                              searchdata: [],
-                            ),
-                          ),
-                        );
-                      },
-                      child: Column(
-                        children: [
-                          Container(
-                            padding: EdgeInsets.all(8),
-                            child: ClipRRect(
-                              borderRadius: BorderRadiusGeometry.circular(8),
-                              child: Image.network(
-                                editorPick[index].image,
-                                fit: BoxFit.cover,
-                              ),
-                            ),
-                          ),
-                          Text(
-                            textAlign: TextAlign.center,
-                            editorPick[index].title,
-                            maxLines: 2,
-                            style: TextStyle(
-                              color: Color(activeColor),
-                              fontWeight: FontWeight.bold,
-                              fontSize: 20,
-                            ),
-                          ),
-                          Text(
-                            "Song Count- ${editorPick[index].songcount}",
-                            style: TextStyle(
-                              color: Color(activeColor),
-                              fontWeight: FontWeight.bold,
-                              fontSize: 18,
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                );
-              },
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(left: 15),
-            child: Text(
-              "Fresh Hits",
-              style: TextStyle(
-                color: Color(activeColor),
-                fontWeight: FontWeight.w900,
-                fontSize: 25,
-              ),
-            ),
-          ),
-          SizedBox(
-            height: 290,
-            child: FutureBuilder(
-              future: Future(freshHit),
-              builder: (context, snapshort) {
-                return GridView.builder(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: freshHits.length,
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    mainAxisExtent: 200,
-                    crossAxisCount: 1,
-                  ),
-                  itemBuilder: (context, int index) {
-                    return GestureDetector(
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => SongListView(
-                              playlistid: freshHits[index].id,
-                              playlistTitle: freshHits[index].title,
-                              player: widget.player,
-                              searchdata: [],
-                            ),
-                          ),
-                        );
-                      },
-                      child: Column(
-                        children: [
-                          Container(
-                            padding: EdgeInsets.all(8),
-                            child: ClipRRect(
-                              borderRadius: BorderRadiusGeometry.circular(8),
-                              child: Image.network(
-                                freshHits[index].image,
-                                fit: BoxFit.cover,
-                              ),
-                            ),
-                          ),
-                          Text(
-                            textAlign: TextAlign.center,
-                            freshHits[index].title,
-                            maxLines: 2,
-                            style: TextStyle(
-                              color: Color(activeColor),
-                              fontWeight: FontWeight.bold,
-                              fontSize: 20,
-                            ),
-                          ),
-                          Text(
-                            "Song Count- ${freshHits[index].songcount}",
-                            style: TextStyle(
-                              color: Color(activeColor),
-                              fontWeight: FontWeight.bold,
-                              fontSize: 18,
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                );
-              },
-            ),
-          ),
-
-          Padding(
-            padding: const EdgeInsets.only(left: 15),
-            child: Text(
-              "Top K-Pop",
-              style: TextStyle(
-                color: Color(activeColor),
-                fontWeight: FontWeight.w900,
-                fontSize: 25,
-              ),
-            ),
-          ),
-          SizedBox(
-            height: 290,
-            child: FutureBuilder(
-              future: Future(topKPop),
-              builder: (context, snapshort) {
-                return GridView.builder(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: topKPops.length,
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    mainAxisExtent: 200,
-                    crossAxisCount: 1,
-                  ),
-                  itemBuilder: (context, int index) {
-                    return GestureDetector(
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => SongListView(
-                              playlistid: topKPops[index].id,
-                              playlistTitle: topKPops[index].title,
-                              player: widget.player,
-                              searchdata: [],
-                            ),
-                          ),
-                        );
-                      },
-                      child: Column(
-                        children: [
-                          Container(
-                            padding: EdgeInsets.all(8),
-                            child: ClipRRect(
-                              borderRadius: BorderRadiusGeometry.circular(8),
-                              child: Image.network(
-                                topKPops[index].image,
-                                fit: BoxFit.cover,
-                              ),
-                            ),
-                          ),
-                          Text(
-                            textAlign: TextAlign.center,
-                            topKPops[index].title,
-                            maxLines: 2,
-                            style: TextStyle(
-                              color: Color(activeColor),
-                              fontWeight: FontWeight.bold,
-                              fontSize: 20,
-                            ),
-                          ),
-                          Text(
-                            "Song Count- ${topKPops[index].songcount}",
-                            style: TextStyle(
-                              color: Color(activeColor),
-                              fontWeight: FontWeight.bold,
-                              fontSize: 18,
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                );
-              },
-            ),
-          ),
-        ],
+        if (!useBackendHome) _buildSignedOutHomeCard(context, activeColor),
       ],
+    );
+  }
+
+  Widget _buildSignedOutHomeCard(BuildContext context, int activeColor) {
+    final accent = Color(activeColor);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Card(
+        key: const ValueKey('home_signed_out_cta_card'),
+        elevation: 0,
+        color: isDark ? Colors.white10 : Colors.grey.shade100,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.cloud_sync_outlined, color: accent, size: 28),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      'Connect Your Boycott Sub Account',
+                      style: TextStyle(
+                        color: accent,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 18,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'Sign in to browse the backend catalog, personalized mixes, and synced playlists, or play your downloaded tracks offline.',
+                style: TextStyle(
+                  fontSize: 14,
+                  color: isDark ? Colors.white70 : Colors.black87,
+                ),
+              ),
+              const SizedBox(height: 16),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  ElevatedButton.icon(
+                    key: const ValueKey('home_sign_in_button'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: accent,
+                      foregroundColor: Colors.white,
+                    ),
+                    onPressed: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => LoginPage(authCubit: _authCubit),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.login),
+                    label: const Text('Sign In'),
+                  ),
+                  OutlinedButton.icon(
+                    key: const ValueKey('home_create_account_button'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: accent,
+                      side: BorderSide(color: accent),
+                    ),
+                    onPressed: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => RegisterPage(authCubit: _authCubit),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.person_add_alt_1),
+                    label: const Text('Create Account'),
+                  ),
+                  TextButton.icon(
+                    onPressed: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => DownloadsPage(player: widget.player),
+                        ),
+                      );
+                    },
+                    icon: Icon(
+                      Icons.download_for_offline_rounded,
+                      color: accent,
+                    ),
+                    label: Text(
+                      'Offline Library',
+                      style: TextStyle(color: accent),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

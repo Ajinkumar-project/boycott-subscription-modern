@@ -63,6 +63,7 @@ class PlaybackSourceResolver {
     QueueItem item, {
     PlaybackQuality? quality,
     bool forceRemoteRefresh = false,
+    PlaybackResolveMode mode = PlaybackResolveMode.play,
     CancelToken? cancelToken,
   }) async {
     var fellBackFromCorruptOffline = false;
@@ -90,7 +91,7 @@ class PlaybackSourceResolver {
       PlaybackResolveRequest(
         providerId: providerId,
         quality: quality ?? item.selectedQuality,
-        mode: PlaybackResolveMode.play,
+        mode: mode,
       ),
       cancelToken: cancelToken,
     );
@@ -122,6 +123,53 @@ class PlaybackSourceResolver {
       forceRemoteRefresh: true,
       cancelToken: cancelToken,
     );
+  }
+
+  /// Best-effort next-track pre-resolution using `PlaybackResolveMode.preload`.
+  ///
+  /// Checks offline storage first so offline tracks trigger zero network
+  /// requests, and returns `null` rather than throwing on transient errors.
+  Future<ResolvedPlaybackSource?> preload(
+    QueueItem item, {
+    PlaybackQuality? quality,
+    CancelToken? cancelToken,
+  }) async {
+    try {
+      final offlineCandidate = await _tryResolveReadableOffline(item);
+      if (offlineCandidate != null) {
+        return offlineCandidate;
+      }
+
+      final providerId = item.providerId.trim().isNotEmpty
+          ? item.providerId.trim()
+          : item.song.effectiveProviderId;
+      if (providerId.isEmpty) {
+        return null;
+      }
+
+      final resolution = await _playbackRepository.resolveStream(
+        PlaybackResolveRequest(
+          providerId: providerId,
+          quality: quality ?? item.selectedQuality,
+          mode: PlaybackResolveMode.preload,
+        ),
+        cancelToken: cancelToken,
+      );
+
+      final streamUri =
+          resolution.resolvedStreamUri ??
+          _playbackRepository.resolveStreamUri(resolution.streamUrl);
+
+      return ResolvedPlaybackSource(
+        sourceUri: streamUri,
+        sourceType: PlaybackSourceType.remote,
+        remoteResolution: resolution,
+        effectiveQuality: resolution.selectedQuality ?? quality?.wireValue,
+        resolvedAt: _clock().toUtc(),
+      );
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<ResolvedPlaybackSource?> _tryResolveReadableOffline(

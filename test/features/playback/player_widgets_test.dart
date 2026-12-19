@@ -10,6 +10,8 @@ import 'package:boycott_subscription/Ui/player_page.dart';
 import 'package:boycott_subscription/app/app.dart';
 import 'package:boycott_subscription/core/network/models/catalog_models.dart';
 import 'package:boycott_subscription/core/storage/offline_media_storage.dart';
+import 'package:boycott_subscription/features/account/models/user_preferences.dart';
+import 'package:boycott_subscription/features/account/repositories/account_repository.dart';
 import 'package:boycott_subscription/features/lyrics/cubit/lyrics_cubit.dart';
 import 'package:boycott_subscription/features/lyrics/models/lyrics_models.dart';
 import 'package:boycott_subscription/features/lyrics/repositories/lyrics_repository.dart';
@@ -23,7 +25,9 @@ import 'package:boycott_subscription/features/playback/services/boycott_audio_ha
 import 'package:boycott_subscription/features/playback/services/playback_queue_storage.dart';
 import 'package:boycott_subscription/features/playback/services/playback_source_resolver.dart';
 import 'package:boycott_subscription/features/playback/services/playback_telemetry_service.dart';
+import 'package:boycott_subscription/features/settings/cubit/settings_cubit.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 import 'package:just_audio/just_audio.dart';
@@ -104,6 +108,12 @@ class _WidgetFakeDriver implements AudioPlaybackDriver {
 
   @override
   Future<void> setVolume(double volume) async {}
+
+  @override
+  Future<void> setSkipSilence(bool enabled) async {}
+
+  @override
+  Future<void> setEqualizerPreset(String preset, {List<num>? bands}) async {}
 
   @override
   Future<void> dispose() async {
@@ -193,6 +203,32 @@ class _WidgetStubOfflineStorage implements OfflineMediaStorage {
   Future<bool> hasAudio(String providerId) async => false;
   @override
   Future<bool> hasTrackByTitle(String title) async => false;
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _WidgetStubAccountRepo implements AccountRepository {
+  UserPreferences prefs = const UserPreferences(
+    settingsData: SettingsData(showLyrics: true, showVisualizers: true),
+  );
+
+  @override
+  Future<UserPreferences> getPreferences({CancelToken? cancelToken}) async =>
+      prefs;
+
+  @override
+  Future<UserPreferences> updatePreferences(
+    UpdatePreferencesRequest request, {
+    CancelToken? cancelToken,
+  }) async {
+    final nextSettings = (prefs.settingsData ?? const SettingsData()).copyWith(
+      showLyrics: request.settingsData?.showLyrics,
+      showVisualizers: request.settingsData?.showVisualizers,
+    );
+    prefs = prefs.copyWith(settingsData: nextSettings);
+    return prefs;
+  }
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -361,7 +397,8 @@ void main() {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 20)),
       );
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
 
       expect(playerBloc.state.currentTrack?.title, 'Zero Duration Track');
       expect(find.text('Zero Duration Track'), findsOneWidget);
@@ -405,6 +442,86 @@ void main() {
       );
       await tester.pump();
       expect(find.byType(Slider), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'PlayerPage toggles lyrics preview and audio visualizer based on SettingsCubit showLyrics and showVisualizers',
+    (WidgetTester tester) async {
+      final settingsCubit = SettingsCubit(
+        accountRepository: _WidgetStubAccountRepo(),
+      );
+      await settingsCubit.loadPreferences();
+      addTearDown(settingsCubit.close);
+
+      await tester.pumpWidget(
+        BlocProvider<SettingsCubit>.value(
+          value: settingsCubit,
+          child: wrapWithScope(
+            PlayerPage(songdata: const [], player: audioPlayer),
+          ),
+        ),
+      );
+
+      playerBloc.add(
+        PlayTrackRequested(
+          track: QueueItem.fromNormalizedSong(
+            const NormalizedSong(
+              id: 'jiosaavn:song:vis1',
+              provider: 'jiosaavn',
+              providerId: 'vis1',
+              title: 'Display Pref Track',
+              artists: <SongArtistRef>[
+                SongArtistRef(id: 'art1', name: 'Artist V'),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      // Pause so visualizer AnimationController doesn't block pumpAndSettle.
+      playerBloc.add(const PauseRequested());
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const ValueKey<String>('player_audio_visualizer')),
+        findsOneWidget,
+      );
+      expect(find.text('First line'), findsOneWidget);
+
+      await settingsCubit.updatePreferences(
+        UpdatePreferencesRequest(
+          settingsData: const SettingsData(
+            showLyrics: false,
+            showVisualizers: false,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const ValueKey<String>('player_audio_visualizer')),
+        findsNothing,
+      );
+      expect(find.text('First line'), findsNothing);
+
+      await settingsCubit.updatePreferences(
+        UpdatePreferencesRequest(
+          settingsData: const SettingsData(showVisualizers: true),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const ValueKey<String>('player_audio_visualizer')),
+        findsOneWidget,
+      );
+      expect(find.text('First line'), findsNothing);
     },
   );
 }

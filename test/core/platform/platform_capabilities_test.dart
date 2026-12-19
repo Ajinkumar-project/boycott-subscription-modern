@@ -31,7 +31,7 @@ void main() {
       expect(android.supportsHardwareEqualizer, isTrue);
       expect(android.supportsEqualizer, isTrue);
       expect(android.supportsSkipSilence, isTrue);
-      expect(android.supportsCrossfade, isTrue);
+      expect(android.supportsCrossfade, isFalse);
       expect(android.supportsMobileBackgroundAudioPlugin, isTrue);
       expect(android.supportsNativeSecureStorage, isTrue);
 
@@ -39,8 +39,8 @@ void main() {
       expect(ios.supportsMediaStoreExport, isFalse);
       expect(ios.supportsHardwareEqualizer, isFalse);
       expect(ios.supportsEqualizer, isFalse);
-      expect(ios.supportsSkipSilence, isTrue);
-      expect(ios.supportsCrossfade, isTrue);
+      expect(ios.supportsSkipSilence, isFalse);
+      expect(ios.supportsCrossfade, isFalse);
       expect(ios.supportsMobileBackgroundAudioPlugin, isTrue);
       expect(ios.supportsNativeSecureStorage, isTrue);
     });

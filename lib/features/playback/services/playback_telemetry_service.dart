@@ -198,12 +198,23 @@ class PlaybackTelemetryService {
   bool _startSent = false;
   bool _terminalSent = false;
   bool _privacySuppressed = false;
+  bool _localPrivacySuppression = false;
   int _sessionCounter = 0;
 
   Future<void>? _inFlightFlush;
 
   String? get currentSessionId => _sessionId;
-  bool get isPrivacySuppressedForSession => _privacySuppressed;
+  bool get isLocallyPrivacySuppressed => _localPrivacySuppression;
+  bool get isPrivacySuppressedForSession =>
+      _privacySuppressed || _localPrivacySuppression;
+
+  /// Enforces local privacy preferences (`privateListeningMode` or
+  /// `!recordListeningHistory`) across all playback sessions immediately.
+  void setLocalPrivacySuppression(bool suppressed) {
+    _localPrivacySuppression = suppressed;
+  }
+
+  bool get _isSuppressed => _privacySuppressed || _localPrivacySuppression;
 
   /// Begins or activates telemetry for [track] when playback actually plays.
   Future<void> onTrackStarted(
@@ -230,7 +241,7 @@ class PlaybackTelemetryService {
       _activePlayAnchor ??= _clock();
     }
 
-    if (_startSent || _privacySuppressed) {
+    if (_startSent || _isSuppressed) {
       return;
     }
     _startSent = true;
@@ -252,7 +263,7 @@ class PlaybackTelemetryService {
       return;
     }
     _flushPlayAnchor();
-    if (_privacySuppressed) return;
+    if (_isSuppressed) return;
 
     await _dispatch(
       TelemetryEndpoint.events,
@@ -277,7 +288,7 @@ class PlaybackTelemetryService {
     }
     _activePlayAnchor ??= _clock();
     _lastProgressSentAt ??= _clock();
-    if (_privacySuppressed) return;
+    if (_isSuppressed) return;
 
     await _dispatch(
       TelemetryEndpoint.events,
@@ -300,7 +311,7 @@ class PlaybackTelemetryService {
         track == null ||
         _sessionId == null ||
         _terminalSent ||
-        _privacySuppressed) {
+        _isSuppressed) {
       return;
     }
 
@@ -335,7 +346,7 @@ class PlaybackTelemetryService {
     }
     _flushPlayAnchor();
     _terminalSent = true;
-    if (_privacySuppressed) return;
+    if (_isSuppressed) return;
 
     await _dispatch(
       TelemetryEndpoint.events,
@@ -356,7 +367,7 @@ class PlaybackTelemetryService {
     }
     _flushPlayAnchor();
     _terminalSent = true;
-    if (_privacySuppressed) return;
+    if (_isSuppressed) return;
 
     await _dispatch(
       TelemetryEndpoint.events,
@@ -384,6 +395,9 @@ class PlaybackTelemetryService {
 
   /// Attempts to drain queued offline telemetry entries in FIFO order.
   Future<int> flushPending() {
+    if (_localPrivacySuppression) {
+      return Future<int>.value(0);
+    }
     final existing = _inFlightFlush;
     if (existing != null) {
       return existing.then((_) => 0);

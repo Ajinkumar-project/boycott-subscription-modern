@@ -131,6 +131,16 @@ class BoycottAudioHandler {
     await _driver.setVolume(volume.clamp(0.0, 1.0));
   }
 
+  Future<void> setSkipSilence(bool enabled) async {
+    if (_disposed) return;
+    await _driver.setSkipSilence(enabled);
+  }
+
+  Future<void> setEqualizerPreset(String preset, {List<num>? bands}) async {
+    if (_disposed) return;
+    await _driver.setEqualizerPreset(preset, bands: bands);
+  }
+
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;

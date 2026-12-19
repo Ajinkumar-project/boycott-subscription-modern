@@ -3,7 +3,6 @@ import 'dart:io';
 
 import 'package:boycott_subscription/Downloads/song_pipeline_service.dart';
 import 'package:boycott_subscription/Song_Data/playingSong.dart';
-import 'package:boycott_subscription/Song_Data/playlist_collection.dart';
 import 'package:boycott_subscription/Ui/home.dart';
 import 'package:boycott_subscription/Ui/search.dart';
 import 'package:boycott_subscription/app/app.dart';
@@ -302,7 +301,6 @@ void main() {
   tearDown(() async {
     nowplayingdata = [];
     favoriteSongs = [];
-    playlistcollection = [];
     await sl.reset();
     await noopPlayer.dispose();
     await Hive.close();
