@@ -16,6 +16,20 @@
 
 The Android CI job builds `build/app/outputs/flutter-apk/app-debug.apk`, computes `app-debug.apk.sha256`, and uploads both as the artifact `boycott-sub-android-debug-apk` with 30-day retention.
 
+### Backend build configuration
+
+The `Build Android debug APK` step builds with the confirmed production backend origin:
+
+```bash
+flutter build apk --debug \
+  --dart-define=APP_ENV=production \
+  --dart-define=API_BASE_URL=https://boycottsub-api.onrender.com
+```
+
+- `API_BASE_URL` intentionally omits `/api/` because `ApiConstants.apiPrefix` (`'/api/'`) and all endpoint constants already supply the API prefix and trailing slashes.
+- `APP_ENV=production` enforces HTTPS, rejects loopback hosts, and disables HTTP logging by default without weakening SSL validation or Android network security (`android:usesCleartextTraffic="false"` remains in `android/app/src/main/AndroidManifest.xml`).
+- Existing Gradle caching (`gradle/actions/setup-gradle@v4`), retry logic (`4` attempts, `30s`/`60s`/`120s` backoff), live logging, SHA-256 checksum generation, and `boycott-sub-android-debug-apk` artifact upload remain intact.
+
 A successful build job is not sufficient by itself: confirm that the artifact upload step succeeded and that the artifact can be downloaded before asking the tester to install it.
 
 ## Physical-device validation checklist
@@ -52,9 +66,10 @@ Record device model, Android version/API level, app version/build number, test d
 ## Current evidence and limitations
 
 - The prior GitHub Actions run #19 passed all jobs, including Android debug APK compilation.
+- GitHub Actions run #21 (`6f34559`, `https://github.com/Ajinkumar-project/boycott-subscription-modern/actions/runs/50513927666`) passed and uploaded `boycott-sub-android-debug-apk` (`96,394,127` bytes), but that APK was built **before** adding `APP_ENV=production` and `API_BASE_URL=https://boycottsub-api.onrender.com`.
 - The Phase 3.12 report records 245/245 tests passing and clean static analysis.
 - The Phase 3.12 report also states that physical-device checks were not performed because the build environment lacked a configured local Android SDK/JDK.
-- Phase 3.13 adds a dedicated downloadable debug APK artifact to Android CI. The first artifact is pending the completion of the workflow run triggered by this change.
+- Phase 3.13 adds a dedicated downloadable debug APK artifact to Android CI. A new CI run after pushing the backend `--dart-define` configuration is **required** before downloading and installing the APK for device testing.
 - **No physical-device test is marked passed until it is actually performed and its result is recorded.**
 - A CI debug APK is for testing, not a Play Store production release. Release signing and release-device validation remain separate gates.
 

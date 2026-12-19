@@ -116,7 +116,10 @@ jobs:
             : > "$LOG_FILE"
 
             set +e
-            flutter build apk --debug 2>&1 | tee "$LOG_FILE"
+            flutter build apk --debug \
+              --dart-define=APP_ENV=production \
+              --dart-define=API_BASE_URL=https://boycottsub-api.onrender.com \
+              2>&1 | tee "$LOG_FILE"
             BUILD_EXIT=${PIPESTATUS[0]}
             set -e
 
