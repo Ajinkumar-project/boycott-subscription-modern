@@ -660,9 +660,12 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.byIcon(Icons.favorite), findsOneWidget);
+    final favoriteIcon = find.byIcon(Icons.favorite);
+    expect(favoriteIcon, findsOneWidget);
 
-    await tester.tap(find.byIcon(Icons.favorite));
+    await tester.ensureVisible(favoriteIcon);
+    await tester.pumpAndSettle();
+    await tester.tap(favoriteIcon);
     await tester.pumpAndSettle();
     expect(sl<LibraryCubit>().state.isFavoriteSong('fav1'), isFalse);
   });

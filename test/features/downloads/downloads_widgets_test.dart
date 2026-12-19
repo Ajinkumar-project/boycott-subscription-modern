@@ -1051,7 +1051,13 @@ void main() {
     await tester.pump(const Duration(milliseconds: 350));
 
     expect(find.byType(DownloadsPage), findsOneWidget);
-    expect(find.text('Offline Library'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(DownloadsPage),
+        matching: find.text('Offline Library'),
+      ),
+      findsOneWidget,
+    );
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
