@@ -1037,8 +1037,10 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
       );
     } else if (!snap.playing &&
         _lastDriverPlaying &&
-        snap.processingState == DriverProcessingState.ready) {
+        (snap.processingState == DriverProcessingState.ready ||
+            snap.processingState == DriverProcessingState.idle)) {
       unawaited(_telemetryService.onPaused(state.position));
+      unawaited(_persistQueueSnapshot());
     }
     _lastDriverPlaying = snap.playing;
 

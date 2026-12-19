@@ -4,20 +4,16 @@
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
 
     <application
         android:label="Boycott Sub"
         android:name="${applicationName}"
+        android:allowBackup="false"
         android:usesCleartextTraffic="false"
         android:icon="@mipmap/ic_launcher">
 
-        <!-- ✅ REQUIRED FOR JUST AUDIO BACKGROUND -->
-        <service
-            android:name="com.ryanheise.just_audio_background.JustAudioBackgroundService"
-            android:exported="false"
-            android:foregroundServiceType="mediaPlayback" />
-
-        <!-- ✅ REQUIRED FOR AUDIO SERVICE -->
+        <!-- ✅ REQUIRED FOR AUDIO SERVICE (used by just_audio_background) -->
         <service
             android:name="com.ryanheise.audioservice.AudioService"
             android:foregroundServiceType="mediaPlayback"
