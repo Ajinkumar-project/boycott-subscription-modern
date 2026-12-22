@@ -109,8 +109,10 @@ class DownloadsState {
     this.totalSizeBytes = 0,
     this.maxConcurrentDownloads = 2,
     this.pendingStorageIds = const <String>{},
+    this.exportingIds = const <String>{},
     this.isRefreshing = false,
     this.isSupported = true,
+    this.supportsPublicExport = false,
     this.hasNativeFilesystemGuarantees = true,
     this.activeUserId,
     this.error,
@@ -120,6 +122,7 @@ class DownloadsState {
   const DownloadsState.initial({
     this.maxConcurrentDownloads = 2,
     this.isSupported = true,
+    this.supportsPublicExport = false,
     this.hasNativeFilesystemGuarantees = true,
     this.activeUserId,
   }) : status = DownloadsLibraryStatus.initial,
@@ -127,6 +130,7 @@ class DownloadsState {
        tasks = const <String, DownloadTask>{},
        totalSizeBytes = 0,
        pendingStorageIds = const <String>{},
+       exportingIds = const <String>{},
        isRefreshing = false,
        error = null,
        mutationError = null;
@@ -137,8 +141,10 @@ class DownloadsState {
   final int totalSizeBytes;
   final int maxConcurrentDownloads;
   final Set<String> pendingStorageIds;
+  final Set<String> exportingIds;
   final bool isRefreshing;
   final bool isSupported;
+  final bool supportsPublicExport;
   final bool hasNativeFilesystemGuarantees;
   final String? activeUserId;
   final AppFailure? error;
@@ -203,6 +209,11 @@ class DownloadsState {
     return normalized.isNotEmpty && pendingStorageIds.contains(normalized);
   }
 
+  bool isExportBusy(String idOrProviderId) {
+    final normalized = CatalogItemHelpers.extractProviderId(idOrProviderId);
+    return normalized.isNotEmpty && exportingIds.contains(normalized);
+  }
+
   /// Tracks downloaded by the current signed-in user (or legacy tracks without
   /// owner metadata when viewing locally).
   List<OfflineTrackRecord> get tracksOwnedByActiveAccount {
@@ -244,8 +255,10 @@ class DownloadsState {
     int? totalSizeBytes,
     int? maxConcurrentDownloads,
     Set<String>? pendingStorageIds,
+    Set<String>? exportingIds,
     bool? isRefreshing,
     bool? isSupported,
+    bool? supportsPublicExport,
     bool? hasNativeFilesystemGuarantees,
     String? activeUserId,
     bool clearActiveUserId = false,
@@ -268,8 +281,12 @@ class DownloadsState {
       pendingStorageIds: pendingStorageIds != null
           ? Set<String>.unmodifiable(pendingStorageIds)
           : this.pendingStorageIds,
+      exportingIds: exportingIds != null
+          ? Set<String>.unmodifiable(exportingIds)
+          : this.exportingIds,
       isRefreshing: isRefreshing ?? this.isRefreshing,
       isSupported: isSupported ?? this.isSupported,
+      supportsPublicExport: supportsPublicExport ?? this.supportsPublicExport,
       hasNativeFilesystemGuarantees:
           hasNativeFilesystemGuarantees ?? this.hasNativeFilesystemGuarantees,
       activeUserId: clearActiveUserId

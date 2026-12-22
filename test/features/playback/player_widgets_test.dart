@@ -403,7 +403,9 @@ void main() {
       expect(playerBloc.state.currentTrack?.title, 'Zero Duration Track');
       expect(find.text('Zero Duration Track'), findsOneWidget);
       expect(find.text('First line'), findsOneWidget);
-      expect(find.byType(Slider), findsOneWidget);
+      expect(find.byType(Slider), findsNWidgets(2));
+      final seekSlider = tester.widget<Slider>(find.byType(Slider).first);
+      expect(seekSlider.onChanged, isNull);
     },
   );
 

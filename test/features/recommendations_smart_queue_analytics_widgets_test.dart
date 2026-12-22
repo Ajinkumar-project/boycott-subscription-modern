@@ -83,8 +83,10 @@ class _StubDriver implements AudioPlaybackDriver {
   @override
   Stream<DriverPlaybackError> get errorStream => _err.stream;
 
+  bool _playing = false;
+
   @override
-  bool get playing => false;
+  bool get playing => _playing;
 
   @override
   Duration get position => Duration.zero;
@@ -107,19 +109,51 @@ class _StubDriver implements AudioPlaybackDriver {
     required MediaItem mediaItem,
     Duration initialPosition = Duration.zero,
     bool preload = true,
-  }) async {}
+  }) async {
+    _dur.add(duration);
+    _snap.add(
+      DriverPlaybackSnapshot(
+        processingState: DriverProcessingState.ready,
+        playing: _playing,
+      ),
+    );
+  }
 
   @override
-  Future<void> play() async {}
+  Future<void> play() async {
+    _playing = true;
+    _snap.add(
+      const DriverPlaybackSnapshot(
+        processingState: DriverProcessingState.ready,
+        playing: true,
+      ),
+    );
+  }
 
   @override
-  Future<void> pause() async {}
+  Future<void> pause() async {
+    _playing = false;
+    _snap.add(
+      const DriverPlaybackSnapshot(
+        processingState: DriverProcessingState.ready,
+        playing: false,
+      ),
+    );
+  }
 
   @override
   Future<void> seek(Duration position) async {}
 
   @override
-  Future<void> stop() async {}
+  Future<void> stop() async {
+    _playing = false;
+    _snap.add(
+      const DriverPlaybackSnapshot(
+        processingState: DriverProcessingState.idle,
+        playing: false,
+      ),
+    );
+  }
 
   @override
   Future<void> dispose() async {
@@ -146,6 +180,9 @@ class _StubPlaybackRepo extends Fake implements PlaybackRepository {
     selectedQuality: '160',
     durationSeconds: 180,
   );
+
+  @override
+  Uri resolveStreamUri(String streamUrlOrPath) => Uri.parse(streamUrlOrPath);
 
   @override
   Future<PlaybackTelemetryResponse> recordEvent(
@@ -528,20 +565,28 @@ void main() {
           ),
         ),
       );
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
       await tester.pumpWidget(
         wrapScope(PlayerPage(songdata: const [], player: fakeAudioPlayer)),
       );
-      await tester.pumpAndSettle();
+      // Bounded pump because _PlaybackVisualizerBars animates continuously
+      // while playback status is playing.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
 
       await tester.tap(find.byIcon(Icons.queue_music));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
 
       expect(find.text('Queue & Smart Queue'), findsOneWidget);
       expect(find.text('Similar to Active Song'), findsOneWidget);
       expect(find.text('Similar Vibe Track'), findsOneWidget);
 
       await tester.tap(find.text('Fill Queue'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
 
       expect(
         playerBloc.state.queue.map((q) => q.providerId),

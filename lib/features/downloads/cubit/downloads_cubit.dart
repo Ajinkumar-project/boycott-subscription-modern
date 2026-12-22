@@ -4,6 +4,7 @@ import 'package:boycott_subscription/core/errors/app_failure.dart';
 import 'package:boycott_subscription/core/errors/app_failure_mapper.dart';
 import 'package:boycott_subscription/core/network/models/catalog_models.dart';
 import 'package:boycott_subscription/core/storage/offline_media_storage.dart';
+import 'package:boycott_subscription/core/storage/public_media_exporter.dart';
 import 'package:boycott_subscription/features/account/models/user_preferences.dart';
 import 'package:boycott_subscription/features/account/repositories/account_repository.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_cubit.dart';
@@ -33,6 +34,7 @@ class DownloadsCubit extends Cubit<DownloadsState> {
     AccountRepository? accountRepository,
     AuthCubit? authCubit,
     PlayerBloc? playerBloc,
+    PublicMediaExporter? publicMediaExporter,
     int maxConcurrentDownloads = 2,
     DateTime Function()? clock,
   }) : assert(
@@ -44,6 +46,7 @@ class DownloadsCubit extends Cubit<DownloadsState> {
        _accountRepository = accountRepository,
        _authCubit = authCubit,
        _playerBloc = playerBloc,
+       _publicMediaExporter = publicMediaExporter,
        _maxConcurrentDownloads = maxConcurrentDownloads,
        _clock = clock ?? DateTime.now,
        _activeUserId = authCubit?.state.user?.id.toString(),
@@ -51,6 +54,7 @@ class DownloadsCubit extends Cubit<DownloadsState> {
          DownloadsState.initial(
            maxConcurrentDownloads: maxConcurrentDownloads,
            isSupported: offlineStorage.isSupported,
+           supportsPublicExport: publicMediaExporter?.isSupported ?? false,
            hasNativeFilesystemGuarantees:
                offlineStorage.hasNativeFilesystemGuarantees,
            activeUserId: authCubit?.state.user?.id.toString(),
@@ -64,6 +68,7 @@ class DownloadsCubit extends Cubit<DownloadsState> {
   final AccountRepository? _accountRepository;
   final AuthCubit? _authCubit;
   final PlayerBloc? _playerBloc;
+  final PublicMediaExporter? _publicMediaExporter;
   final int _maxConcurrentDownloads;
   final DateTime Function() _clock;
 
@@ -74,6 +79,7 @@ class DownloadsCubit extends Cubit<DownloadsState> {
   final List<String> _queuedIds = <String>[];
   final Map<String, CancelToken> _activeCancelTokens = <String, CancelToken>{};
   Future<void>? _inFlightLoad;
+  Object? _inFlightLoadToken;
 
   void _bindAuthLifecycle() {
     final auth = _authCubit;
@@ -174,8 +180,10 @@ class DownloadsCubit extends Cubit<DownloadsState> {
       return Future<void>.value();
     }
 
-    late final Future<void> future;
-    future = () async {
+    final loadToken = Object();
+    _inFlightLoadToken = loadToken;
+
+    Future<void> runLoad() async {
       final epoch = _epoch;
       final hasTracks = state.offlineTracks.isNotEmpty;
       if (!hasTracks && state.status == DownloadsLibraryStatus.initial) {
@@ -224,13 +232,17 @@ class DownloadsCubit extends Cubit<DownloadsState> {
           ),
         );
       } finally {
-        if (identical(_inFlightLoad, future)) {
+        if (identical(_inFlightLoadToken, loadToken)) {
+          _inFlightLoadToken = null;
           _inFlightLoad = null;
         }
       }
-    }();
+    }
 
-    _inFlightLoad = future;
+    final future = runLoad();
+    if (identical(_inFlightLoadToken, loadToken)) {
+      _inFlightLoad = future;
+    }
     return future;
   }
 
@@ -639,6 +651,89 @@ class DownloadsCubit extends Cubit<DownloadsState> {
       );
       return false;
     }
+  }
+
+  /// Exports an app-private offline track (and matching `.lrc` sidecar when
+  /// available) into public `Music/Boycott Sub/` storage on Android without
+  /// altering or deleting the private offline copy.
+  Future<PublicMediaExportResult?> exportOfflineTrack(
+    OfflineTrackRecord record,
+  ) async {
+    final exporter = _publicMediaExporter;
+    if (exporter == null || !exporter.isSupported) {
+      _safeEmit(
+        state.copyWith(
+          mutationError: const ConfigurationFailure(
+            message: 'Public Music export is only supported on Android.',
+            code: 'PUBLIC_EXPORT_UNSUPPORTED',
+          ),
+        ),
+      );
+      return null;
+    }
+
+    final providerId = CatalogItemHelpers.extractProviderId(record.providerId);
+    if (providerId.isEmpty || state.exportingIds.contains(providerId)) {
+      return null;
+    }
+
+    _safeEmit(
+      state.copyWith(
+        exportingIds: <String>{...state.exportingIds, providerId},
+        clearMutationError: true,
+      ),
+    );
+
+    try {
+      final result = await exporter.exportTrack(record);
+      final tracks = await _coordinator.listOfflineTracks();
+      if (isClosed) {
+        return result;
+      }
+      final nextExporting = Set<String>.from(state.exportingIds)
+        ..remove(providerId);
+      _safeEmit(
+        state.copyWith(
+          offlineTracks: tracks,
+          exportingIds: nextExporting,
+          clearMutationError: true,
+        ),
+      );
+      return result;
+    } catch (error, stackTrace) {
+      if (isClosed) {
+        return null;
+      }
+      final nextExporting = Set<String>.from(state.exportingIds)
+        ..remove(providerId);
+      _safeEmit(
+        state.copyWith(
+          exportingIds: nextExporting,
+          mutationError: AppFailureMapper.mapError(error, stackTrace),
+        ),
+      );
+      return null;
+    }
+  }
+
+  /// Exports all saved offline tracks sequentially into `Music/Boycott Sub/`.
+  Future<({int exported, int skipped, int failed})>
+  exportAllOfflineTracks() async {
+    var exported = 0;
+    var skipped = 0;
+    var failed = 0;
+    final snapshot = List<OfflineTrackRecord>.from(state.offlineTracks);
+    for (final record in snapshot) {
+      final result = await exportOfflineTrack(record);
+      if (result == null) {
+        failed++;
+      } else if (result.alreadyExported) {
+        skipped++;
+      } else {
+        exported++;
+      }
+    }
+    return (exported: exported, skipped: skipped, failed: failed);
   }
 
   /// Dispatches offline track playback through [PlayerBloc], populating the

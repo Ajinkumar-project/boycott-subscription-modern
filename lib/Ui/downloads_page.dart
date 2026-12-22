@@ -173,6 +173,46 @@ class _DownloadsPageState extends State<DownloadsPage> {
     );
   }
 
+  Future<void> _exportSingleTrack(
+    BuildContext context,
+    DownloadsCubit cubit,
+    OfflineTrackRecord record,
+  ) async {
+    final result = await cubit.exportOfflineTrack(record);
+    if (!context.mounted || result == null) {
+      return;
+    }
+    final message = result.alreadyExported
+        ? 'Already exported to ${result.audioRelativePath}/${result.audioFilename}'
+        : result.lyricsExported
+        ? 'Exported ${result.audioFilename} and ${result.lyricsFilename} to ${result.audioRelativePath}'
+        : 'Exported ${result.audioFilename} to ${result.audioRelativePath}';
+    final suffix = result.lyricsWarning != null
+        ? ' (${result.lyricsWarning})'
+        : '';
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text('$message$suffix')));
+  }
+
+  Future<void> _exportAllTracks(
+    BuildContext context,
+    DownloadsCubit cubit,
+  ) async {
+    final summary = await cubit.exportAllOfflineTracks();
+    if (!context.mounted) {
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Export complete: ${summary.exported} exported, '
+          '${summary.skipped} already present, ${summary.failed} failed',
+        ),
+      ),
+    );
+  }
+
   void _openPlayerForTrack(
     BuildContext context,
     DownloadsCubit cubit,
@@ -226,6 +266,17 @@ class _DownloadsPageState extends State<DownloadsPage> {
                         return Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
+                            if (state.supportsPublicExport &&
+                                state.hasOfflineTracks)
+                              IconButton(
+                                tooltip: 'Export All to Music/Boycott Sub',
+                                onPressed: () =>
+                                    _exportAllTracks(context, cubit),
+                                icon: Icon(
+                                  Icons.drive_file_move_outlined,
+                                  color: color,
+                                ),
+                              ),
                             if (state.hasOfflineTracks)
                               IconButton(
                                 tooltip: 'Play All Offline',
@@ -478,9 +529,9 @@ class _DownloadsPageState extends State<DownloadsPage> {
                             else
                               ...List.generate(tracks.length, (index) {
                                 final record = tracks[index];
-                                final isBusy = state.isStorageBusy(
-                                  record.providerId,
-                                );
+                                final isBusy =
+                                    state.isStorageBusy(record.providerId) ||
+                                    state.isExportBusy(record.providerId);
                                 final subtitleParts = <String>[
                                   if (record.artist != null &&
                                       record.artist!.trim().isNotEmpty)
@@ -493,6 +544,8 @@ class _DownloadsPageState extends State<DownloadsPage> {
                                       record.quality!.trim().isNotEmpty)
                                     '${record.quality} kbps',
                                   if (record.lyricsLocation != null) 'Lyrics',
+                                  if (record.isExportedToPublicStorage)
+                                    'Exported',
                                   if (state.activeUserId != null &&
                                       record.ownerUserId != null &&
                                       record.ownerUserId!.isNotEmpty &&
@@ -557,6 +610,12 @@ class _DownloadsPageState extends State<DownloadsPage> {
                                                       ),
                                                     ),
                                                   );
+                                                } else if (action == 'export') {
+                                                  _exportSingleTrack(
+                                                    context,
+                                                    cubit,
+                                                    record,
+                                                  );
                                                 } else if (action == 'rename') {
                                                   _showRenameDialog(
                                                     context,
@@ -575,20 +634,29 @@ class _DownloadsPageState extends State<DownloadsPage> {
                                                   );
                                                 }
                                               },
-                                              itemBuilder: (_) => const [
-                                                PopupMenuItem(
+                                              itemBuilder: (_) => [
+                                                const PopupMenuItem(
                                                   value: 'play',
                                                   child: Text('Play'),
                                                 ),
-                                                PopupMenuItem(
+                                                const PopupMenuItem(
                                                   value: 'queue',
                                                   child: Text('Add to Queue'),
                                                 ),
-                                                PopupMenuItem(
+                                                if (state.supportsPublicExport)
+                                                  PopupMenuItem(
+                                                    value: 'export',
+                                                    child: Text(
+                                                      record.isExportedToPublicStorage
+                                                          ? 'Verify Music/Boycott Sub Export'
+                                                          : 'Export to Music/Boycott Sub',
+                                                    ),
+                                                  ),
+                                                const PopupMenuItem(
                                                   value: 'rename',
                                                   child: Text('Rename'),
                                                 ),
-                                                PopupMenuItem(
+                                                const PopupMenuItem(
                                                   value: 'delete',
                                                   child: Text('Delete'),
                                                 ),

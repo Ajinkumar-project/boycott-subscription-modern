@@ -791,5 +791,57 @@ void main() {
         client.close();
       },
     );
+
+    test(
+      'loadOfflineLibrary handles synchronous throws before first await without LateInitializationError and retries cleanly',
+      () async {
+        final coordinator = _SyncThrowingCoordinator();
+        final cubit = DownloadsCubit(
+          coordinator: coordinator,
+          offlineStorage: _StubOfflineStorage(),
+        );
+
+        await cubit.loadOfflineLibrary();
+        expect(cubit.state.status, DownloadsLibraryStatus.error);
+        expect(cubit.state.error, isNotNull);
+        expect(cubit.state.isRefreshing, isFalse);
+
+        // Next call must not reuse a stale in-flight future and should recover.
+        coordinator.shouldThrow = false;
+        await cubit.loadOfflineLibrary(forceRefresh: true);
+        expect(cubit.state.status, DownloadsLibraryStatus.empty);
+        expect(cubit.state.error, isNull);
+        expect(cubit.state.isRefreshing, isFalse);
+
+        await cubit.close();
+      },
+    );
   });
+}
+
+class _SyncThrowingCoordinator extends Fake
+    implements OfflineDownloadCoordinator {
+  bool shouldThrow = true;
+
+  @override
+  Future<int> cleanupOrphanedStagingFiles() async => 0;
+
+  @override
+  Future<List<OfflineTrackRecord>> listOfflineTracks() {
+    if (shouldThrow) {
+      throw StateError('Synchronous storage failure');
+    }
+    return Future<List<OfflineTrackRecord>>.value(const <OfflineTrackRecord>[]);
+  }
+
+  @override
+  Future<int> computeTotalSizeBytes() async => 0;
+}
+
+class _StubOfflineStorage extends Fake implements OfflineMediaStorage {
+  @override
+  bool get isSupported => true;
+
+  @override
+  bool get hasNativeFilesystemGuarantees => false;
 }

@@ -54,8 +54,19 @@ Future<void> bootstrap({
 }) async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  final resolvedConfig = config ?? AppConfig.fromEnvironment();
+  const useSameOriginApiProxy = bool.fromEnvironment('WEB_SAME_ORIGIN_PROXY');
   final resolvedCapabilities = capabilities ?? PlatformCapabilities.current();
+  final resolvedConfig =
+      config ??
+      ((resolvedCapabilities.isWeb && useSameOriginApiProxy)
+          ? AppConfig.validated(
+              environmentRaw: const String.fromEnvironment(
+                'APP_ENV',
+                defaultValue: 'development',
+              ),
+              apiBaseUrlRaw: Uri.base.origin,
+            )
+          : AppConfig.fromEnvironment());
 
   if (hiveDirectoryPath != null) {
     Hive.init(hiveDirectoryPath);

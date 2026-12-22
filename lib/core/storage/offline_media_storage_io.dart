@@ -412,6 +412,31 @@ class NativeOfflineMediaStorage implements OfflineMediaStorage {
     return updated;
   }
 
+  /// Persists public MediaStore export URIs and filename on the local track
+  /// manifest so subsequent exports verify and skip duplicates cleanly.
+  Future<OfflineTrackRecord?> updateExportMetadata(
+    String providerId, {
+    required String exportedAudioUri,
+    String? exportedLyricsUri,
+    String? exportedFilename,
+    String? exportedLyricsRelativePath,
+  }) async {
+    final existing = await getTrack(providerId);
+    if (existing == null) {
+      return null;
+    }
+    final updated = existing.copyWith(
+      exportedAudioUri: exportedAudioUri,
+      exportedLyricsUri: exportedLyricsUri,
+      exportedFilename: exportedFilename,
+      exportedLyricsRelativePath: exportedLyricsRelativePath,
+      updatedAt: DateTime.now().toUtc(),
+    );
+    final metaFile = await _metadataFile(providerId);
+    await metaFile.writeAsString(jsonEncode(updated.toJson()), flush: true);
+    return updated;
+  }
+
   @override
   Future<void> deleteTrackMedia(String providerId) async {
     final existing = await getTrack(providerId);

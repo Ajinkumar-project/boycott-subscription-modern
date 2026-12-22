@@ -248,24 +248,40 @@ class _AccountPageState extends State<AccountPage> {
               padding: const EdgeInsets.all(20.0),
               child: Row(
                 children: [
-                  CircleAvatar(
-                    radius: 36,
-                    backgroundColor: color.withValues(alpha: 0.2),
-                    backgroundImage:
-                        (user.avatarUrl != null && user.avatarUrl!.isNotEmpty)
-                        ? NetworkImage(user.avatarUrl!)
-                        : null,
-                    child: (user.avatarUrl == null || user.avatarUrl!.isEmpty)
-                        ? Text(
-                            (user.displayName ?? user.email).characters.first
-                                .toUpperCase(),
-                            style: TextStyle(
-                              fontSize: 28,
-                              fontWeight: FontWeight.bold,
-                              color: color,
-                            ),
-                          )
-                        : null,
+                  Builder(
+                    builder: (context) {
+                      final rawName = user.displayName?.trim() ?? '';
+                      final fallbackSource = rawName.isNotEmpty
+                          ? rawName
+                          : user.email.trim();
+                      final initial = fallbackSource.isNotEmpty
+                          ? fallbackSource.characters.first.toUpperCase()
+                          : '?';
+                      final fallbackAvatar = Text(
+                        initial,
+                        style: TextStyle(
+                          fontSize: 28,
+                          fontWeight: FontWeight.bold,
+                          color: color,
+                        ),
+                      );
+                      final avatarUrl = user.avatarUrl?.trim() ?? '';
+                      return CircleAvatar(
+                        radius: 36,
+                        backgroundColor: color.withValues(alpha: 0.2),
+                        child: avatarUrl.isNotEmpty
+                            ? ClipOval(
+                                child: Image.network(
+                                  avatarUrl,
+                                  width: 72,
+                                  height: 72,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, _, _) => fallbackAvatar,
+                                ),
+                              )
+                            : fallbackAvatar,
+                      );
+                    },
                   ),
                   const SizedBox(width: 20),
                   Expanded(

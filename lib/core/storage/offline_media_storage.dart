@@ -119,6 +119,10 @@ class OfflineTrackRecord {
     this.createdAt,
     this.updatedAt,
     this.isPersistentFile = true,
+    this.exportedAudioUri,
+    this.exportedLyricsUri,
+    this.exportedFilename,
+    this.exportedLyricsRelativePath,
   });
 
   /// Canonical upstream provider ID (e.g. `dRAtNrGk`).
@@ -143,6 +147,13 @@ class OfflineTrackRecord {
   final DateTime? createdAt;
   final DateTime? updatedAt;
   final bool isPersistentFile;
+  final String? exportedAudioUri;
+  final String? exportedLyricsUri;
+  final String? exportedFilename;
+  final String? exportedLyricsRelativePath;
+
+  bool get isExportedToPublicStorage =>
+      exportedAudioUri != null && exportedAudioUri!.trim().isNotEmpty;
 
   OfflineTrackRecord copyWith({
     String? providerId,
@@ -163,6 +174,10 @@ class OfflineTrackRecord {
     DateTime? createdAt,
     DateTime? updatedAt,
     bool? isPersistentFile,
+    String? exportedAudioUri,
+    String? exportedLyricsUri,
+    String? exportedFilename,
+    String? exportedLyricsRelativePath,
   }) {
     return OfflineTrackRecord(
       providerId: providerId ?? this.providerId,
@@ -183,6 +198,11 @@ class OfflineTrackRecord {
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       isPersistentFile: isPersistentFile ?? this.isPersistentFile,
+      exportedAudioUri: exportedAudioUri ?? this.exportedAudioUri,
+      exportedLyricsUri: exportedLyricsUri ?? this.exportedLyricsUri,
+      exportedFilename: exportedFilename ?? this.exportedFilename,
+      exportedLyricsRelativePath:
+          exportedLyricsRelativePath ?? this.exportedLyricsRelativePath,
     );
   }
 
@@ -208,6 +228,12 @@ class OfflineTrackRecord {
       createdAt: JsonParsers.asDateTime(json['created_at']),
       updatedAt: JsonParsers.asDateTime(json['updated_at']),
       isPersistentFile: JsonParsers.asBool(json['is_persistent_file']) ?? true,
+      exportedAudioUri: JsonParsers.asString(json['exported_audio_uri']),
+      exportedLyricsUri: JsonParsers.asString(json['exported_lyrics_uri']),
+      exportedFilename: JsonParsers.asString(json['exported_filename']),
+      exportedLyricsRelativePath: JsonParsers.asString(
+        json['exported_lyrics_relative_path'],
+      ),
     );
   }
 
@@ -230,6 +256,11 @@ class OfflineTrackRecord {
     if (createdAt != null) 'created_at': createdAt!.toIso8601String(),
     if (updatedAt != null) 'updated_at': updatedAt!.toIso8601String(),
     'is_persistent_file': isPersistentFile,
+    if (exportedAudioUri != null) 'exported_audio_uri': exportedAudioUri,
+    if (exportedLyricsUri != null) 'exported_lyrics_uri': exportedLyricsUri,
+    if (exportedFilename != null) 'exported_filename': exportedFilename,
+    if (exportedLyricsRelativePath != null)
+      'exported_lyrics_relative_path': exportedLyricsRelativePath,
   };
 }
 

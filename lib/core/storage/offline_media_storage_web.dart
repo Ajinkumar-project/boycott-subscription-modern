@@ -355,9 +355,18 @@ class WebOfflineMediaStorage implements OfflineMediaStorage {
   }
 
   static String _mimeTypeFor(String? container) {
-    final normalized = container?.trim().toLowerCase();
-    if (normalized == 'mp3') return 'audio/mpeg';
-    return 'audio/mp4';
+    final normalized = container?.trim().toLowerCase().replaceFirst(
+      RegExp(r'^\.'),
+      '',
+    );
+    return switch (normalized) {
+      'mp3' => 'audio/mpeg',
+      'flac' => 'audio/flac',
+      'ogg' || 'opus' => 'audio/ogg',
+      'wav' => 'audio/wav',
+      'webm' => 'audio/webm',
+      _ => 'audio/mp4',
+    };
   }
 }
 

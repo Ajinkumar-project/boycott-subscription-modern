@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:boycott_subscription/Downloads/song_pipeline_service.dart';
+import 'package:boycott_subscription/app/platform_bootstrap.dart';
 import 'package:boycott_subscription/core/config/app_config.dart';
 import 'package:boycott_subscription/core/network/api_client.dart';
 import 'package:boycott_subscription/core/network/auth_api_service.dart';
@@ -11,6 +12,8 @@ import 'package:boycott_subscription/core/storage/auth_session_storage.dart';
 import 'package:boycott_subscription/core/storage/offline_media_storage.dart';
 import 'package:boycott_subscription/core/storage/offline_media_storage_factory.dart';
 import 'package:boycott_subscription/core/storage/preferences_storage.dart';
+import 'package:boycott_subscription/core/storage/public_media_exporter.dart';
+import 'package:boycott_subscription/core/storage/public_media_exporter_factory.dart';
 import 'package:boycott_subscription/features/account/repositories/account_repository.dart';
 import 'package:boycott_subscription/features/analytics/cubit/analytics_cubit.dart';
 import 'package:boycott_subscription/features/analytics/repositories/analytics_repository.dart';
@@ -187,6 +190,7 @@ Future<void> configureDependencies({
   AuthCubit? authCubit,
   PreferencesStorage? preferencesStorage,
   OfflineMediaStorage? offlineMediaStorage,
+  PublicMediaExporter? publicMediaExporter,
   PlaybackQueueStorage? playbackQueueStorage,
   PlaybackTelemetryQueueStorage? telemetryQueueStorage,
   HomeCacheStorage? homeCacheStorage,
@@ -238,6 +242,12 @@ Future<void> configureDependencies({
       createAuthCredentialStorage(resolvedCapabilities);
   final resolvedOfflineStorage =
       offlineMediaStorage ?? createOfflineMediaStorage(resolvedCapabilities);
+  final resolvedPublicMediaExporter =
+      publicMediaExporter ??
+      createPlatformPublicMediaExporter(
+        offlineStorage: resolvedOfflineStorage,
+        capabilities: resolvedCapabilities,
+      );
   final resolvedQueueStorage =
       playbackQueueStorage ?? HivePlaybackQueueStorage();
   final resolvedTelemetryQueueStorage =
@@ -259,6 +269,7 @@ Future<void> configureDependencies({
   sl.registerSingleton<AccessTokenStore>(resolvedAccessTokenStore);
   sl.registerSingleton<AuthCredentialStorage>(resolvedCredentialStorage);
   sl.registerSingleton<OfflineMediaStorage>(resolvedOfflineStorage);
+  sl.registerSingleton<PublicMediaExporter>(resolvedPublicMediaExporter);
   sl.registerSingleton<PlaybackQueueStorage>(resolvedQueueStorage);
   sl.registerSingleton<PlaybackTelemetryQueueStorage>(
     resolvedTelemetryQueueStorage,
@@ -455,6 +466,7 @@ Future<void> configureDependencies({
         telemetryService: sl<PlaybackTelemetryService>(),
         queueStorage: sl<PlaybackQueueStorage>(),
         lyricsCubit: sl<LyricsCubit>(),
+        mediaBridge: activeMediaBridge,
       ),
       onDispose: (bloc) => bloc.close(),
     );
@@ -647,6 +659,7 @@ Future<void> configureDependencies({
         accountRepository: sl<AccountRepository>(),
         authCubit: sl<AuthCubit>(),
         playerBloc: sl<PlayerBloc>(),
+        publicMediaExporter: sl<PublicMediaExporter>(),
       ),
       onDispose: (cubit) => cubit.close(),
     );

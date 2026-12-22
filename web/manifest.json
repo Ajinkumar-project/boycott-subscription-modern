@@ -1,11 +1,11 @@
 {
-    "name": "boycott_subscription",
-    "short_name": "boycott_subscription",
+    "name": "Boycott Sub",
+    "short_name": "Boycott Sub",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#121212",
+    "theme_color": "#a657f0",
+    "description": "Boycott Sub — modern cross-platform music streaming, synced lyrics, playlists, and library player.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

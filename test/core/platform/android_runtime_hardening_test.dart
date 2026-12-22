@@ -315,10 +315,14 @@ void main() {
           manifest,
           contains('com.ryanheise.audioservice.MediaButtonReceiver'),
         );
-        expect(
-          manifest,
-          contains('com.ryanheise.audioservice.AudioServiceActivity'),
-        );
+        expect(manifest, contains('android:name=".MainActivity"'));
+
+        final mainActivity = File(
+          'android/app/src/main/kotlin/com/example/boycott_subscription/MainActivity.kt',
+        ).readAsStringSync();
+        expect(mainActivity, contains('AudioServiceActivity'));
+        expect(mainActivity, contains('boycott_sub/public_media_export'));
+        expect(mainActivity, contains('MediaStore.Audio.Media'));
 
         // Phantom service and broad legacy storage permissions must stay absent.
         expect(manifest, isNot(contains('JustAudioBackgroundService')));

@@ -384,6 +384,12 @@ class _PlayerPageState extends State<PlayerPage> {
                           artist: artist,
                           artworkUrl: artworkUrl,
                           isPlaying: playerState.isPlaying,
+                          isBuffering:
+                              playerState.status ==
+                                  playback.PlaybackStatus.loading ||
+                              playerState.status ==
+                                  playback.PlaybackStatus.buffering ||
+                              playerState.isResolvingSource,
                           position: playerState.clampedPosition,
                           duration: playerState.duration,
                           onSeek: (pos) => playerBloc.add(SeekRequested(pos)),
@@ -393,6 +399,15 @@ class _PlayerPageState extends State<PlayerPage> {
                               playerBloc.add(const TogglePlayPauseRequested()),
                           onNext: () =>
                               playerBloc.add(const NextTrackRequested()),
+                          shuffleEnabled: playerState.shuffleEnabled,
+                          repeatMode: playerState.repeatMode,
+                          volume: playerState.volume,
+                          onToggleShuffle: () =>
+                              playerBloc.add(const ShuffleToggled()),
+                          onCycleRepeat: () =>
+                              playerBloc.add(const RepeatModeCycled()),
+                          onVolumeChanged: (vol) =>
+                              playerBloc.add(VolumeChanged(vol)),
                           legacySong:
                               legacySong ?? _legacySongFromQueueItem(track),
                           queueTrack: track,
@@ -540,12 +555,19 @@ class _PlayerPageState extends State<PlayerPage> {
     required String artist,
     required String artworkUrl,
     required bool isPlaying,
+    bool isBuffering = false,
     required Duration position,
     required Duration duration,
     required ValueChanged<Duration> onSeek,
     required VoidCallback onPrevious,
     required VoidCallback onTogglePlayPause,
     required VoidCallback onNext,
+    bool shuffleEnabled = false,
+    playback.RepeatMode repeatMode = playback.RepeatMode.off,
+    double volume = 1.0,
+    VoidCallback? onToggleShuffle,
+    VoidCallback? onCycleRepeat,
+    ValueChanged<double>? onVolumeChanged,
     required JioSaavnSong legacySong,
     required Widget lyricsWidget,
     QueueItem? queueTrack,
@@ -774,12 +796,24 @@ class _PlayerPageState extends State<PlayerPage> {
                             color: Color(activeColor),
                           ),
                           IconButton(
+                            tooltip: isBuffering
+                                ? 'Loading'
+                                : (isPlaying ? 'Pause' : 'Play'),
                             onPressed: onTogglePlayPause,
-                            icon: Icon(
-                              isPlaying
-                                  ? Icons.pause
-                                  : Icons.play_arrow_rounded,
-                            ),
+                            icon: isBuffering
+                                ? SizedBox(
+                                    width: 34,
+                                    height: 34,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 3,
+                                      color: Color(activeColor),
+                                    ),
+                                  )
+                                : Icon(
+                                    isPlaying
+                                        ? Icons.pause
+                                        : Icons.play_arrow_rounded,
+                                  ),
                             iconSize: 60,
                             color: Color(activeColor),
                           ),
@@ -932,6 +966,85 @@ class _PlayerPageState extends State<PlayerPage> {
                       );
                     },
                   ),
+                  if (onToggleShuffle != null ||
+                      onCycleRepeat != null ||
+                      onVolumeChanged != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 480),
+                        child: Row(
+                          children: [
+                            if (onToggleShuffle != null)
+                              IconButton(
+                                tooltip: shuffleEnabled
+                                    ? 'Shuffle On'
+                                    : 'Shuffle Off',
+                                onPressed: onToggleShuffle,
+                                icon: Icon(
+                                  Icons.shuffle_rounded,
+                                  color: shuffleEnabled
+                                      ? Color(activeColor)
+                                      : (isdark
+                                            ? Colors.white54
+                                            : Colors.black45),
+                                ),
+                                iconSize: 22,
+                              ),
+                            if (onCycleRepeat != null)
+                              IconButton(
+                                tooltip: switch (repeatMode) {
+                                  playback.RepeatMode.one => 'Repeat One',
+                                  playback.RepeatMode.all => 'Repeat All',
+                                  playback.RepeatMode.off => 'Repeat Off',
+                                },
+                                onPressed: onCycleRepeat,
+                                icon: Icon(
+                                  repeatMode == playback.RepeatMode.one
+                                      ? Icons.repeat_one_rounded
+                                      : Icons.repeat_rounded,
+                                  color: repeatMode != playback.RepeatMode.off
+                                      ? Color(activeColor)
+                                      : (isdark
+                                            ? Colors.white54
+                                            : Colors.black45),
+                                ),
+                                iconSize: 22,
+                              ),
+                            if (onVolumeChanged != null) ...[
+                              IconButton(
+                                tooltip: volume <= 0.01 ? 'Unmute' : 'Mute',
+                                onPressed: () =>
+                                    onVolumeChanged(volume <= 0.01 ? 1.0 : 0.0),
+                                icon: Icon(
+                                  volume <= 0.01
+                                      ? Icons.volume_off_rounded
+                                      : volume < 0.5
+                                      ? Icons.volume_down_rounded
+                                      : Icons.volume_up_rounded,
+                                  color: isdark
+                                      ? Colors.white70
+                                      : Colors.black54,
+                                ),
+                                iconSize: 22,
+                              ),
+                              Expanded(
+                                child: Slider(
+                                  min: 0.0,
+                                  max: 1.0,
+                                  value: volume.clamp(0.0, 1.0),
+                                  activeColor: Color(activeColor),
+                                  inactiveColor: isdark
+                                      ? Colors.white24
+                                      : Colors.black12,
+                                  onChanged: onVolumeChanged,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),

@@ -344,10 +344,15 @@ class _MyAppState extends State<MyApp> {
     return BlocBuilder<Apptheam, bool>(
       builder: (context, isdark) {
         return MaterialApp(
+          title: 'Boycott Sub',
           home: Home(player: _player),
+          theme: ThemeData(
+            brightness: Brightness.light,
+            scaffoldBackgroundColor: Colors.white,
+          ),
           darkTheme: ThemeData(
             brightness: Brightness.dark,
-            scaffoldBackgroundColor: isdark ? bgcolor : Colors.white,
+            scaffoldBackgroundColor: bgcolor,
           ),
           themeMode: isdark ? ThemeMode.dark : ThemeMode.light,
         );

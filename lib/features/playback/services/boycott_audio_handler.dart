@@ -54,6 +54,21 @@ class BoycottAudioHandler {
     );
   }
 
+  /// Immediately halts the active track and invalidates any in-flight load
+  /// generation so superseded audio never keeps playing during resolution or
+  /// buffering of a newly requested track.
+  Future<void> haltForTrackChange() async {
+    if (_disposed) return;
+    _loadGeneration++;
+    try {
+      await _driver.stop();
+    } on DriverPlaybackError catch (e) {
+      if (!e.isInterrupted) {
+        rethrow;
+      }
+    }
+  }
+
   /// Loads [sourceUri] for [item] into the underlying single player.
   ///
   /// Uses a monotonically increasing generation counter so superseded loads
@@ -65,6 +80,7 @@ class BoycottAudioHandler {
     Uri sourceUri, {
     Duration initialPosition = Duration.zero,
     bool autoPlay = true,
+    bool Function()? shouldAutoPlay,
   }) async {
     if (_disposed) return false;
     final generation = ++_loadGeneration;
@@ -97,7 +113,8 @@ class BoycottAudioHandler {
       return false;
     }
 
-    if (autoPlay) {
+    final allowAutoPlay = autoPlay && (shouldAutoPlay?.call() ?? true);
+    if (allowAutoPlay) {
       await _driver.play();
     }
 

@@ -266,12 +266,17 @@ class JustAudioPlaybackDriver implements AudioPlaybackDriver {
 
     final text = error.toString();
     final lower = text.toLowerCase();
+    final isAutoplayBlocked =
+        lower.contains('notallowederror') ||
+        lower.contains("didn't interact") ||
+        lower.contains('autoplay');
     final is401 = RegExp(
       r'(\b401\b|unauthorized|http\s*401|status[:\s]+401)',
       caseSensitive: false,
     ).hasMatch(text);
     final isNetwork =
         !is401 &&
+        !isAutoplayBlocked &&
         (lower.contains('socketexception') ||
             lower.contains('network') ||
             lower.contains('timeout') ||
@@ -283,6 +288,8 @@ class JustAudioPlaybackDriver implements AudioPlaybackDriver {
     return DriverPlaybackError(
       message: is401
           ? 'Stream authorization expired (HTTP 401).'
+          : isAutoplayBlocked
+          ? 'Browser blocked automatic playback. Tap Play to start listening.'
           : _sanitizeMessage(text),
       httpStatusCode: is401 ? 401 : null,
       isUnauthorized: is401,
@@ -366,7 +373,12 @@ class JustAudioPlaybackDriver implements AudioPlaybackDriver {
   @override
   Future<void> play() async {
     try {
-      await _player.play();
+      // `just_audio`'s play() resolves only when playback pauses, stops,
+      // completes, or errors. Dispatch it without awaiting track completion so
+      // PlayerBloc/UI/notification states stay synchronized in real time.
+      final playFuture = _player.play();
+      unawaited(playFuture.catchError(_forwardError));
+      await Future<void>.delayed(Duration.zero);
     } catch (error) {
       throw classifyPlaybackError(error);
     }

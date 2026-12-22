@@ -10,6 +10,7 @@ import 'package:boycott_subscription/features/playback/bloc/player_state.dart';
 import 'package:boycott_subscription/features/playback/models/queue_item.dart';
 import 'package:boycott_subscription/features/playback/services/audio_playback_driver.dart';
 import 'package:boycott_subscription/features/playback/services/boycott_audio_handler.dart';
+import 'package:boycott_subscription/features/playback/services/playback_media_bridge.dart';
 import 'package:boycott_subscription/features/playback/services/playback_queue_storage.dart';
 import 'package:boycott_subscription/features/playback/services/playback_source_resolver.dart';
 import 'package:boycott_subscription/features/playback/services/playback_telemetry_service.dart';
@@ -54,6 +55,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     required PlaybackTelemetryService telemetryService,
     PlaybackQueueStorage? queueStorage,
     LyricsCubit? lyricsCubit,
+    PlaybackMediaBridge? mediaBridge,
     this.maxTicketRefreshAttempts = 1,
     Duration proactiveTicketRefreshMargin = const Duration(seconds: 30),
     PlaybackQuality initialQuality = PlaybackQuality.auto,
@@ -66,6 +68,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
        _telemetryService = telemetryService,
        _queueStorage = queueStorage,
        _lyricsCubit = lyricsCubit,
+       _mediaBridge = mediaBridge ?? const NoOpPlaybackMediaBridge(),
        _proactiveTicketRefreshMargin = proactiveTicketRefreshMargin,
        _preloadNextTrackEnabled = initialPreloadNextTrack,
        _random = random ?? Random(),
@@ -106,6 +109,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     on<_DriverErrorReceived>(_onDriverErrorReceived);
 
     _bindDriverStreams();
+    _bindMediaBridge();
   }
 
   final BoycottAudioHandler _audioHandler;
@@ -113,6 +117,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
   final PlaybackTelemetryService _telemetryService;
   final PlaybackQueueStorage? _queueStorage;
   final LyricsCubit? _lyricsCubit;
+  final PlaybackMediaBridge _mediaBridge;
   final int maxTicketRefreshAttempts;
   final Duration _proactiveTicketRefreshMargin;
   final Random _random;
@@ -132,9 +137,42 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
   Duration? _recoveryAnchorPosition;
   bool _handledCompletionForCurrentLoad = false;
   bool _lastDriverPlaying = false;
+  bool _pauseRequestedDuringLoad = false;
   DateTime? _lastQueuePersistAt;
 
   bool get preloadNextTrackEnabled => _preloadNextTrackEnabled;
+
+  void _bindMediaBridge() {
+    _mediaBridge.bindCallbacks(
+      PlaybackMediaCallbacks(
+        onPlay: () {
+          if (!isClosed) add(const PlayRequested());
+        },
+        onPause: () {
+          if (!isClosed) add(const PauseRequested());
+        },
+        onStop: () {
+          if (!isClosed) add(const StopRequested());
+        },
+        onSeek: (position) {
+          if (!isClosed) add(SeekRequested(position));
+        },
+        onSkipToNext: () {
+          if (!isClosed) add(const NextTrackRequested());
+        },
+        onSkipToPrevious: () {
+          if (!isClosed) add(const PreviousTrackRequested());
+        },
+      ),
+    );
+    _mediaBridge.syncState(state);
+  }
+
+  @override
+  void onChange(Change<PlayerState> change) {
+    super.onChange(change);
+    _mediaBridge.syncState(change.nextState);
+  }
 
   void _bindDriverStreams() {
     _subscriptions.add(
@@ -601,6 +639,11 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
       return;
     }
 
+    if (state.isResolvingSource) {
+      _pauseRequestedDuringLoad = false;
+      return;
+    }
+
     if (state.status == PlaybackStatus.error ||
         (track.resolvedStreamUri == null && track.localAudioLocation == null)) {
       await _loadAndPlayIndex(
@@ -663,10 +706,18 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     if (state.currentTrack == null) {
       return;
     }
+    if (state.isResolvingSource) {
+      _pauseRequestedDuringLoad = true;
+    }
     try {
       await _audioHandler.pause();
       _lastDriverPlaying = false;
-      emit(state.copyWith(status: PlaybackStatus.paused));
+      emit(
+        state.copyWith(
+          status: PlaybackStatus.paused,
+          isResolvingSource: state.isResolvingSource ? false : null,
+        ),
+      );
       await _telemetryService.onPaused(state.position);
       unawaited(_persistQueueSnapshot());
     } on DriverPlaybackError catch (error) {
@@ -678,7 +729,9 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     TogglePlayPauseRequested event,
     Emitter<PlayerState> emit,
   ) async {
-    if (state.isPlaying) {
+    if (state.isPlaying ||
+        _audioHandler.playing ||
+        (state.isResolvingSource && !_pauseRequestedDuringLoad)) {
       await _onPauseRequested(const PauseRequested(), emit);
     } else {
       await _onPlayRequested(const PlayRequested(), emit);
@@ -1000,10 +1053,23 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     _DriverSnapshotReceived event,
     Emitter<PlayerState> emit,
   ) async {
-    if (state.isResolvingSource || state.currentTrack == null) {
+    if (state.currentTrack == null) {
       return;
     }
     final snap = event.snapshot;
+
+    if (state.isResolvingSource) {
+      // Ignore stale idle/ready emissions while stopping the previous track or
+      // resolving the next source, while still surfacing active buffering.
+      if (snap.processingState == DriverProcessingState.buffering &&
+          state.status != PlaybackStatus.buffering) {
+        emit(state.copyWith(status: PlaybackStatus.buffering));
+      } else if (snap.processingState == DriverProcessingState.loading &&
+          state.status != PlaybackStatus.loading) {
+        emit(state.copyWith(status: PlaybackStatus.loading));
+      }
+      return;
+    }
 
     if (snap.processingState == DriverProcessingState.completed) {
       if (_handledCompletionForCurrentLoad) {
@@ -1219,6 +1285,8 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
       _recoveryAnchorPosition = null;
     }
     _handledCompletionForCurrentLoad = false;
+    _pauseRequestedDuringLoad = false;
+    _lastDriverPlaying = false;
 
     final track = state.queue[index];
     _resolvingProviderId = track.providerId;
@@ -1241,6 +1309,18 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
         clearErrorMessage: true,
       ),
     );
+
+    // Immediately stop any previously playing track before resolving or
+    // buffering the new source so old audio never keeps playing on skip.
+    try {
+      await _audioHandler.haltForTrackChange();
+    } on DriverPlaybackError catch (_) {
+      // Best-effort halt; do not block loading the requested track.
+    }
+
+    if (isClosed || epoch != _loadEpoch) {
+      return;
+    }
 
     try {
       final resolved = await _sourceResolver.resolve(
@@ -1294,25 +1374,33 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
         resolved.sourceUri,
         initialPosition: initialPosition,
         autoPlay: autoPlay,
+        shouldAutoPlay: () =>
+            !isClosed && epoch == _loadEpoch && !_pauseRequestedDuringLoad,
       );
 
       if (isClosed || epoch != _loadEpoch || !remainedCurrent) {
+        if (epoch == _loadEpoch) {
+          _resolvingProviderId = null;
+        }
         return;
       }
 
+      final shouldBePlaying = autoPlay && !_pauseRequestedDuringLoad;
       _resolvingProviderId = null;
-      _lastDriverPlaying = autoPlay;
+      _lastDriverPlaying = shouldBePlaying;
       emit(
         state.copyWith(
           isResolvingSource: false,
-          status: autoPlay ? PlaybackStatus.playing : PlaybackStatus.paused,
+          status: shouldBePlaying
+              ? PlaybackStatus.playing
+              : PlaybackStatus.paused,
           position: initialPosition,
           clearError: true,
           clearErrorMessage: true,
         ),
       );
 
-      if (autoPlay) {
+      if (shouldBePlaying) {
         await _telemetryService.onTrackStarted(
           updatedTrack,
           position: initialPosition,
@@ -1569,6 +1657,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
   @override
   Future<void> close() async {
     _cancelResolution();
+    _mediaBridge.unbindCallbacks();
     for (final sub in _subscriptions) {
       await sub.cancel();
     }
