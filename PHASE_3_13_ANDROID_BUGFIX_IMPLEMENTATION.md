@@ -151,3 +151,29 @@
    - Re-run export on an already-exported track and confirm no `(1)` duplicate is created.
    - Delete or export a track without lyrics and confirm audio export still succeeds cleanly.
    - Verify app-private offline copy still plays if the public exported file is deleted.
+
+---
+
+## 6. Stage 2, Step 1 — Android CI Kotlin Null-Safety Fix (`MainActivity.kt`)
+
+- **Reported CI failure:** GitHub Actions run `51103598284` (commit `fd2d3167565438caf133447484b4a21e96847a89`) failed Kotlin compilation in `android/app/src/main/kotlin/com/example/boycott_subscription/MainActivity.kt` at lines `52`, `56`, and `57` with: *"Only safe (`?.`) or non-null asserted (`!!.`) calls are allowed on nullable `String?` receivers."*
+- **Root cause:** `call.argument<String>(...)?.trim()` returns `String?`, and `.ifEmpty { ... }` requires a non-null `String` receiver.
+- **Exact fix applied (`handleExportTrack()` in `MainActivity.kt`):**
+  - Line 52 (`audioMimeType`): `call.argument<String>("audioMimeType")?.trim().takeUnless { it.isNullOrEmpty() } ?: "audio/mp4"`
+  - Line 56 (`folderName`): `call.argument<String>("folderName")?.trim().takeUnless { it.isNullOrEmpty() } ?: DEFAULT_FOLDER`
+  - Line 57 (`relativePath`): `call.argument<String>("relativePath")?.trim().takeUnless { it.isNullOrEmpty() } ?: "Music/$folderName"`
+- **Full `handleExportTrack()` & `MainActivity.kt` audit:**
+  - Confirmed lines 50–51 & 53–55 use `.trim().orEmpty()` (null-safe).
+  - Confirmed lines 58–62 (`existingAudioUri`, `sourceLyricsPath`, `lyricsFilename`, `existingLyricsUri`, `existingLyricsRelativePath`) are safely checked with `!isNullOrEmpty()` or `?:` at every call site (`lines 95, 180, 296, 303`).
+  - Confirmed `ensureTrailingSlash()` (`path: String`) and `isOutOfSpace()` (`error.message?.lowercase().orEmpty()`) have no nullable-receiver hazards.
+  - Confirmed zero remaining `.ifEmpty` / `.ifBlank` calls in `MainActivity.kt` and no other `.kt` source files in `android/`.
+  - Preserved `AudioServiceActivity`, `boycott_sub/public_media_export`, scoped-storage `Music/Boycott Sub/` export, original container extension/MIME type handling, duplicate prevention, matching `.lrc` sidecar export (with `Download/Boycott Sub/` OEM fallback), zero broad storage permissions (`READ_EXTERNAL_STORAGE`, `WRITE_EXTERNAL_STORAGE`, `MANAGE_EXTERNAL_STORAGE` confirmed absent), backend URLs, auth, Web proxy config, `.github/workflows/flutter-ci.yml`, and `PHASE_3_13_WEB_COMPLETION_AND_VERIFICATION.md`.
+
+### Verification Results (Stage 2, Step 1)
+- **Kotlin/Gradle Android compilation & APK build:** **Not run locally** — `java`, `javac`, `gradle`, `kotlinc`, and Android SDK are not installed in this container. No APK was generated here; a CI run after pushing to `main` is required to confirm Kotlin compilation and APK generation.
+- **Broad storage permissions check (`AndroidManifest.xml`):** **PASS** — none found.
+- **Dart formatting (`dart format --output=none --set-exit-if-changed lib test`):** **PASS** — 205 files (0 changed).
+- **Static analysis (`flutter analyze --no-pub`):** **PASS** — `No issues found!` (19.3s).
+- **Focused Android runtime & export tests (`test/core/platform/android_runtime_hardening_test.dart`, `test/features/playback/phase_3_13_fixes_test.dart`):** **PASS** — 14/14 passed.
+- **Full Flutter test suite (`flutter test --no-pub --concurrency=1 --timeout=30s -r compact`):** **PASS** — 276/276 passed (02:48).
+- **Git status:** **Not committed or pushed** — no `.git` directory or GitHub credentials exist in this workspace.

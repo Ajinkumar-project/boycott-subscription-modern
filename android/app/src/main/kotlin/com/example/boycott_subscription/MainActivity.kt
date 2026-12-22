@@ -49,12 +49,12 @@ class MainActivity : AudioServiceActivity() {
     private fun handleExportTrack(call: MethodCall, result: MethodChannel.Result) {
         val sourceAudioPath = call.argument<String>("sourceAudioPath")?.trim().orEmpty()
         val audioFilename = call.argument<String>("audioFilename")?.trim().orEmpty()
-        val audioMimeType = call.argument<String>("audioMimeType")?.trim().ifEmpty { "audio/mp4" }
+        val audioMimeType = call.argument<String>("audioMimeType")?.trim().takeUnless { it.isNullOrEmpty() } ?: "audio/mp4"
         val title = call.argument<String>("title")?.trim().orEmpty()
         val artist = call.argument<String>("artist")?.trim().orEmpty()
         val album = call.argument<String>("album")?.trim().orEmpty()
-        val folderName = call.argument<String>("folderName")?.trim().ifEmpty { DEFAULT_FOLDER }
-        val relativePath = call.argument<String>("relativePath")?.trim().ifEmpty { "Music/$folderName" }
+        val folderName = call.argument<String>("folderName")?.trim().takeUnless { it.isNullOrEmpty() } ?: DEFAULT_FOLDER
+        val relativePath = call.argument<String>("relativePath")?.trim().takeUnless { it.isNullOrEmpty() } ?: "Music/$folderName"
         val existingAudioUri = call.argument<String>("existingAudioUri")?.trim()
         val sourceLyricsPath = call.argument<String>("sourceLyricsPath")?.trim()
         val lyricsFilename = call.argument<String>("lyricsFilename")?.trim()
