@@ -55,6 +55,8 @@ class DownloadsCubit extends Cubit<DownloadsState> {
            maxConcurrentDownloads: maxConcurrentDownloads,
            isSupported: offlineStorage.isSupported,
            supportsPublicExport: publicMediaExporter?.isSupported ?? false,
+           supportsCustomExportPicker:
+               publicMediaExporter?.supportsCustomDestinationPicker ?? false,
            hasNativeFilesystemGuarantees:
                offlineStorage.hasNativeFilesystemGuarantees,
            activeUserId: authCubit?.state.user?.id.toString(),
@@ -698,6 +700,92 @@ class DownloadsCubit extends Cubit<DownloadsState> {
           exportingIds: nextExporting,
           clearMutationError: true,
         ),
+      );
+      return result;
+    } catch (error, stackTrace) {
+      if (isClosed) {
+        return null;
+      }
+      final nextExporting = Set<String>.from(state.exportingIds)
+        ..remove(providerId);
+      _safeEmit(
+        state.copyWith(
+          exportingIds: nextExporting,
+          mutationError: AppFailureMapper.mapError(error, stackTrace),
+        ),
+      );
+      return null;
+    }
+  }
+
+  /// Exports an app-private offline track (and matching `.lrc` sidecar when
+  /// available) into a user-selected Android SAF directory.
+  Future<PublicMediaExportResult?> exportOfflineTrackToUserFolder(
+    OfflineTrackRecord record,
+  ) async {
+    return _runCustomExport(
+      record,
+      action: (exporter) => exporter.exportTrackToUserFolder(record),
+      unsupportedMessage:
+          'Choosing an export folder is only supported on Android.',
+    );
+  }
+
+  /// Exports only the matching `.lrc` lyrics sidecar for [record] into a
+  /// user-selected Android SAF directory. Never creates fake or empty files.
+  Future<PublicMediaExportResult?> exportOfflineLyricsToUserFolder(
+    OfflineTrackRecord record,
+  ) async {
+    return _runCustomExport(
+      record,
+      action: (exporter) => exporter.exportLyricsToUserFolder(record),
+      unsupportedMessage:
+          'Exporting lyrics to a folder is only supported on Android.',
+    );
+  }
+
+  Future<PublicMediaExportResult?> _runCustomExport(
+    OfflineTrackRecord record, {
+    required Future<PublicMediaExportResult> Function(
+      PublicMediaExporter exporter,
+    )
+    action,
+    required String unsupportedMessage,
+  }) async {
+    final exporter = _publicMediaExporter;
+    if (exporter == null || !exporter.supportsCustomDestinationPicker) {
+      _safeEmit(
+        state.copyWith(
+          mutationError: ConfigurationFailure(
+            message: unsupportedMessage,
+            code: 'PUBLIC_EXPORT_UNSUPPORTED',
+          ),
+        ),
+      );
+      return null;
+    }
+
+    final providerId = CatalogItemHelpers.extractProviderId(record.providerId);
+    if (providerId.isEmpty || state.exportingIds.contains(providerId)) {
+      return null;
+    }
+
+    _safeEmit(
+      state.copyWith(
+        exportingIds: <String>{...state.exportingIds, providerId},
+        clearMutationError: true,
+      ),
+    );
+
+    try {
+      final result = await action(exporter);
+      if (isClosed) {
+        return result;
+      }
+      final nextExporting = Set<String>.from(state.exportingIds)
+        ..remove(providerId);
+      _safeEmit(
+        state.copyWith(exportingIds: nextExporting, clearMutationError: true),
       );
       return result;
     } catch (error, stackTrace) {

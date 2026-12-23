@@ -13,6 +13,7 @@ import 'package:boycott_subscription/features/auth/cubit/auth_state.dart';
 import 'package:boycott_subscription/features/health/models/health_status.dart';
 import 'package:boycott_subscription/features/health/repositories/health_repository.dart';
 import 'package:boycott_subscription/features/settings/cubit/settings_cubit.dart';
+import 'package:boycott_subscription/features/settings/models/accent_color_mapper.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -385,6 +386,85 @@ void main() {
         await tester.pumpAndSettle();
         expect(healthRepo.calls, 2);
         expect(find.text('Backend unreachable.'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'handles backend default PlaybackQuality.auto download quality and unknown saved preferences without dropdown crash',
+      (tester) async {
+        repo.prefs = const UserPreferences(
+          theme: ThemePreference.system,
+          playbackQuality: PlaybackQuality.auto,
+          settingsData: SettingsData(
+            accentColor: 'crimson',
+            downloadQuality: PlaybackQuality.auto,
+            eqPreset: 'legacy_removed_preset',
+            layoutDensity: 'ultra_wide',
+          ),
+        );
+        await settingsCubit.loadPreferences(force: true);
+
+        await tester.pumpWidget(
+          buildSubject(
+            capabilities: PlatformCapabilities.forPlatform(
+              AppTargetPlatform.android,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        await tester.scrollUntilVisible(
+          find.text('Layout Density'),
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Comfortable spacing'), findsOneWidget);
+
+        await tester.scrollUntilVisible(
+          find.text('Download Quality'),
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Download Quality'), findsOneWidget);
+        expect(find.text('Standard'), findsOneWidget);
+
+        await tester.scrollUntilVisible(
+          find.text('Equalizer Preset'),
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(find.text('Flat'), findsOneWidget);
+      },
+    );
+
+    test(
+      'AccentColorMapper exposes unique ARGB dropdown entries including crimson and safe fallback',
+      () {
+        final options = AccentColorMapper.uniqueArgbOptions;
+        expect(
+          options.length,
+          equals(AccentColorMapper.availablePresets.length),
+        );
+        expect(
+          options.map((o) => o.argb).toSet().length,
+          equals(options.length),
+        );
+        expect(options.any((o) => o.preset == 'crimson'), isTrue);
+        expect(
+          AccentColorMapper.resolveSafeArgb(
+            AccentColorMapper.toArgb('crimson'),
+          ),
+          equals(AccentColorMapper.toArgb('crimson')),
+        );
+        expect(
+          AccentColorMapper.resolveSafeArgb(0xFF123456),
+          equals(AccentColorMapper.toArgb('pink')),
+        );
       },
     );
   });

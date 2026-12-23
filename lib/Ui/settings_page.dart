@@ -415,30 +415,40 @@ class _SettingsPageState extends State<SettingsPage> {
                     fontSize: 13,
                   ),
                 ),
-                trailing: DropdownButton<ThemePreference>(
-                  value: currentTheme,
-                  dropdownColor: isDark ? _cardDark : Colors.white,
-                  underline: const SizedBox.shrink(),
-                  items: const [
-                    DropdownMenuItem(
-                      value: ThemePreference.dark,
-                      child: Text('Dark'),
-                    ),
-                    DropdownMenuItem(
-                      value: ThemePreference.light,
-                      child: Text('Light'),
-                    ),
-                    DropdownMenuItem(
-                      value: ThemePreference.system,
-                      child: Text('System'),
-                    ),
-                  ],
-                  onChanged: (theme) {
-                    if (theme != null) {
-                      cubit.updatePreferences(
-                        UpdatePreferencesRequest(theme: theme),
-                      );
-                    }
+                trailing: Builder(
+                  builder: (context) {
+                    const items = <DropdownMenuItem<ThemePreference>>[
+                      DropdownMenuItem(
+                        value: ThemePreference.dark,
+                        child: Text('Dark'),
+                      ),
+                      DropdownMenuItem(
+                        value: ThemePreference.light,
+                        child: Text('Light'),
+                      ),
+                      DropdownMenuItem(
+                        value: ThemePreference.system,
+                        child: Text('System'),
+                      ),
+                    ];
+                    final safeTheme = _safeDropdownValue(
+                      currentTheme,
+                      items,
+                      fallback: ThemePreference.dark,
+                    );
+                    return DropdownButton<ThemePreference>(
+                      value: safeTheme,
+                      dropdownColor: isDark ? _cardDark : Colors.white,
+                      underline: const SizedBox.shrink(),
+                      items: items,
+                      onChanged: (theme) {
+                        if (theme != null) {
+                          cubit.updatePreferences(
+                            UpdatePreferencesRequest(theme: theme),
+                          );
+                        }
+                      },
+                    );
                   },
                 ),
               ),
@@ -552,27 +562,40 @@ class _SettingsPageState extends State<SettingsPage> {
                     fontSize: 13,
                   ),
                 ),
-                trailing: DropdownButton<String>(
-                  value: currentDensity == 'compact'
-                      ? 'compact'
-                      : 'comfortable',
-                  dropdownColor: isDark ? _cardDark : Colors.white,
-                  underline: const SizedBox.shrink(),
-                  items: const [
-                    DropdownMenuItem(
-                      value: 'comfortable',
-                      child: Text('Comfortable'),
-                    ),
-                    DropdownMenuItem(value: 'compact', child: Text('Compact')),
-                  ],
-                  onChanged: (density) {
-                    if (density != null) {
-                      cubit.updatePreferences(
-                        UpdatePreferencesRequest(
-                          settingsData: SettingsData(layoutDensity: density),
-                        ),
-                      );
-                    }
+                trailing: Builder(
+                  builder: (context) {
+                    const items = <DropdownMenuItem<String>>[
+                      DropdownMenuItem(
+                        value: 'comfortable',
+                        child: Text('Comfortable'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'compact',
+                        child: Text('Compact'),
+                      ),
+                    ];
+                    final safeDensity = _safeDropdownValue(
+                      currentDensity,
+                      items,
+                      fallback: 'comfortable',
+                    );
+                    return DropdownButton<String>(
+                      value: safeDensity,
+                      dropdownColor: isDark ? _cardDark : Colors.white,
+                      underline: const SizedBox.shrink(),
+                      items: items,
+                      onChanged: (density) {
+                        if (density != null) {
+                          cubit.updatePreferences(
+                            UpdatePreferencesRequest(
+                              settingsData: SettingsData(
+                                layoutDensity: density,
+                              ),
+                            ),
+                          );
+                        }
+                      },
+                    );
                   },
                 ),
               ),
@@ -634,34 +657,44 @@ class _SettingsPageState extends State<SettingsPage> {
                   PlaybackQuality.kbps160 => '160 kbps (Standard)',
                   PlaybackQuality.kbps320 => '320 kbps (High fidelity)',
                 }, style: TextStyle(color: subtextColor, fontSize: 13)),
-                trailing: DropdownButton<PlaybackQuality>(
-                  value: streamingQuality,
-                  dropdownColor: isDark ? _cardDark : Colors.white,
-                  underline: const SizedBox.shrink(),
-                  items: const [
-                    DropdownMenuItem(
-                      value: PlaybackQuality.auto,
-                      child: Text('Auto'),
-                    ),
-                    DropdownMenuItem(
-                      value: PlaybackQuality.kbps96,
-                      child: Text('96k'),
-                    ),
-                    DropdownMenuItem(
-                      value: PlaybackQuality.kbps160,
-                      child: Text('160k'),
-                    ),
-                    DropdownMenuItem(
-                      value: PlaybackQuality.kbps320,
-                      child: Text('320k'),
-                    ),
-                  ],
-                  onChanged: (quality) {
-                    if (quality != null) {
-                      cubit.updatePreferences(
-                        UpdatePreferencesRequest(playbackQuality: quality),
-                      );
-                    }
+                trailing: Builder(
+                  builder: (context) {
+                    const items = <DropdownMenuItem<PlaybackQuality>>[
+                      DropdownMenuItem(
+                        value: PlaybackQuality.auto,
+                        child: Text('Auto'),
+                      ),
+                      DropdownMenuItem(
+                        value: PlaybackQuality.kbps96,
+                        child: Text('96k'),
+                      ),
+                      DropdownMenuItem(
+                        value: PlaybackQuality.kbps160,
+                        child: Text('160k'),
+                      ),
+                      DropdownMenuItem(
+                        value: PlaybackQuality.kbps320,
+                        child: Text('320k'),
+                      ),
+                    ];
+                    final safeStreaming = _safeDropdownValue(
+                      streamingQuality,
+                      items,
+                      fallback: PlaybackQuality.auto,
+                    );
+                    return DropdownButton<PlaybackQuality>(
+                      value: safeStreaming,
+                      dropdownColor: isDark ? _cardDark : Colors.white,
+                      underline: const SizedBox.shrink(),
+                      items: items,
+                      onChanged: (quality) {
+                        if (quality != null) {
+                          cubit.updatePreferences(
+                            UpdatePreferencesRequest(playbackQuality: quality),
+                          );
+                        }
+                      },
+                    );
                   },
                 ),
               ),
@@ -685,32 +718,48 @@ class _SettingsPageState extends State<SettingsPage> {
                   PlaybackQuality.kbps160 => '160 kbps (Standard quality)',
                   PlaybackQuality.kbps320 => '320 kbps (Highest quality)',
                 }, style: TextStyle(color: subtextColor, fontSize: 13)),
-                trailing: DropdownButton<PlaybackQuality>(
-                  value: downloadQuality,
-                  dropdownColor: isDark ? _cardDark : Colors.white,
-                  underline: const SizedBox.shrink(),
-                  items: const [
-                    DropdownMenuItem(
-                      value: PlaybackQuality.kbps96,
-                      child: Text('96k'),
-                    ),
-                    DropdownMenuItem(
-                      value: PlaybackQuality.kbps160,
-                      child: Text('160k'),
-                    ),
-                    DropdownMenuItem(
-                      value: PlaybackQuality.kbps320,
-                      child: Text('320k'),
-                    ),
-                  ],
-                  onChanged: (quality) {
-                    if (quality != null) {
-                      cubit.updatePreferences(
-                        UpdatePreferencesRequest(
-                          settingsData: SettingsData(downloadQuality: quality),
-                        ),
-                      );
-                    }
+                trailing: Builder(
+                  builder: (context) {
+                    const items = <DropdownMenuItem<PlaybackQuality>>[
+                      DropdownMenuItem(
+                        value: PlaybackQuality.auto,
+                        child: Text('Auto'),
+                      ),
+                      DropdownMenuItem(
+                        value: PlaybackQuality.kbps96,
+                        child: Text('96k'),
+                      ),
+                      DropdownMenuItem(
+                        value: PlaybackQuality.kbps160,
+                        child: Text('160k'),
+                      ),
+                      DropdownMenuItem(
+                        value: PlaybackQuality.kbps320,
+                        child: Text('320k'),
+                      ),
+                    ];
+                    final safeQuality = _safeDropdownValue(
+                      downloadQuality,
+                      items,
+                      fallback: PlaybackQuality.auto,
+                    );
+                    return DropdownButton<PlaybackQuality>(
+                      value: safeQuality,
+                      dropdownColor: isDark ? _cardDark : Colors.white,
+                      underline: const SizedBox.shrink(),
+                      items: items,
+                      onChanged: (quality) {
+                        if (quality != null) {
+                          cubit.updatePreferences(
+                            UpdatePreferencesRequest(
+                              settingsData: SettingsData(
+                                downloadQuality: quality,
+                              ),
+                            ),
+                          );
+                        }
+                      },
+                    );
                   },
                 ),
               ),
@@ -1064,47 +1113,57 @@ class _SettingsPageState extends State<SettingsPage> {
                   style: TextStyle(color: subtextColor, fontSize: 13),
                 ),
                 trailing: supportsEqualizer
-                    ? DropdownButton<String>(
-                        value:
-                            const [
-                              'flat',
-                              'rock',
-                              'pop',
-                              'jazz',
-                              'classical',
-                              'bass_boost',
-                              'vocal',
-                            ].contains(eqPreset)
-                            ? eqPreset
-                            : 'flat',
-                        dropdownColor: isDark ? _cardDark : Colors.white,
-                        underline: const SizedBox.shrink(),
-                        items: const [
-                          DropdownMenuItem(value: 'flat', child: Text('Flat')),
-                          DropdownMenuItem(value: 'rock', child: Text('Rock')),
-                          DropdownMenuItem(value: 'pop', child: Text('Pop')),
-                          DropdownMenuItem(value: 'jazz', child: Text('Jazz')),
-                          DropdownMenuItem(
-                            value: 'classical',
-                            child: Text('Classical'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'bass_boost',
-                            child: Text('Bass Boost'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'vocal',
-                            child: Text('Vocal'),
-                          ),
-                        ],
-                        onChanged: (preset) {
-                          if (preset != null) {
-                            cubit.updatePreferences(
-                              UpdatePreferencesRequest(
-                                settingsData: SettingsData(eqPreset: preset),
-                              ),
-                            );
-                          }
+                    ? Builder(
+                        builder: (context) {
+                          const items = <DropdownMenuItem<String>>[
+                            DropdownMenuItem(
+                              value: 'flat',
+                              child: Text('Flat'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'rock',
+                              child: Text('Rock'),
+                            ),
+                            DropdownMenuItem(value: 'pop', child: Text('Pop')),
+                            DropdownMenuItem(
+                              value: 'jazz',
+                              child: Text('Jazz'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'classical',
+                              child: Text('Classical'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'bass_boost',
+                              child: Text('Bass Boost'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'vocal',
+                              child: Text('Vocal'),
+                            ),
+                          ];
+                          final safePreset = _safeDropdownValue(
+                            eqPreset,
+                            items,
+                            fallback: 'flat',
+                          );
+                          return DropdownButton<String>(
+                            value: safePreset,
+                            dropdownColor: isDark ? _cardDark : Colors.white,
+                            underline: const SizedBox.shrink(),
+                            items: items,
+                            onChanged: (preset) {
+                              if (preset != null) {
+                                cubit.updatePreferences(
+                                  UpdatePreferencesRequest(
+                                    settingsData: SettingsData(
+                                      eqPreset: preset,
+                                    ),
+                                  ),
+                                );
+                              }
+                            },
+                          );
                         },
                       )
                     : null,
@@ -1132,6 +1191,28 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
       ),
     );
+  }
+
+  T _safeDropdownValue<T>(
+    T candidate,
+    List<DropdownMenuItem<T>> items, {
+    required T fallback,
+  }) {
+    var matches = 0;
+    for (final item in items) {
+      if (item.value == candidate) {
+        matches++;
+      }
+    }
+    if (matches == 1) {
+      return candidate;
+    }
+    for (final item in items) {
+      if (item.value == fallback) {
+        return fallback;
+      }
+    }
+    return items.first.value as T;
   }
 
   Widget _buildDiscoverySection(

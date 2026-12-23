@@ -11,12 +11,35 @@ class UnsupportedPublicMediaExporter implements PublicMediaExporter {
   bool get isSupported => false;
 
   @override
+  bool get supportsCustomDestinationPicker => false;
+
+  @override
   String get targetRelativePath => kPublicMusicExportRelativePath;
 
   @override
   Future<PublicMediaExportResult> exportTrack(OfflineTrackRecord record) async {
     throw const ConfigurationFailure(
       message: 'Public Music export is only supported on Android.',
+      code: 'PUBLIC_EXPORT_UNSUPPORTED',
+    );
+  }
+
+  @override
+  Future<PublicMediaExportResult> exportTrackToUserFolder(
+    OfflineTrackRecord record,
+  ) async {
+    throw const ConfigurationFailure(
+      message: 'Choosing an export folder is only supported on Android.',
+      code: 'PUBLIC_EXPORT_UNSUPPORTED',
+    );
+  }
+
+  @override
+  Future<PublicMediaExportResult> exportLyricsToUserFolder(
+    OfflineTrackRecord record,
+  ) async {
+    throw const ConfigurationFailure(
+      message: 'Exporting lyrics to a folder is only supported on Android.',
       code: 'PUBLIC_EXPORT_UNSUPPORTED',
     );
   }

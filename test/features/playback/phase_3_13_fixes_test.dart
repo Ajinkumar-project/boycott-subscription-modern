@@ -659,17 +659,176 @@ void main() {
       },
     );
 
+    test(
+      'SAF folder export saves audio + matching .lrc, handles cancel/duplicates/unsupported format/errors',
+      () async {
+        final calls = <MethodCall>[];
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, (call) async {
+              calls.add(call);
+              final args = call.arguments as Map<dynamic, dynamic>;
+              if (call.method == 'exportTrackToPickedFolder') {
+                return <String, dynamic>{
+                  'cancelled': false,
+                  'audioUri':
+                      'content://com.android.externalstorage.documents/tree/primary%3AMusic/document/1',
+                  'audioFilename': args['audioFilename'],
+                  'audioRelativePath': 'Music/Saved',
+                  'alreadyExported': false,
+                  'lyricsExported': args['sourceLyricsPath'] != null,
+                  'lyricsUri': args['sourceLyricsPath'] != null
+                      ? 'content://com.android.externalstorage.documents/tree/primary%3AMusic/document/2'
+                      : null,
+                  'lyricsFilename': args['lyricsFilename'],
+                  'lyricsRelativePath': args['sourceLyricsPath'] != null
+                      ? 'Music/Saved'
+                      : null,
+                };
+              }
+              if (call.method == 'exportLyricsToPickedFolder') {
+                return <String, dynamic>{
+                  'cancelled': false,
+                  'alreadyExported': false,
+                  'lyricsExported': true,
+                  'lyricsUri':
+                      'content://com.android.externalstorage.documents/tree/primary%3AMusic/document/3',
+                  'lyricsFilename': args['lyricsFilename'],
+                  'lyricsRelativePath': 'Music/Saved',
+                };
+              }
+              return null;
+            });
+
+        final stage = await storage.beginStagedAudio('saf1');
+        await storage.writeStagedAudioBytes(
+          stage,
+          Uint8List.fromList(<int>[1, 2, 3, 4]),
+        );
+        const lrc = '[00:02.00]SAF line';
+        final record = await storage.commitStagedAudio(
+          stage,
+          metadata: const OfflineTrackMetadata(
+            providerId: 'saf1',
+            title: 'Picked Track',
+            container: 'flac',
+          ),
+          lyrics: const OfflineLyricsPayload(
+            content: lrc,
+            format: OfflineLyricsFormat.lrc,
+          ),
+        );
+
+        final exporter = AndroidPublicMediaExporter(
+          offlineStorage: storage,
+          capabilities: PlatformCapabilities.forPlatform(
+            AppTargetPlatform.android,
+          ),
+        );
+        expect(exporter.supportsCustomDestinationPicker, isTrue);
+
+        final safResult = await exporter.exportTrackToUserFolder(record);
+        expect(safResult.cancelled, isFalse);
+        expect(safResult.audioFilename, equals('Picked Track.flac'));
+        expect(safResult.audioRelativePath, equals('Music/Saved'));
+        expect(safResult.lyricsExported, isTrue);
+        expect(safResult.lyricsFilename, equals('Picked Track.lrc'));
+        expect(calls.first.method, equals('exportTrackToPickedFolder'));
+        expect(
+          (calls.first.arguments as Map<dynamic, dynamic>)['audioMimeType'],
+          equals('audio/flac'),
+        );
+
+        final lyricsResult = await exporter.exportLyricsToUserFolder(record);
+        expect(lyricsResult.cancelled, isFalse);
+        expect(lyricsResult.lyricsExported, isTrue);
+        expect(lyricsResult.lyricsFilename, equals('Picked Track.lrc'));
+
+        // Unsupported audio extension rejected cleanly before opening picker.
+        final badRecord = record.copyWith(container: 'exe');
+        await expectLater(
+          () => exporter.exportTrackToUserFolder(badRecord),
+          throwsA(
+            isA<ValidationFailure>().having(
+              (f) => f.code,
+              'code',
+              'UNSUPPORTED_FORMAT',
+            ),
+          ),
+        );
+
+        // Missing lyrics throws NotFoundFailure (never writes fake/empty file).
+        final stageNoLrc = await storage.beginStagedAudio('saf_nolrc');
+        await storage.writeStagedAudioBytes(
+          stageNoLrc,
+          Uint8List.fromList(<int>[5, 6]),
+        );
+        final noLrcRecord = await storage.commitStagedAudio(
+          stageNoLrc,
+          metadata: const OfflineTrackMetadata(
+            providerId: 'saf_nolrc',
+            title: 'No Lyrics',
+            container: 'mp3',
+          ),
+        );
+        await expectLater(
+          () => exporter.exportLyricsToUserFolder(noLrcRecord),
+          throwsA(
+            isA<NotFoundFailure>().having(
+              (f) => f.code,
+              'code',
+              'LYRICS_NOT_FOUND',
+            ),
+          ),
+        );
+
+        // User cancellation maps cleanly without throwing.
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, (call) async {
+              return <String, dynamic>{'cancelled': true};
+            });
+        final cancelled = await exporter.exportTrackToUserFolder(record);
+        expect(cancelled.cancelled, isTrue);
+
+        // EXPORT_BUSY maps cleanly.
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, (call) async {
+              throw PlatformException(
+                code: 'EXPORT_BUSY',
+                message: 'Picker already open',
+              );
+            });
+        await expectLater(
+          () => exporter.exportTrackToUserFolder(record),
+          throwsA(
+            isA<ValidationFailure>().having(
+              (f) => f.code,
+              'code',
+              'EXPORT_BUSY',
+            ),
+          ),
+        );
+      },
+    );
+
     test('Web stub exporter cleanly reports unsupported platform', () async {
       const stub = UnsupportedPublicMediaExporter();
       expect(stub.isSupported, isFalse);
+      expect(stub.supportsCustomDestinationPicker, isFalse);
+      const webRecord = OfflineTrackRecord(
+        providerId: 'w1',
+        title: 'Web Track',
+        audioLocation: 'indexeddb://audio/w1',
+      );
       await expectLater(
-        () => stub.exportTrack(
-          const OfflineTrackRecord(
-            providerId: 'w1',
-            title: 'Web Track',
-            audioLocation: 'indexeddb://audio/w1',
-          ),
-        ),
+        () => stub.exportTrack(webRecord),
+        throwsA(isA<ConfigurationFailure>()),
+      );
+      await expectLater(
+        () => stub.exportTrackToUserFolder(webRecord),
+        throwsA(isA<ConfigurationFailure>()),
+      );
+      await expectLater(
+        () => stub.exportLyricsToUserFolder(webRecord),
         throwsA(isA<ConfigurationFailure>()),
       );
     });

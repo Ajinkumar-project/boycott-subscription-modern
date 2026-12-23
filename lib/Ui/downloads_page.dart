@@ -173,6 +173,15 @@ class _DownloadsPageState extends State<DownloadsPage> {
     );
   }
 
+  static bool _hasExportableLrc(OfflineTrackRecord record) {
+    final location = record.lyricsLocation?.trim() ?? '';
+    if (location.isEmpty) {
+      return false;
+    }
+    return record.lyricsFormat == OfflineLyricsFormat.lrc ||
+        location.toLowerCase().endsWith('.lrc');
+  }
+
   Future<void> _exportSingleTrack(
     BuildContext context,
     DownloadsCubit cubit,
@@ -193,6 +202,64 @@ class _DownloadsPageState extends State<DownloadsPage> {
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(SnackBar(content: Text('$message$suffix')));
+  }
+
+  Future<void> _exportTrackToUserFolder(
+    BuildContext context,
+    DownloadsCubit cubit,
+    OfflineTrackRecord record,
+  ) async {
+    final result = await cubit.exportOfflineTrackToUserFolder(record);
+    if (!context.mounted || result == null) {
+      return;
+    }
+    if (result.cancelled) {
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(const SnackBar(content: Text('Export cancelled.')));
+      return;
+    }
+    final destination = result.audioRelativePath;
+    final message = result.alreadyExported
+        ? result.lyricsExported
+              ? 'Already saved in $destination: ${result.audioFilename} (lyrics: ${result.lyricsFilename})'
+              : 'Already saved in $destination: ${result.audioFilename}'
+        : result.lyricsExported
+        ? 'Saved ${result.audioFilename} and ${result.lyricsFilename} to $destination'
+        : 'Saved ${result.audioFilename} to $destination';
+    final suffix = result.lyricsWarning != null
+        ? ' (${result.lyricsWarning})'
+        : '';
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(SnackBar(content: Text('$message$suffix')));
+  }
+
+  Future<void> _exportLyricsToUserFolder(
+    BuildContext context,
+    DownloadsCubit cubit,
+    OfflineTrackRecord record,
+  ) async {
+    final result = await cubit.exportOfflineLyricsToUserFolder(record);
+    if (!context.mounted || result == null) {
+      return;
+    }
+    if (result.cancelled) {
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(
+          const SnackBar(content: Text('Lyrics export cancelled.')),
+        );
+      return;
+    }
+    final lyricsName = result.lyricsFilename ?? 'lyrics.lrc';
+    final destination = result.lyricsRelativePath ?? result.audioRelativePath;
+    final message = result.alreadyExported
+        ? 'Already saved in $destination: $lyricsName'
+        : 'Saved $lyricsName to $destination';
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _exportAllTracks(
@@ -543,7 +610,10 @@ class _DownloadsPageState extends State<DownloadsPage> {
                                   if (record.quality != null &&
                                       record.quality!.trim().isNotEmpty)
                                     '${record.quality} kbps',
-                                  if (record.lyricsLocation != null) 'Lyrics',
+                                  if (record.lyricsLocation != null)
+                                    _hasExportableLrc(record)
+                                        ? 'Lyrics (.lrc)'
+                                        : 'Lyrics',
                                   if (record.isExportedToPublicStorage)
                                     'Exported',
                                   if (state.activeUserId != null &&
@@ -616,6 +686,20 @@ class _DownloadsPageState extends State<DownloadsPage> {
                                                     cubit,
                                                     record,
                                                   );
+                                                } else if (action ==
+                                                    'export_saf') {
+                                                  _exportTrackToUserFolder(
+                                                    context,
+                                                    cubit,
+                                                    record,
+                                                  );
+                                                } else if (action ==
+                                                    'export_lyrics') {
+                                                  _exportLyricsToUserFolder(
+                                                    context,
+                                                    cubit,
+                                                    record,
+                                                  );
                                                 } else if (action == 'rename') {
                                                   _showRenameDialog(
                                                     context,
@@ -634,33 +718,61 @@ class _DownloadsPageState extends State<DownloadsPage> {
                                                   );
                                                 }
                                               },
-                                              itemBuilder: (_) => [
-                                                const PopupMenuItem(
-                                                  value: 'play',
-                                                  child: Text('Play'),
-                                                ),
-                                                const PopupMenuItem(
-                                                  value: 'queue',
-                                                  child: Text('Add to Queue'),
-                                                ),
-                                                if (state.supportsPublicExport)
-                                                  PopupMenuItem(
-                                                    value: 'export',
-                                                    child: Text(
-                                                      record.isExportedToPublicStorage
-                                                          ? 'Verify Music/Boycott Sub Export'
-                                                          : 'Export to Music/Boycott Sub',
-                                                    ),
+                                              itemBuilder: (_) {
+                                                final hasLrc =
+                                                    _hasExportableLrc(record);
+                                                return [
+                                                  const PopupMenuItem(
+                                                    value: 'play',
+                                                    child: Text('Play'),
                                                   ),
-                                                const PopupMenuItem(
-                                                  value: 'rename',
-                                                  child: Text('Rename'),
-                                                ),
-                                                const PopupMenuItem(
-                                                  value: 'delete',
-                                                  child: Text('Delete'),
-                                                ),
-                                              ],
+                                                  const PopupMenuItem(
+                                                    value: 'queue',
+                                                    child: Text('Add to Queue'),
+                                                  ),
+                                                  if (state
+                                                      .supportsPublicExport)
+                                                    PopupMenuItem(
+                                                      value: 'export',
+                                                      child: Text(
+                                                        record.isExportedToPublicStorage
+                                                            ? 'Verify Music/Boycott Sub Export'
+                                                            : hasLrc
+                                                            ? 'Export to Music/Boycott Sub (+ .lrc)'
+                                                            : 'Export to Music/Boycott Sub',
+                                                      ),
+                                                    ),
+                                                  if (state
+                                                      .supportsCustomExportPicker)
+                                                    PopupMenuItem(
+                                                      value: 'export_saf',
+                                                      child: Text(
+                                                        hasLrc
+                                                            ? 'Save to Folder (+ .lrc)'
+                                                            : 'Save to Folder (Choose Location)',
+                                                      ),
+                                                    ),
+                                                  if (state
+                                                      .supportsCustomExportPicker)
+                                                    PopupMenuItem(
+                                                      value: 'export_lyrics',
+                                                      enabled: hasLrc,
+                                                      child: Text(
+                                                        hasLrc
+                                                            ? 'Export Lyrics (.lrc)'
+                                                            : 'No .lrc Lyrics Available',
+                                                      ),
+                                                    ),
+                                                  const PopupMenuItem(
+                                                    value: 'rename',
+                                                    child: Text('Rename'),
+                                                  ),
+                                                  const PopupMenuItem(
+                                                    value: 'delete',
+                                                    child: Text('Delete'),
+                                                  ),
+                                                ];
+                                              },
                                             ),
                                       onTap: isBusy
                                           ? null

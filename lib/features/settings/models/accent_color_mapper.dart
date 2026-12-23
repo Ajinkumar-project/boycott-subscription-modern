@@ -52,4 +52,47 @@ abstract final class AccentColorMapper {
   }
 
   static Color toColor(String? preset) => Color(toArgb(preset));
+
+  static String displayLabel(String preset) {
+    return switch (preset.toLowerCase()) {
+      'pink' => 'Pink',
+      'crimson' => 'Crimson',
+      'red' => 'Red',
+      'indigo' => 'Indigo',
+      'purple' => 'Purple',
+      'cyan' => 'Cyan',
+      'green' => 'Green',
+      'teal' => 'Teal',
+      'orange' => 'Orange',
+      'amber' => 'Amber',
+      'blue' => 'Blue',
+      _ => preset,
+    };
+  }
+
+  /// Deduplicated `(preset, argb, label)` entries for dropdown menus so
+  /// `DropdownButton<int>` never receives duplicate values or misses presets
+  /// configured in [SettingsPage] or returned by the backend.
+  static List<({String preset, int argb, String label})> get uniqueArgbOptions {
+    final seen = <int>{};
+    final options = <({String preset, int argb, String label})>[];
+    for (final preset in availablePresets) {
+      final argb = toArgb(preset);
+      if (seen.add(argb)) {
+        options.add((preset: preset, argb: argb, label: displayLabel(preset)));
+      }
+    }
+    return options;
+  }
+
+  /// Returns [argb] if it matches one of [uniqueArgbOptions], otherwise falls
+  /// back safely to the default `'pink'` ARGB value.
+  static int resolveSafeArgb(int argb) {
+    for (final option in uniqueArgbOptions) {
+      if (option.argb == argb) {
+        return option.argb;
+      }
+    }
+    return toArgb(fromArgb(argb));
+  }
 }

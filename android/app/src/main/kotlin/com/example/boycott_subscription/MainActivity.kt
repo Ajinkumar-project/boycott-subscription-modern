@@ -1,11 +1,14 @@
 package com.example.boycott_subscription
 
+import android.app.Activity
 import android.content.ContentUris
 import android.content.ContentValues
+import android.content.Intent
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -26,9 +29,21 @@ class MainActivity : AudioServiceActivity() {
     companion object {
         private const val EXPORT_CHANNEL = "boycott_sub/public_media_export"
         private const val DEFAULT_FOLDER = "Boycott Sub"
+        private const val REQUEST_CODE_SAF_EXPORT_TREE = 41313
     }
 
+    private data class PendingSafExport(
+        val result: MethodChannel.Result,
+        val sourceAudioPath: String?,
+        val audioFilename: String?,
+        val audioMimeType: String?,
+        val sourceLyricsPath: String?,
+        val lyricsFilename: String?,
+        val lyricsOnly: Boolean,
+    )
+
     private val ioExecutor = Executors.newSingleThreadExecutor()
+    private var pendingSafExport: PendingSafExport? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -36,14 +51,354 @@ class MainActivity : AudioServiceActivity() {
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "exportTrack" -> handleExportTrack(call, result)
+                    "exportTrackToPickedFolder" -> handleStartSafExport(call, result, lyricsOnly = false)
+                    "exportLyricsToPickedFolder" -> handleStartSafExport(call, result, lyricsOnly = true)
                     else -> result.notImplemented()
                 }
             }
     }
 
     override fun onDestroy() {
+        val pending = pendingSafExport
+        pendingSafExport = null
+        if (pending != null) {
+            pending.result.success(hashMapOf<String, Any?>("cancelled" to true))
+        }
         ioExecutor.shutdown()
         super.onDestroy()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun handleStartSafExport(
+        call: MethodCall,
+        result: MethodChannel.Result,
+        lyricsOnly: Boolean,
+    ) {
+        if (pendingSafExport != null) {
+            result.error("EXPORT_BUSY", "Another export folder picker is already open.", null)
+            return
+        }
+
+        val sourceAudioPath = call.argument<String>("sourceAudioPath")?.trim().orEmpty()
+        val audioFilename = call.argument<String>("audioFilename")?.trim().orEmpty()
+        val audioMimeType = call.argument<String>("audioMimeType")?.trim().takeUnless { it.isNullOrEmpty() } ?: "audio/mp4"
+        val sourceLyricsPath = call.argument<String>("sourceLyricsPath")?.trim()
+        val lyricsFilename = call.argument<String>("lyricsFilename")?.trim()
+
+        if (lyricsOnly) {
+            if (sourceLyricsPath.isNullOrEmpty() || lyricsFilename.isNullOrEmpty()) {
+                result.error("LYRICS_NOT_FOUND", "No synced .lrc lyrics are available for this track.", null)
+                return
+            }
+            val lyricsFile = File(sourceLyricsPath)
+            if (!lyricsFile.exists() || !lyricsFile.isFile || lyricsFile.length() <= 0L) {
+                result.error("LYRICS_NOT_FOUND", "No synced .lrc lyrics file was found for this track.", null)
+                return
+            }
+        } else {
+            if (sourceAudioPath.isEmpty() || audioFilename.isEmpty()) {
+                result.error("INVALID_ARGUMENTS", "Missing source audio path or filename.", null)
+                return
+            }
+            val sourceAudioFile = File(sourceAudioPath)
+            if (!sourceAudioFile.exists() || !sourceAudioFile.isFile) {
+                result.error("SOURCE_NOT_FOUND", "Offline audio file was not found.", null)
+                return
+            }
+        }
+
+        pendingSafExport = PendingSafExport(
+            result = result,
+            sourceAudioPath = if (lyricsOnly) null else sourceAudioPath,
+            audioFilename = if (lyricsOnly) null else audioFilename,
+            audioMimeType = if (lyricsOnly) null else audioMimeType,
+            sourceLyricsPath = sourceLyricsPath,
+            lyricsFilename = lyricsFilename,
+            lyricsOnly = lyricsOnly,
+        )
+
+        try {
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+            }
+            startActivityForResult(intent, REQUEST_CODE_SAF_EXPORT_TREE)
+        } catch (e: Exception) {
+            pendingSafExport = null
+            result.error(
+                "EXPORT_FAILED",
+                e.message ?: "Unable to open Android folder picker.",
+                null,
+            )
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode != REQUEST_CODE_SAF_EXPORT_TREE) {
+            super.onActivityResult(requestCode, resultCode, data)
+            return
+        }
+
+        val pending = pendingSafExport ?: return
+        pendingSafExport = null
+
+        val treeUri = data?.data
+        if (resultCode != Activity.RESULT_OK || data == null || treeUri == null) {
+            pending.result.success(hashMapOf<String, Any?>("cancelled" to true))
+            return
+        }
+
+        val persistFlags = (data.flags) and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        if (persistFlags != 0) {
+            try {
+                contentResolver.takePersistableUriPermission(treeUri, persistFlags)
+            } catch (_: Exception) {
+                // Some document providers allow temporary write access without persistable grants.
+            }
+        }
+
+        ioExecutor.execute {
+            executeSafExport(pending, treeUri)
+        }
+    }
+
+    private fun executeSafExport(pending: PendingSafExport, treeUri: Uri) {
+        val result = pending.result
+        try {
+            val treeDocId = DocumentsContract.getTreeDocumentId(treeUri)
+            val parentDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, treeDocId)
+            val folderLabel = formatTreeFolderLabel(treeUri)
+
+            if (pending.lyricsOnly) {
+                val lyricsPath = pending.sourceLyricsPath
+                val lyricsName = pending.lyricsFilename
+                if (lyricsPath.isNullOrEmpty() || lyricsName.isNullOrEmpty()) {
+                    runOnUiThread {
+                        result.error("LYRICS_NOT_FOUND", "No synced .lrc lyrics are available.", null)
+                    }
+                    return
+                }
+                val lyricsFile = File(lyricsPath)
+                if (!lyricsFile.exists() || !lyricsFile.isFile || lyricsFile.length() <= 0L) {
+                    runOnUiThread {
+                        result.error("LYRICS_NOT_FOUND", "No synced .lrc lyrics file was found.", null)
+                    }
+                    return
+                }
+                val lyricsWrite = writeFileToSafTree(
+                    treeUri = treeUri,
+                    treeDocId = treeDocId,
+                    parentDocUri = parentDocUri,
+                    sourceFile = lyricsFile,
+                    filename = lyricsName,
+                    mimeType = "application/octet-stream",
+                )
+                val payload = hashMapOf<String, Any?>(
+                    "cancelled" to false,
+                    "alreadyExported" to lyricsWrite.alreadyExisted,
+                    "lyricsExported" to true,
+                    "lyricsUri" to lyricsWrite.uri.toString(),
+                    "lyricsFilename" to lyricsWrite.filename,
+                    "lyricsRelativePath" to folderLabel,
+                )
+                runOnUiThread { result.success(payload) }
+                return
+            }
+
+            val audioPath = pending.sourceAudioPath
+            val audioName = pending.audioFilename
+            val audioMime = pending.audioMimeType?.trim().takeUnless { it.isNullOrEmpty() } ?: "audio/mp4"
+            if (audioPath.isNullOrEmpty() || audioName.isNullOrEmpty()) {
+                runOnUiThread {
+                    result.error("INVALID_ARGUMENTS", "Missing source audio path or filename.", null)
+                }
+                return
+            }
+            val audioFile = File(audioPath)
+            if (!audioFile.exists() || !audioFile.isFile) {
+                runOnUiThread {
+                    result.error("SOURCE_NOT_FOUND", "Offline audio file was not found.", null)
+                }
+                return
+            }
+
+            val audioWrite = writeFileToSafTree(
+                treeUri = treeUri,
+                treeDocId = treeDocId,
+                parentDocUri = parentDocUri,
+                sourceFile = audioFile,
+                filename = audioName,
+                mimeType = audioMime,
+            )
+
+            var lyricsExported = false
+            var savedLyricsUri: String? = null
+            var savedLyricsFilename: String? = null
+            var savedLyricsRelativePath: String? = null
+            var lyricsWarning: String? = null
+
+            val lyricsPath = pending.sourceLyricsPath
+            val lyricsName = pending.lyricsFilename
+            if (!lyricsPath.isNullOrEmpty() && !lyricsName.isNullOrEmpty()) {
+                val lyricsFile = File(lyricsPath)
+                if (lyricsFile.exists() && lyricsFile.isFile && lyricsFile.length() > 0L) {
+                    try {
+                        val lyricsWrite = writeFileToSafTree(
+                            treeUri = treeUri,
+                            treeDocId = treeDocId,
+                            parentDocUri = parentDocUri,
+                            sourceFile = lyricsFile,
+                            filename = lyricsName,
+                            mimeType = "application/octet-stream",
+                        )
+                        lyricsExported = true
+                        savedLyricsUri = lyricsWrite.uri.toString()
+                        savedLyricsFilename = lyricsWrite.filename
+                        savedLyricsRelativePath = folderLabel
+                    } catch (e: Exception) {
+                        lyricsWarning = e.message ?: "Audio saved, but the .lrc lyrics file could not be written to this folder."
+                    }
+                }
+            }
+
+            val payload = hashMapOf<String, Any?>(
+                "cancelled" to false,
+                "audioUri" to audioWrite.uri.toString(),
+                "audioFilename" to audioWrite.filename,
+                "audioRelativePath" to folderLabel,
+                "alreadyExported" to audioWrite.alreadyExisted,
+                "lyricsExported" to lyricsExported,
+                "lyricsUri" to savedLyricsUri,
+                "lyricsFilename" to savedLyricsFilename,
+                "lyricsRelativePath" to savedLyricsRelativePath,
+                "lyricsWarning" to lyricsWarning,
+            )
+            runOnUiThread { result.success(payload) }
+        } catch (e: SecurityException) {
+            runOnUiThread {
+                result.error(
+                    "PERMISSION_DENIED",
+                    e.message ?: "Permission denied for the selected folder.",
+                    null,
+                )
+            }
+        } catch (e: IOException) {
+            val msg = e.message ?: "I/O error while saving to the selected folder."
+            val code = if (isOutOfSpace(e)) "INSUFFICIENT_STORAGE" else "EXPORT_IO_ERROR"
+            runOnUiThread { result.error(code, msg, null) }
+        } catch (e: Exception) {
+            runOnUiThread {
+                result.error(
+                    "EXPORT_FAILED",
+                    e.message ?: "Unexpected error while saving to the selected folder.",
+                    null,
+                )
+            }
+        }
+    }
+
+    private data class SafWriteOutcome(
+        val uri: Uri,
+        val filename: String,
+        val alreadyExisted: Boolean,
+    )
+
+    private fun writeFileToSafTree(
+        treeUri: Uri,
+        treeDocId: String,
+        parentDocUri: Uri,
+        sourceFile: File,
+        filename: String,
+        mimeType: String,
+    ): SafWriteOutcome {
+        val existingUri = findExistingSafChildUri(treeUri, treeDocId, filename)
+        if (existingUri != null) {
+            return SafWriteOutcome(
+                uri = existingUri,
+                filename = filename,
+                alreadyExisted = true,
+            )
+        }
+
+        val targetUri = DocumentsContract.createDocument(
+            contentResolver,
+            parentDocUri,
+            mimeType,
+            filename,
+        ) ?: throw IOException("Selected folder declined creating $filename.")
+
+        try {
+            contentResolver.openOutputStream(targetUri, "wt")?.use { output ->
+                FileInputStream(sourceFile).use { input ->
+                    input.copyTo(output, bufferSize = 64 * 1024)
+                }
+                output.flush()
+            } ?: throw IOException("Unable to open output stream for $filename.")
+
+            return SafWriteOutcome(
+                uri = targetUri,
+                filename = filename,
+                alreadyExisted = false,
+            )
+        } catch (e: Exception) {
+            try {
+                DocumentsContract.deleteDocument(contentResolver, targetUri)
+            } catch (_: Exception) {
+            }
+            throw e
+        }
+    }
+
+    private fun findExistingSafChildUri(
+        treeUri: Uri,
+        treeDocId: String,
+        displayName: String,
+    ): Uri? {
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, treeDocId)
+        val projection = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+        )
+        return try {
+            contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+                val idIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                val nameIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                if (idIdx < 0 || nameIdx < 0) {
+                    return null
+                }
+                while (cursor.moveToNext()) {
+                    val existingName = cursor.getString(nameIdx)
+                    if (existingName != null && existingName == displayName) {
+                        val docId = cursor.getString(idIdx)
+                        if (!docId.isNullOrEmpty()) {
+                            return DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
+                        }
+                    }
+                }
+                null
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun formatTreeFolderLabel(treeUri: Uri): String {
+        val rawDocId = try {
+            DocumentsContract.getTreeDocumentId(treeUri)
+        } catch (_: Exception) {
+            null
+        }
+        val cleaned = rawDocId?.trim().takeUnless { it.isNullOrEmpty() } ?: return "selected folder"
+        val colonIndex = cleaned.indexOf(':')
+        if (colonIndex >= 0 && colonIndex < cleaned.length - 1) {
+            val relative = cleaned.substring(colonIndex + 1).trim().trim('/')
+            if (relative.isNotEmpty()) {
+                return relative
+            }
+        }
+        return cleaned.trim('/').takeUnless { it.isEmpty() } ?: "selected folder"
     }
 
     private fun handleExportTrack(call: MethodCall, result: MethodChannel.Result) {

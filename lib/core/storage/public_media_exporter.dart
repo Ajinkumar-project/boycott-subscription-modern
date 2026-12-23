@@ -7,8 +7,8 @@ const String kPublicMusicExportFolder = 'Boycott Sub';
 const String kPublicMusicExportRelativePath = 'Music/Boycott Sub';
 
 /// Outcome of exporting an offline-saved track and optional `.lrc` sidecar to
-/// Android public shared storage without modifying or deleting the app-private
-/// offline copy.
+/// Android public shared storage (`Music/Boycott Sub/` or a user-picked SAF
+/// folder) without modifying or deleting the app-private offline copy.
 class PublicMediaExportResult {
   const PublicMediaExportResult({
     required this.providerId,
@@ -16,6 +16,7 @@ class PublicMediaExportResult {
     required this.audioRelativePath,
     required this.audioUri,
     this.alreadyExported = false,
+    this.cancelled = false,
     this.lyricsExported = false,
     this.lyricsFilename,
     this.lyricsRelativePath,
@@ -28,6 +29,7 @@ class PublicMediaExportResult {
   final String audioRelativePath;
   final String audioUri;
   final bool alreadyExported;
+  final bool cancelled;
   final bool lyricsExported;
   final String? lyricsFilename;
   final String? lyricsRelativePath;
@@ -36,10 +38,20 @@ class PublicMediaExportResult {
 }
 
 /// Platform boundary for exporting app-private offline audio and matching `.lrc`
-/// sidecars into public shared music storage (`Music/Boycott Sub/` on Android).
+/// sidecars into public shared music storage (`Music/Boycott Sub/` on Android)
+/// or a user-selected Storage Access Framework directory.
 abstract interface class PublicMediaExporter {
   bool get isSupported;
+  bool get supportsCustomDestinationPicker;
   String get targetRelativePath;
 
   Future<PublicMediaExportResult> exportTrack(OfflineTrackRecord record);
+
+  Future<PublicMediaExportResult> exportTrackToUserFolder(
+    OfflineTrackRecord record,
+  );
+
+  Future<PublicMediaExportResult> exportLyricsToUserFolder(
+    OfflineTrackRecord record,
+  );
 }

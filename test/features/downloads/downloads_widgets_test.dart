@@ -19,6 +19,7 @@ import 'package:boycott_subscription/core/platform/platform_capabilities.dart';
 import 'package:boycott_subscription/core/storage/auth_session_storage.dart';
 import 'package:boycott_subscription/core/storage/offline_media_storage.dart';
 import 'package:boycott_subscription/core/storage/preferences_storage.dart';
+import 'package:boycott_subscription/core/storage/public_media_exporter.dart';
 import 'package:boycott_subscription/features/account/models/user_preferences.dart';
 import 'package:boycott_subscription/features/catalog/utils/catalog_item_helpers.dart';
 import 'package:boycott_subscription/features/downloads/cubit/downloads_cubit.dart';
@@ -1124,4 +1125,207 @@ void main() {
       client.close();
     },
   );
+
+  testWidgets(
+    'DownloadsPage exposes SAF folder save, discoverable .lrc export, missing-lyrics disabled item, and cancel/success feedback',
+    (tester) async {
+      final exporter = _FakePublicMediaExporter();
+      final androidStorage = _InMemoryOfflineMediaStorage(
+        supported: true,
+        nativeFilesystemGuarantees: true,
+      );
+
+      final s1 = await androidStorage.beginStagedAudio('with_lrc');
+      await androidStorage.writeStagedAudioBytes(
+        s1,
+        Uint8List.fromList(<int>[1, 2, 3, 4]),
+      );
+      await androidStorage.commitStagedAudio(
+        s1,
+        metadata: const OfflineTrackMetadata(
+          providerId: 'with_lrc',
+          title: 'Lyric Track',
+          artist: 'Singer A',
+          container: 'm4a',
+        ),
+        lyrics: const OfflineLyricsPayload(
+          content: '[00:01.00]Line one',
+          format: OfflineLyricsFormat.lrc,
+        ),
+      );
+
+      final s2 = await androidStorage.beginStagedAudio('no_lrc');
+      await androidStorage.writeStagedAudioBytes(
+        s2,
+        Uint8List.fromList(<int>[5, 6, 7]),
+      );
+      await androidStorage.commitStagedAudio(
+        s2,
+        metadata: const OfflineTrackMetadata(
+          providerId: 'no_lrc',
+          title: 'Plain Track',
+          artist: 'Singer B',
+          container: 'mp3',
+        ),
+      );
+
+      final client = buildClient(_Adapter((_, _) async => _json({})));
+      final coordinator = OfflineDownloadCoordinator(
+        downloadsRepository: BackendDownloadsRepository(apiClient: client),
+        lyricsRepository: BackendLyricsRepository(apiClient: client),
+        offlineStorage: androidStorage,
+      );
+      final cubit = DownloadsCubit(
+        coordinator: coordinator,
+        offlineStorage: androidStorage,
+        publicMediaExporter: exporter,
+      );
+      await cubit.loadOfflineLibrary();
+
+      await tester.pumpWidget(
+        wrapWithBlocs(
+          DownloadsPage(player: audioPlayer, downloadsCubit: cubit),
+          cubit,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Track with .lrc displays clear badge and menu actions.
+      expect(find.textContaining('Lyrics (.lrc)'), findsOneWidget);
+
+      final lyricTile = find.widgetWithText(ListTile, 'Lyric Track');
+      await tester.tap(
+        find.descendant(
+          of: lyricTile,
+          matching: find.byType(PopupMenuButton<String>),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Export to Music/Boycott Sub (+ .lrc)'), findsOneWidget);
+      expect(find.text('Save to Folder (+ .lrc)'), findsOneWidget);
+      expect(find.text('Export Lyrics (.lrc)'), findsOneWidget);
+
+      // Cancel SAF picker -> shows neutral feedback.
+      exporter.cancelNext = true;
+      await tester.tap(find.text('Save to Folder (+ .lrc)'));
+      await tester.pumpAndSettle();
+      expect(find.text('Export cancelled.'), findsOneWidget);
+
+      // Successful SAF export -> shows audio + .lrc saved message.
+      exporter.cancelNext = false;
+      await tester.tap(
+        find.descendant(
+          of: lyricTile,
+          matching: find.byType(PopupMenuButton<String>),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save to Folder (+ .lrc)'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Saved Lyric Track.m4a and Lyric Track.lrc to Music/Picked'),
+        findsOneWidget,
+      );
+
+      // Track without .lrc shows disabled item (never creates fake lyrics).
+      final plainTile = find.widgetWithText(ListTile, 'Plain Track');
+      await tester.tap(
+        find.descendant(
+          of: plainTile,
+          matching: find.byType(PopupMenuButton<String>),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Save to Folder (Choose Location)'), findsOneWidget);
+      final noLrcItem = tester.widget<PopupMenuItem<String>>(
+        find.widgetWithText(PopupMenuItem<String>, 'No .lrc Lyrics Available'),
+      );
+      expect(noLrcItem.enabled, isFalse);
+
+      await cubit.close();
+      client.close();
+    },
+  );
+}
+
+class _FakePublicMediaExporter implements PublicMediaExporter {
+  bool cancelNext = false;
+
+  @override
+  bool get isSupported => true;
+
+  @override
+  bool get supportsCustomDestinationPicker => true;
+
+  @override
+  String get targetRelativePath => kPublicMusicExportRelativePath;
+
+  @override
+  Future<PublicMediaExportResult> exportTrack(OfflineTrackRecord record) async {
+    return PublicMediaExportResult(
+      providerId: record.providerId,
+      audioFilename: '${record.title}.${record.container ?? 'm4a'}',
+      audioRelativePath: kPublicMusicExportRelativePath,
+      audioUri: 'content://media/external/audio/media/1',
+      lyricsExported: record.lyricsFormat == OfflineLyricsFormat.lrc,
+      lyricsFilename: record.lyricsFormat == OfflineLyricsFormat.lrc
+          ? '${record.title}.lrc'
+          : null,
+    );
+  }
+
+  @override
+  Future<PublicMediaExportResult> exportTrackToUserFolder(
+    OfflineTrackRecord record,
+  ) async {
+    if (cancelNext) {
+      return PublicMediaExportResult(
+        providerId: record.providerId,
+        audioFilename: '${record.title}.${record.container ?? 'm4a'}',
+        audioRelativePath: 'selected folder',
+        audioUri: '',
+        cancelled: true,
+      );
+    }
+    return PublicMediaExportResult(
+      providerId: record.providerId,
+      audioFilename: '${record.title}.${record.container ?? 'm4a'}',
+      audioRelativePath: 'Music/Picked',
+      audioUri: 'content://saf/audio/1',
+      lyricsExported: record.lyricsFormat == OfflineLyricsFormat.lrc,
+      lyricsFilename: record.lyricsFormat == OfflineLyricsFormat.lrc
+          ? '${record.title}.lrc'
+          : null,
+      lyricsRelativePath: 'Music/Picked',
+      lyricsUri: record.lyricsFormat == OfflineLyricsFormat.lrc
+          ? 'content://saf/lyrics/1'
+          : null,
+    );
+  }
+
+  @override
+  Future<PublicMediaExportResult> exportLyricsToUserFolder(
+    OfflineTrackRecord record,
+  ) async {
+    if (cancelNext) {
+      return PublicMediaExportResult(
+        providerId: record.providerId,
+        audioFilename: '',
+        audioRelativePath: 'selected folder',
+        audioUri: '',
+        cancelled: true,
+      );
+    }
+    return PublicMediaExportResult(
+      providerId: record.providerId,
+      audioFilename: '',
+      audioRelativePath: 'Music/Picked',
+      audioUri: '',
+      lyricsExported: true,
+      lyricsFilename: '${record.title}.lrc',
+      lyricsRelativePath: 'Music/Picked',
+      lyricsUri: 'content://saf/lyrics/1',
+    );
+  }
 }

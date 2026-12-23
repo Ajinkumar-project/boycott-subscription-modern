@@ -113,6 +113,7 @@ class DownloadsState {
     this.isRefreshing = false,
     this.isSupported = true,
     this.supportsPublicExport = false,
+    this.supportsCustomExportPicker = false,
     this.hasNativeFilesystemGuarantees = true,
     this.activeUserId,
     this.error,
@@ -123,6 +124,7 @@ class DownloadsState {
     this.maxConcurrentDownloads = 2,
     this.isSupported = true,
     this.supportsPublicExport = false,
+    this.supportsCustomExportPicker = false,
     this.hasNativeFilesystemGuarantees = true,
     this.activeUserId,
   }) : status = DownloadsLibraryStatus.initial,
@@ -145,6 +147,7 @@ class DownloadsState {
   final bool isRefreshing;
   final bool isSupported;
   final bool supportsPublicExport;
+  final bool supportsCustomExportPicker;
   final bool hasNativeFilesystemGuarantees;
   final String? activeUserId;
   final AppFailure? error;
@@ -259,6 +262,7 @@ class DownloadsState {
     bool? isRefreshing,
     bool? isSupported,
     bool? supportsPublicExport,
+    bool? supportsCustomExportPicker,
     bool? hasNativeFilesystemGuarantees,
     String? activeUserId,
     bool clearActiveUserId = false,
@@ -287,6 +291,8 @@ class DownloadsState {
       isRefreshing: isRefreshing ?? this.isRefreshing,
       isSupported: isSupported ?? this.isSupported,
       supportsPublicExport: supportsPublicExport ?? this.supportsPublicExport,
+      supportsCustomExportPicker:
+          supportsCustomExportPicker ?? this.supportsCustomExportPicker,
       hasNativeFilesystemGuarantees:
           hasNativeFilesystemGuarantees ?? this.hasNativeFilesystemGuarantees,
       activeUserId: clearActiveUserId

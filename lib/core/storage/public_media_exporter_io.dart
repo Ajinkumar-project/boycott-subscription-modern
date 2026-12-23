@@ -7,12 +7,17 @@ import 'package:boycott_subscription/core/storage/offline_media_storage_io.dart'
 import 'package:boycott_subscription/core/storage/public_media_exporter.dart';
 import 'package:flutter/services.dart';
 
-/// Native Android scoped-storage exporter backed by the
-/// `boycott_sub/public_media_export` MethodChannel in `MainActivity.kt`.
+/// Native Android exporter backed by the `boycott_sub/public_media_export`
+/// MethodChannel in `MainActivity.kt`.
+///
+/// Supports both:
+/// - Default scoped-storage export to `Music/Boycott Sub/` (`exportTrack`)
+/// - User-selected destination via Android Storage Access Framework
+///   (`exportTrackToUserFolder`, `exportLyricsToUserFolder`)
 ///
 /// Copies audio files (preserving their real container extension) and matching
-/// `.lrc` sidecars into `Music/Boycott Sub/` without deleting or modifying the
-/// app-private copy under `<app_support>/offline_media/`.
+/// `.lrc` sidecars without deleting or modifying the app-private copy under
+/// `<app_support>/offline_media/`.
 class AndroidPublicMediaExporter implements PublicMediaExporter {
   AndroidPublicMediaExporter({
     required OfflineMediaStorage offlineStorage,
@@ -24,12 +29,28 @@ class AndroidPublicMediaExporter implements PublicMediaExporter {
 
   static const String _channelName = 'boycott_sub/public_media_export';
 
+  static const Set<String> _supportedAudioExtensions = <String>{
+    'm4a',
+    'mp4',
+    'aac',
+    'mp3',
+    'flac',
+    'ogg',
+    'opus',
+    'wav',
+    'webm',
+  };
+
   final OfflineMediaStorage _offlineStorage;
   final PlatformCapabilities _capabilities;
   final MethodChannel _channel;
 
   @override
   bool get isSupported => _capabilities.supportsMediaStoreExport;
+
+  @override
+  bool get supportsCustomDestinationPicker =>
+      _capabilities.supportsMediaStoreExport;
 
   @override
   String get targetRelativePath => kPublicMusicExportRelativePath;
@@ -43,59 +64,14 @@ class AndroidPublicMediaExporter implements PublicMediaExporter {
       );
     }
 
-    final audioFile = File(record.audioLocation);
-    if (record.audioLocation.trim().isEmpty || !await audioFile.exists()) {
-      throw NotFoundFailure(
-        message: 'Offline audio file for "${record.title}" was not found.',
-        code: 'OFFLINE_SOURCE_NOT_FOUND',
-        statusCode: 404,
-      );
-    }
-
+    final audioFile = await _requireExistingAudioFile(record);
     final extension = resolveAudioExtension(record);
-    final baseName = sanitizeExportBaseName(
-      record.title.trim().isNotEmpty
-          ? record.title
-          : (record.baseFilename ?? record.providerId),
-      fallback: OfflinePathSanitizer.safeTrackId(record.providerId),
-    );
+    _assertSupportedAudioExtension(extension, record.title);
+    final baseName = _resolveBaseName(record);
     final audioFilename = '$baseName.$extension';
     final audioMimeType = mimeTypeForExtension(extension);
 
-    String? lyricsPath;
-    String? lyricsFilename;
-    bool isTempLyricsFile = false;
-
-    final existingLyricsPath = record.lyricsLocation?.trim();
-    if (existingLyricsPath != null && existingLyricsPath.isNotEmpty) {
-      final candidate = File(existingLyricsPath);
-      if (await candidate.exists()) {
-        final content = await candidate.readAsString();
-        if (content.trim().isNotEmpty) {
-          final isLrc =
-              record.lyricsFormat == OfflineLyricsFormat.lrc ||
-              existingLyricsPath.toLowerCase().endsWith('.lrc');
-          if (isLrc) {
-            lyricsPath = candidate.path;
-            lyricsFilename = '$baseName.lrc';
-          }
-        }
-      }
-    }
-
-    if (lyricsPath == null) {
-      final rawLyrics = await _offlineStorage.readLyrics(record.providerId);
-      if (rawLyrics != null &&
-          rawLyrics.trim().isNotEmpty &&
-          record.lyricsFormat == OfflineLyricsFormat.lrc) {
-        final tempDir = await Directory.systemTemp.createTemp('boycott_lrc_');
-        final tempFile = File('${tempDir.path}/$baseName.lrc');
-        await tempFile.writeAsString(rawLyrics, flush: true);
-        lyricsPath = tempFile.path;
-        lyricsFilename = '$baseName.lrc';
-        isTempLyricsFile = true;
-      }
-    }
+    final preparedLyrics = await _prepareLrcLyrics(record, baseName);
 
     try {
       final raw = await _channel
@@ -109,8 +85,8 @@ class AndroidPublicMediaExporter implements PublicMediaExporter {
             'folderName': kPublicMusicExportFolder,
             'relativePath': kPublicMusicExportRelativePath,
             'existingAudioUri': record.exportedAudioUri,
-            'sourceLyricsPath': lyricsPath,
-            'lyricsFilename': lyricsFilename,
+            'sourceLyricsPath': preparedLyrics.path,
+            'lyricsFilename': preparedLyrics.filename,
             'existingLyricsUri': record.exportedLyricsUri,
             'existingLyricsRelativePath': record.exportedLyricsRelativePath,
           });
@@ -161,15 +137,240 @@ class AndroidPublicMediaExporter implements PublicMediaExporter {
     } on PlatformException catch (error) {
       throw mapPlatformException(error);
     } finally {
-      final tempLyricsPath = isTempLyricsFile ? lyricsPath : null;
-      if (tempLyricsPath != null) {
-        try {
-          final parent = File(tempLyricsPath).parent;
-          if (await parent.exists()) {
-            await parent.delete(recursive: true);
-          }
-        } catch (_) {}
+      await _cleanupTempLyrics(preparedLyrics);
+    }
+  }
+
+  @override
+  Future<PublicMediaExportResult> exportTrackToUserFolder(
+    OfflineTrackRecord record,
+  ) async {
+    if (!supportsCustomDestinationPicker) {
+      throw const ConfigurationFailure(
+        message: 'Choosing an export folder is only supported on Android.',
+        code: 'PUBLIC_EXPORT_UNSUPPORTED',
+      );
+    }
+
+    final audioFile = await _requireExistingAudioFile(record);
+    final extension = resolveAudioExtension(record);
+    _assertSupportedAudioExtension(extension, record.title);
+    final baseName = _resolveBaseName(record);
+    final audioFilename = '$baseName.$extension';
+    final audioMimeType = mimeTypeForExtension(extension);
+
+    final preparedLyrics = await _prepareLrcLyrics(record, baseName);
+
+    try {
+      final raw = await _channel.invokeMapMethod<String, dynamic>(
+        'exportTrackToPickedFolder',
+        <String, dynamic>{
+          'sourceAudioPath': audioFile.path,
+          'audioFilename': audioFilename,
+          'audioMimeType': audioMimeType,
+          'sourceLyricsPath': preparedLyrics.path,
+          'lyricsFilename': preparedLyrics.filename,
+        },
+      );
+
+      if (raw == null || (raw['cancelled'] as bool?) == true) {
+        return PublicMediaExportResult(
+          providerId: record.providerId,
+          audioFilename: audioFilename,
+          audioRelativePath: 'selected folder',
+          audioUri: '',
+          cancelled: true,
+        );
       }
+
+      final audioUri = (raw['audioUri'] as String?) ?? '';
+      final savedAudioFilename =
+          (raw['audioFilename'] as String?) ?? audioFilename;
+      final audioRelativePath =
+          (raw['audioRelativePath'] as String?) ?? 'selected folder';
+      final alreadyExported = (raw['alreadyExported'] as bool?) ?? false;
+      final lyricsExported = (raw['lyricsExported'] as bool?) ?? false;
+      final savedLyricsFilename = raw['lyricsFilename'] as String?;
+      final savedLyricsRelativePath = raw['lyricsRelativePath'] as String?;
+      final lyricsUri = raw['lyricsUri'] as String?;
+      final lyricsWarning = raw['lyricsWarning'] as String?;
+
+      return PublicMediaExportResult(
+        providerId: record.providerId,
+        audioFilename: savedAudioFilename,
+        audioRelativePath: audioRelativePath,
+        audioUri: audioUri,
+        alreadyExported: alreadyExported,
+        lyricsExported: lyricsExported,
+        lyricsFilename: savedLyricsFilename,
+        lyricsRelativePath: savedLyricsRelativePath,
+        lyricsUri: lyricsUri,
+        lyricsWarning: lyricsWarning,
+      );
+    } on PlatformException catch (error) {
+      throw mapPlatformException(error);
+    } finally {
+      await _cleanupTempLyrics(preparedLyrics);
+    }
+  }
+
+  @override
+  Future<PublicMediaExportResult> exportLyricsToUserFolder(
+    OfflineTrackRecord record,
+  ) async {
+    if (!supportsCustomDestinationPicker) {
+      throw const ConfigurationFailure(
+        message: 'Exporting lyrics to a folder is only supported on Android.',
+        code: 'PUBLIC_EXPORT_UNSUPPORTED',
+      );
+    }
+
+    final baseName = _resolveBaseName(record);
+    final preparedLyrics = await _prepareLrcLyrics(record, baseName);
+    if (preparedLyrics.path == null || preparedLyrics.filename == null) {
+      throw NotFoundFailure(
+        message:
+            'No synced .lrc lyrics are available locally for "${record.title}".',
+        code: 'LYRICS_NOT_FOUND',
+        statusCode: 404,
+      );
+    }
+
+    try {
+      final raw = await _channel.invokeMapMethod<String, dynamic>(
+        'exportLyricsToPickedFolder',
+        <String, dynamic>{
+          'sourceLyricsPath': preparedLyrics.path,
+          'lyricsFilename': preparedLyrics.filename,
+        },
+      );
+
+      if (raw == null || (raw['cancelled'] as bool?) == true) {
+        return PublicMediaExportResult(
+          providerId: record.providerId,
+          audioFilename: '',
+          audioRelativePath: 'selected folder',
+          audioUri: '',
+          cancelled: true,
+        );
+      }
+
+      final lyricsExported = (raw['lyricsExported'] as bool?) ?? false;
+      final savedLyricsFilename =
+          (raw['lyricsFilename'] as String?) ?? preparedLyrics.filename;
+      final savedLyricsRelativePath =
+          (raw['lyricsRelativePath'] as String?) ?? 'selected folder';
+      final lyricsUri = raw['lyricsUri'] as String?;
+      final alreadyExported = (raw['alreadyExported'] as bool?) ?? false;
+      final lyricsWarning = raw['lyricsWarning'] as String?;
+
+      return PublicMediaExportResult(
+        providerId: record.providerId,
+        audioFilename: '',
+        audioRelativePath: savedLyricsRelativePath,
+        audioUri: '',
+        alreadyExported: alreadyExported,
+        lyricsExported: lyricsExported,
+        lyricsFilename: savedLyricsFilename,
+        lyricsRelativePath: savedLyricsRelativePath,
+        lyricsUri: lyricsUri,
+        lyricsWarning: lyricsWarning,
+      );
+    } on PlatformException catch (error) {
+      throw mapPlatformException(error);
+    } finally {
+      await _cleanupTempLyrics(preparedLyrics);
+    }
+  }
+
+  Future<File> _requireExistingAudioFile(OfflineTrackRecord record) async {
+    final audioFile = File(record.audioLocation);
+    if (record.audioLocation.trim().isEmpty || !await audioFile.exists()) {
+      throw NotFoundFailure(
+        message: 'Offline audio file for "${record.title}" was not found.',
+        code: 'OFFLINE_SOURCE_NOT_FOUND',
+        statusCode: 404,
+      );
+    }
+    return audioFile;
+  }
+
+  void _assertSupportedAudioExtension(String extension, String title) {
+    if (!_supportedAudioExtensions.contains(extension.toLowerCase())) {
+      throw ValidationFailure(
+        message: 'Unsupported audio format ".$extension" for "$title".',
+        code: 'UNSUPPORTED_FORMAT',
+        statusCode: 400,
+      );
+    }
+  }
+
+  String _resolveBaseName(OfflineTrackRecord record) {
+    return sanitizeExportBaseName(
+      record.title.trim().isNotEmpty
+          ? record.title
+          : (record.baseFilename ?? record.providerId),
+      fallback: OfflinePathSanitizer.safeTrackId(record.providerId),
+    );
+  }
+
+  Future<({String? path, String? filename, bool isTemp})> _prepareLrcLyrics(
+    OfflineTrackRecord record,
+    String baseName,
+  ) async {
+    String? lyricsPath;
+    String? lyricsFilename;
+    bool isTempLyricsFile = false;
+
+    final existingLyricsPath = record.lyricsLocation?.trim();
+    if (existingLyricsPath != null && existingLyricsPath.isNotEmpty) {
+      final candidate = File(existingLyricsPath);
+      if (await candidate.exists()) {
+        final content = await candidate.readAsString();
+        if (content.trim().isNotEmpty) {
+          final isLrc =
+              record.lyricsFormat == OfflineLyricsFormat.lrc ||
+              existingLyricsPath.toLowerCase().endsWith('.lrc');
+          if (isLrc) {
+            lyricsPath = candidate.path;
+            lyricsFilename = '$baseName.lrc';
+          }
+        }
+      }
+    }
+
+    if (lyricsPath == null) {
+      final rawLyrics = await _offlineStorage.readLyrics(record.providerId);
+      if (rawLyrics != null &&
+          rawLyrics.trim().isNotEmpty &&
+          record.lyricsFormat == OfflineLyricsFormat.lrc) {
+        final tempDir = await Directory.systemTemp.createTemp('boycott_lrc_');
+        final tempFile = File('${tempDir.path}/$baseName.lrc');
+        await tempFile.writeAsString(rawLyrics, flush: true);
+        lyricsPath = tempFile.path;
+        lyricsFilename = '$baseName.lrc';
+        isTempLyricsFile = true;
+      }
+    }
+
+    return (
+      path: lyricsPath,
+      filename: lyricsFilename,
+      isTemp: isTempLyricsFile,
+    );
+  }
+
+  Future<void> _cleanupTempLyrics(
+    ({String? path, String? filename, bool isTemp}) prepared,
+  ) async {
+    final tempLyricsPath = prepared.isTemp ? prepared.path : null;
+    if (tempLyricsPath != null) {
+      try {
+        final parent = File(tempLyricsPath).parent;
+        if (await parent.exists()) {
+          await parent.delete(recursive: true);
+        }
+      } catch (_) {}
     }
   }
 
@@ -184,7 +385,7 @@ class AndroidPublicMediaExporter implements PublicMediaExporter {
         lower.contains('enospc') ||
         lower.contains('not enough space')) {
       return StorageFailure(
-        message: 'Insufficient device storage to export to Music/Boycott Sub.',
+        message: 'Insufficient device storage to export this file.',
         code: 'INSUFFICIENT_STORAGE',
         cause: error,
         isInsufficientSpace: true,
@@ -202,11 +403,31 @@ class AndroidPublicMediaExporter implements PublicMediaExporter {
       );
     }
 
-    if (code == 'SOURCE_NOT_FOUND') {
+    if (code == 'SOURCE_NOT_FOUND' || code == 'LYRICS_NOT_FOUND') {
       return NotFoundFailure(
         message: message,
-        code: 'OFFLINE_SOURCE_NOT_FOUND',
+        code: code == 'LYRICS_NOT_FOUND'
+            ? 'LYRICS_NOT_FOUND'
+            : 'OFFLINE_SOURCE_NOT_FOUND',
         statusCode: 404,
+        cause: error,
+      );
+    }
+
+    if (code == 'UNSUPPORTED_FORMAT') {
+      return ValidationFailure(
+        message: message,
+        code: 'UNSUPPORTED_FORMAT',
+        statusCode: 400,
+        cause: error,
+      );
+    }
+
+    if (code == 'EXPORT_BUSY') {
+      return ValidationFailure(
+        message: 'Another export folder picker is already open.',
+        code: 'EXPORT_BUSY',
+        statusCode: 409,
         cause: error,
       );
     }

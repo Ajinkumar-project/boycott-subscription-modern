@@ -352,4 +352,51 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
     expect(sl<AuthCubit>().isClosed, isFalse);
   });
+
+  for (final entry in <String, int>{
+    'crimson (backend default)': 0xFFDC143C,
+    'teal': 0xFF64FFDA,
+    'unknown legacy color': 0xFF123456,
+  }.entries) {
+    testWidgets(
+      'Home sidebar Drawer opens cleanly with ${entry.key} and has unique dropdown items',
+      (WidgetTester tester) async {
+        final settingsBox = Hive.box('settings');
+        await tester.runAsync(() => settingsBox.put('color1', entry.value));
+
+        await tester.pumpWidget(
+          BoycottAppScope(
+            songPipelineService: sl<SongPipelineService>(),
+            child: MyApp(player: sl<AudioPlayer>()),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+
+        final scaffoldState = tester.state<ScaffoldState>(
+          find.byType(Scaffold).first,
+        );
+        scaffoldState.openDrawer();
+        await tester.pump(const Duration(milliseconds: 300));
+
+        expect(tester.takeException(), isNull);
+        expect(find.text('Active Color'), findsOneWidget);
+
+        final colorDropdown = tester.widget<DropdownButton<int>>(
+          find.byType(DropdownButton<int>),
+        );
+        final itemValues = colorDropdown.items!
+            .map((item) => item.value)
+            .toList(growable: false);
+        expect(itemValues.toSet().length, equals(itemValues.length));
+        expect(itemValues, contains(colorDropdown.value));
+        expect(
+          itemValues.where((v) => v == colorDropdown.value).length,
+          equals(1),
+        );
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(milliseconds: 50));
+      },
+    );
+  }
 }

@@ -29,6 +29,7 @@ import 'package:boycott_subscription/features/recommendations/cubit/recommendati
 import 'package:boycott_subscription/features/recommendations/cubit/recommendations_state.dart';
 import 'package:boycott_subscription/features/recommendations/models/recommendation_models.dart';
 import 'package:boycott_subscription/features/search/cubit/search_cubit.dart';
+import 'package:boycott_subscription/features/settings/models/accent_color_mapper.dart';
 import 'package:boycott_subscription/Ui/login_page.dart';
 import 'package:boycott_subscription/Ui/register_page.dart';
 import 'package:boycott_subscription/main.dart';
@@ -733,69 +734,46 @@ class _HomeState extends State<Home> {
                           ),
                           trailing: SizedBox(
                             width: 150,
-                            child: DropdownButton<int>(
-                              isExpanded: true,
-                              dropdownColor: isdark
-                                  ? Colors.black
-                                  : Colors.purple[50],
-                              underline: Container(
-                                height: 0,
-                                color: Color(activeColor),
-                              ),
-                              value: activeColor,
-                              items: [
-                                DropdownMenuItem(
-                                  value: Colors.pinkAccent.toARGB32(),
-                                  child: Text(
-                                    "PinkAccent",
-                                    style: TextStyle(color: Colors.pinkAccent),
+                            child: Builder(
+                              builder: (context) {
+                                final colorOptions =
+                                    AccentColorMapper.uniqueArgbOptions;
+                                final safeActiveColor =
+                                    AccentColorMapper.resolveSafeArgb(
+                                      activeColor,
+                                    );
+                                return DropdownButton<int>(
+                                  isExpanded: true,
+                                  dropdownColor: isdark
+                                      ? Colors.black
+                                      : Colors.purple[50],
+                                  underline: Container(
+                                    height: 0,
+                                    color: Color(activeColor),
                                   ),
-                                ),
-                                DropdownMenuItem(
-                                  value: Colors.redAccent.toARGB32(),
-                                  child: Text(
-                                    "RedAccent",
-                                    style: TextStyle(color: Colors.redAccent),
-                                  ),
-                                ),
-                                DropdownMenuItem(
-                                  value: Colors.indigoAccent.toARGB32(),
-                                  child: Text(
-                                    "indigoAccent",
-                                    style: TextStyle(
-                                      color: Colors.indigoAccent,
-                                    ),
-                                  ),
-                                ),
-                                DropdownMenuItem(
-                                  value: Colors.deepPurpleAccent.toARGB32(),
-                                  child: Text(
-                                    "deepPurpleAccent",
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: Colors.deepPurpleAccent,
-                                    ),
-                                  ),
-                                ),
-                                DropdownMenuItem(
-                                  value: Colors.cyanAccent.toARGB32(),
-                                  child: Text(
-                                    "cyanAccent",
-                                    style: TextStyle(color: Colors.cyanAccent),
-                                  ),
-                                ),
-                                DropdownMenuItem(
-                                  value: Colors.greenAccent.shade400.toARGB32(),
-                                  child: Text(
-                                    "greenAccent",
-                                    style: TextStyle(
-                                      color: Colors.greenAccent.shade400,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                              onChanged: (n) {
-                                context.read<ActiveColor>().activeColor(n!);
+                                  value: safeActiveColor,
+                                  items: colorOptions
+                                      .map(
+                                        (option) => DropdownMenuItem<int>(
+                                          value: option.argb,
+                                          child: Text(
+                                            option.label,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              color: Color(option.argb),
+                                            ),
+                                          ),
+                                        ),
+                                      )
+                                      .toList(growable: false),
+                                  onChanged: (n) {
+                                    if (n != null) {
+                                      context.read<ActiveColor>().activeColor(
+                                        n,
+                                      );
+                                    }
+                                  },
+                                );
                               },
                             ),
                           ),
