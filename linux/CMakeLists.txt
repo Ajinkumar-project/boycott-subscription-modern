@@ -70,6 +70,11 @@ set_target_properties(${BINARY_NAME}
 )
 
 
+# Avoid configure-time download/build of static mimalloc tarball from GitHub
+# (media_kit_libs_linux enables MIMALLOC_USE_STATIC_LIBS by default).
+set(MIMALLOC_USE_STATIC_LIBS OFF CACHE BOOL
+  "Whether to prefer linking to mimalloc statically" FORCE)
+
 # Generated plugin build rules, which manage building the plugins and adding
 # them to the application.
 include(flutter/generated_plugins.cmake)

@@ -1,8 +1,10 @@
 import 'package:audio_service/audio_service.dart';
 import 'package:boycott_subscription/core/platform/platform_capabilities.dart';
 import 'package:boycott_subscription/features/playback/services/boycott_media_audio_handler.dart';
+import 'package:boycott_subscription/features/playback/services/desktop_audio_backend.dart';
 import 'package:boycott_subscription/features/playback/services/playback_media_bridge.dart';
 import 'package:flutter_taglib/flutter_taglib.dart';
+import 'package:just_audio_media_kit/just_audio_media_kit.dart';
 import 'package:media_store_plus/media_store_plus.dart';
 
 /// App-owned Android media playback notification channel configuration.
@@ -16,6 +18,23 @@ bool _mediaStoreInitialized = false;
 bool _backgroundAudioInitialized = false;
 BoycottMediaAudioHandler? _mediaAudioHandler;
 
+final DesktopAudioBackendCoordinator _desktopAudioBackend =
+    DesktopAudioBackendCoordinator(registerBackend: _registerJustAudioMediaKit);
+
+void _registerJustAudioMediaKit({required bool linux, required bool windows}) {
+  JustAudioMediaKit.title = 'Boycott Sub';
+  JustAudioMediaKit.ensureInitialized(
+    linux: linux,
+    windows: windows,
+    android: false,
+    iOS: false,
+    macOS: false,
+  );
+}
+
+/// Exposes the native desktop audio backend coordinator for diagnostics.
+DesktopAudioBackendCoordinator get desktopAudioBackend => _desktopAudioBackend;
+
 /// Returns the active native media session bridge once initialized, or a no-op
 /// bridge before initialization / on unsupported desktop targets.
 PlaybackMediaBridge get activeMediaBridge =>
@@ -24,6 +43,9 @@ PlaybackMediaBridge get activeMediaBridge =>
 Future<void> initializeNativePlatformServices(
   PlatformCapabilities capabilities,
 ) async {
+  // Register native desktop playback backend before DI constructs AudioPlayer.
+  _desktopAudioBackend.ensureInitialized(capabilities);
+
   if (capabilities.supportsMetadataGodTagging) {
     // Probes availability of the bundled native TagLib library at startup.
     TagLibFile.isSupported;
