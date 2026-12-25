@@ -181,7 +181,10 @@ jobs:
         run: flutter pub get
 
       - name: Build Web
-        run: flutter build web
+        run: |
+          flutter build web \
+            --dart-define=APP_ENV=production \
+            --dart-define=API_BASE_URL=https://boycottsub-api.onrender.com
 
   build_windows:
     name: Build Windows (Windows)
@@ -206,7 +209,7 @@ jobs:
         run: flutter pub get
 
       - name: Build Windows
-        run: flutter build windows
+        run: flutter build windows --dart-define=APP_ENV=production --dart-define=API_BASE_URL=https://boycottsub-api.onrender.com
 
   build_linux:
     name: Build Linux (Ubuntu)
@@ -236,7 +239,10 @@ jobs:
         run: flutter pub get
 
       - name: Build Linux
-        run: flutter build linux
+        run: |
+          flutter build linux \
+            --dart-define=APP_ENV=production \
+            --dart-define=API_BASE_URL=https://boycottsub-api.onrender.com
 
   build_macos:
     name: Build macOS (macOS)
@@ -261,7 +267,10 @@ jobs:
         run: flutter pub get
 
       - name: Build macOS
-        run: flutter build macos
+        run: |
+          flutter build macos \
+            --dart-define=APP_ENV=production \
+            --dart-define=API_BASE_URL=https://boycottsub-api.onrender.com
 
   build_ios:
     name: Build iOS No-Codesign (macOS)
@@ -286,4 +295,7 @@ jobs:
         run: flutter pub get
 
       - name: Build iOS (no-codesign)
-        run: flutter build ios --no-codesign
+        run: |
+          flutter build ios --no-codesign \
+            --dart-define=APP_ENV=production \
+            --dart-define=API_BASE_URL=https://boycottsub-api.onrender.com
