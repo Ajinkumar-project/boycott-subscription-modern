@@ -140,53 +140,69 @@ class Miniplayer extends StatelessWidget {
             height: 60,
             child: Row(
               children: [
-                ClipRRect(
-                  borderRadius: BorderRadiusGeometry.circular(8),
-                  child: artworkUrl.trim().isNotEmpty
-                      ? Image.network(
-                          artworkUrl,
-                          height: 60,
-                          width: 60,
-                          fit: BoxFit.cover,
-                          errorBuilder: (context, error, stackTrace) =>
-                              _artworkPlaceholder(),
-                        )
-                      : _artworkPlaceholder(),
-                ),
                 Expanded(
-                  child: SizedBox(
-                    height: 60,
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                  child: Semantics(
+                    button: true,
+                    excludeSemantics: true,
+                    label: artist.trim().isNotEmpty
+                        ? 'Open player for $title by $artist'
+                        : 'Open player for $title',
+                    child: Row(
                       children: [
-                        Padding(
-                          padding: const EdgeInsets.only(left: 10, right: 4),
-                          child: Text(
-                            title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: color,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 16,
-                            ),
-                          ),
+                        ClipRRect(
+                          borderRadius: BorderRadiusGeometry.circular(8),
+                          child: artworkUrl.trim().isNotEmpty
+                              ? Image.network(
+                                  artworkUrl,
+                                  height: 60,
+                                  width: 60,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (context, error, stackTrace) =>
+                                      _artworkPlaceholder(),
+                                )
+                              : _artworkPlaceholder(),
                         ),
-                        Padding(
-                          padding: const EdgeInsets.only(
-                            top: 2,
-                            left: 10,
-                            right: 4,
-                          ),
-                          child: Text(
-                            isBuffering ? 'Loading...' : artist,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: color,
-                              fontWeight: FontWeight.w500,
-                              fontSize: 13,
+                        Expanded(
+                          child: SizedBox(
+                            height: 60,
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Padding(
+                                  padding: const EdgeInsets.only(
+                                    left: 10,
+                                    right: 4,
+                                  ),
+                                  child: Text(
+                                    title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: color,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 16,
+                                    ),
+                                  ),
+                                ),
+                                Padding(
+                                  padding: const EdgeInsets.only(
+                                    top: 2,
+                                    left: 10,
+                                    right: 4,
+                                  ),
+                                  child: Text(
+                                    isBuffering ? 'Loading...' : artist,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: color,
+                                      fontWeight: FontWeight.w500,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ),
@@ -228,10 +244,12 @@ class Miniplayer extends StatelessWidget {
   }
 
   Widget _artworkPlaceholder() {
-    return SizedBox(
-      height: 60,
-      width: 60,
-      child: Icon(Icons.music_note_rounded, color: color),
+    return ExcludeSemantics(
+      child: SizedBox(
+        height: 60,
+        width: 60,
+        child: Icon(Icons.music_note_rounded, color: color),
+      ),
     );
   }
 

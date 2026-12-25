@@ -70,6 +70,7 @@ class Search extends SearchDelegate<void> {
   List<Widget>? buildActions(BuildContext context) {
     return [
       IconButton(
+        tooltip: 'Clear search',
         onPressed: () {
           query = '';
           _lastDispatchedQuery = '';
@@ -106,6 +107,7 @@ class Search extends SearchDelegate<void> {
   @override
   Widget? buildLeading(BuildContext context) {
     return IconButton(
+      tooltip: 'Back',
       onPressed: () {
         close(context, null);
       },
@@ -225,6 +227,7 @@ class Search extends SearchDelegate<void> {
                   leading: Icon(Icons.history, color: color),
                   title: Text(term, style: TextStyle(color: color)),
                   trailing: IconButton(
+                    tooltip: 'Remove $term from recent searches',
                     icon: Icon(Icons.close, color: color),
                     onPressed: () => cubit.removeRecentSearch(term),
                   ),

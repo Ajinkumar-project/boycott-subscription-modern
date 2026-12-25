@@ -236,6 +236,7 @@ class _FulllyxState extends State<Fulllyx> {
               child: Row(
                 children: [
                   IconButton(
+                    tooltip: 'Back',
                     onPressed: () {
                       Navigator.pop(context);
                     },
@@ -325,32 +326,37 @@ class _FulllyxState extends State<Fulllyx> {
                     itemCount: widget.lyrics.length,
                     itemBuilder: (context, index) {
                       final isActive = isSynced && index == _activeIndex;
-                      return GestureDetector(
-                        onTap: isSynced
-                            ? () => onSeek(widget.lyrics[index].timestamp)
-                            : null,
-                        child: SizedBox(
-                          height: _lineHeight,
-                          child: Container(
-                            margin: const EdgeInsets.all(10),
-                            child: Center(
-                              child: AnimatedDefaultTextStyle(
-                                curve: Curves.fastOutSlowIn,
-                                duration: const Duration(milliseconds: 500),
-                                style: TextStyle(
-                                  fontSize: 25,
-                                  color: isActive || !isSynced
-                                      ? widget.activeColor
-                                      : Colors.grey.shade500,
-                                  fontWeight: isActive
-                                      ? FontWeight.bold
-                                      : FontWeight.normal,
-                                ),
-                                child: Text(
-                                  widget.lyrics[index].text,
-                                  textAlign: TextAlign.center,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
+                      return Semantics(
+                        button: isSynced,
+                        selected: isActive,
+                        hint: isSynced ? 'Seek to this lyric line' : null,
+                        child: GestureDetector(
+                          onTap: isSynced
+                              ? () => onSeek(widget.lyrics[index].timestamp)
+                              : null,
+                          child: SizedBox(
+                            height: _lineHeight,
+                            child: Container(
+                              margin: const EdgeInsets.all(10),
+                              child: Center(
+                                child: AnimatedDefaultTextStyle(
+                                  curve: Curves.fastOutSlowIn,
+                                  duration: const Duration(milliseconds: 500),
+                                  style: TextStyle(
+                                    fontSize: 25,
+                                    color: isActive || !isSynced
+                                        ? widget.activeColor
+                                        : Colors.grey.shade500,
+                                    fontWeight: isActive
+                                        ? FontWeight.bold
+                                        : FontWeight.normal,
+                                  ),
+                                  child: Text(
+                                    widget.lyrics[index].text,
+                                    textAlign: TextAlign.center,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
                                 ),
                               ),
                             ),
@@ -376,17 +382,22 @@ class _FulllyxState extends State<Fulllyx> {
                         ),
                       ),
                       Expanded(
-                        child: Slider(
-                          thumbColor: Colors.transparent,
-                          inactiveColor: isdark ? Colors.white38 : null,
-                          activeColor: widget.activeColor,
-                          min: 0,
-                          max: maxSeconds,
-                          value: sliderValue,
-                          onChanged: duration > Duration.zero
-                              ? (value) =>
-                                    onSeek(Duration(seconds: value.toInt()))
-                              : null,
+                        child: Semantics(
+                          label: 'Seek position',
+                          child: Slider(
+                            thumbColor: Colors.transparent,
+                            inactiveColor: isdark ? Colors.white38 : null,
+                            activeColor: widget.activeColor,
+                            min: 0,
+                            max: maxSeconds,
+                            value: sliderValue,
+                            semanticFormatterCallback: (value) =>
+                                formatTime(Duration(seconds: value.round())),
+                            onChanged: duration > Duration.zero
+                                ? (value) =>
+                                      onSeek(Duration(seconds: value.toInt()))
+                                : null,
+                          ),
                         ),
                       ),
                       Text(
@@ -405,12 +416,14 @@ class _FulllyxState extends State<Fulllyx> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         IconButton(
+                          tooltip: 'Previous',
                           onPressed: onPrevious,
                           icon: const Icon(Icons.skip_previous_rounded),
                           iconSize: 50,
                           color: widget.activeColor,
                         ),
                         IconButton(
+                          tooltip: isPlaying ? 'Pause' : 'Play',
                           onPressed: onTogglePlayPause,
                           icon: Icon(
                             isPlaying ? Icons.pause : Icons.play_arrow_rounded,
@@ -419,6 +432,7 @@ class _FulllyxState extends State<Fulllyx> {
                           color: widget.activeColor,
                         ),
                         IconButton(
+                          tooltip: 'Next',
                           onPressed: onNext,
                           icon: const Icon(Icons.skip_next_rounded),
                           iconSize: 50,
@@ -437,11 +451,13 @@ class _FulllyxState extends State<Fulllyx> {
   }
 
   Widget _artworkPlaceholder() {
-    return Container(
-      height: 100,
-      width: 100,
-      color: Colors.black12,
-      child: Icon(Icons.music_note_rounded, color: widget.activeColor),
+    return ExcludeSemantics(
+      child: Container(
+        height: 100,
+        width: 100,
+        color: Colors.black12,
+        child: Icon(Icons.music_note_rounded, color: widget.activeColor),
+      ),
     );
   }
 }

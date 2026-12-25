@@ -9,6 +9,7 @@ import 'package:boycott_subscription/features/playback/bloc/player_event.dart';
 import 'package:boycott_subscription/features/playback/bloc/player_state.dart';
 import 'package:boycott_subscription/features/playback/models/queue_item.dart';
 import 'package:boycott_subscription/features/playback/services/audio_playback_driver.dart';
+import 'package:boycott_subscription/features/playback/services/audio_session_coordinator.dart';
 import 'package:boycott_subscription/features/playback/services/boycott_audio_handler.dart';
 import 'package:boycott_subscription/features/playback/services/playback_media_bridge.dart';
 import 'package:boycott_subscription/features/playback/services/playback_queue_storage.dart';
@@ -43,6 +44,19 @@ final class _DriverErrorReceived extends PlayerEvent {
   final DriverPlaybackError error;
 }
 
+final class _AudioInterruptionPauseRequested extends PlayerEvent {
+  const _AudioInterruptionPauseRequested();
+}
+
+final class _AudioInterruptionResumeRequested extends PlayerEvent {
+  const _AudioInterruptionResumeRequested();
+}
+
+final class _AudioDuckVolumeRequested extends PlayerEvent {
+  const _AudioDuckVolumeRequested(this.targetVolume);
+  final double targetVolume;
+}
+
 /// Centralized cross-platform playback engine state manager.
 ///
 /// Coordinates queue mutations, local-first + signed `?st=` source resolution,
@@ -56,6 +70,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     PlaybackQueueStorage? queueStorage,
     LyricsCubit? lyricsCubit,
     PlaybackMediaBridge? mediaBridge,
+    AudioSessionCoordinator? audioSessionCoordinator,
     this.maxTicketRefreshAttempts = 1,
     Duration proactiveTicketRefreshMargin = const Duration(seconds: 30),
     PlaybackQuality initialQuality = PlaybackQuality.auto,
@@ -69,6 +84,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
        _queueStorage = queueStorage,
        _lyricsCubit = lyricsCubit,
        _mediaBridge = mediaBridge ?? const NoOpPlaybackMediaBridge(),
+       _audioSessionCoordinator = audioSessionCoordinator,
        _proactiveTicketRefreshMargin = proactiveTicketRefreshMargin,
        _preloadNextTrackEnabled = initialPreloadNextTrack,
        _random = random ?? Random(),
@@ -107,9 +123,13 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     on<_DriverDurationReceived>(_onDriverDurationReceived);
     on<_DriverBufferedPositionReceived>(_onDriverBufferedPositionReceived);
     on<_DriverErrorReceived>(_onDriverErrorReceived);
+    on<_AudioInterruptionPauseRequested>(_onAudioInterruptionPauseRequested);
+    on<_AudioInterruptionResumeRequested>(_onAudioInterruptionResumeRequested);
+    on<_AudioDuckVolumeRequested>(_onAudioDuckVolumeRequested);
 
     _bindDriverStreams();
     _bindMediaBridge();
+    _bindAudioSession();
   }
 
   final BoycottAudioHandler _audioHandler;
@@ -118,6 +138,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
   final PlaybackQueueStorage? _queueStorage;
   final LyricsCubit? _lyricsCubit;
   final PlaybackMediaBridge _mediaBridge;
+  final AudioSessionCoordinator? _audioSessionCoordinator;
   final int maxTicketRefreshAttempts;
   final Duration _proactiveTicketRefreshMargin;
   final Random _random;
@@ -166,6 +187,31 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
       ),
     );
     _mediaBridge.syncState(state);
+  }
+
+  void _bindAudioSession() {
+    final coordinator = _audioSessionCoordinator;
+    if (coordinator == null) return;
+    unawaited(
+      coordinator.initialize(
+        isPlaybackActive: () =>
+            state.isPlaying ||
+            state.status == PlaybackStatus.loading ||
+            state.status == PlaybackStatus.buffering ||
+            state.isResolvingSource ||
+            _audioHandler.playing,
+        getCurrentVolume: () => state.volume,
+        onPauseRequested: () {
+          if (!isClosed) add(const _AudioInterruptionPauseRequested());
+        },
+        onResumeRequested: () {
+          if (!isClosed) add(const _AudioInterruptionResumeRequested());
+        },
+        onDuckVolumeChanged: (targetVolume) {
+          if (!isClosed) add(_AudioDuckVolumeRequested(targetVolume));
+        },
+      ),
+    );
   }
 
   @override
@@ -600,6 +646,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
   }
 
   Future<void> _clearQueueInternal(Emitter<PlayerState> emit) async {
+    _audioSessionCoordinator?.notifyUserPlaybackIntentChanged();
     _cancelResolution();
     _loadEpoch++;
     _consecutive401RecoveryCount = 0;
@@ -633,6 +680,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     PlayRequested event,
     Emitter<PlayerState> emit,
   ) async {
+    _audioSessionCoordinator?.notifyUserPlaybackIntentChanged();
     final track = state.currentTrack;
     final idx = state.currentIndex;
     if (track == null || idx == null) {
@@ -703,6 +751,11 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     PauseRequested event,
     Emitter<PlayerState> emit,
   ) async {
+    _audioSessionCoordinator?.notifyUserPlaybackIntentChanged();
+    await _pausePlaybackInternal(emit);
+  }
+
+  Future<void> _pausePlaybackInternal(Emitter<PlayerState> emit) async {
     if (state.currentTrack == null) {
       return;
     }
@@ -742,6 +795,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     StopRequested event,
     Emitter<PlayerState> emit,
   ) async {
+    _audioSessionCoordinator?.notifyUserPlaybackIntentChanged();
     _cancelResolution();
     await _telemetryService.onPaused(state.position);
     _telemetryService.resetSession();
@@ -940,9 +994,54 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     VolumeChanged event,
     Emitter<PlayerState> emit,
   ) async {
+    _audioSessionCoordinator?.notifyUserVolumeChanged();
     final clamped = event.volume.clamp(0.0, 1.0);
     await _audioHandler.setVolume(clamped);
     emit(state.copyWith(volume: clamped));
+  }
+
+  Future<void> _onAudioInterruptionPauseRequested(
+    _AudioInterruptionPauseRequested event,
+    Emitter<PlayerState> emit,
+  ) async {
+    if (state.currentTrack == null) {
+      return;
+    }
+    final isActive =
+        state.isPlaying ||
+        state.status == PlaybackStatus.loading ||
+        state.status == PlaybackStatus.buffering ||
+        state.isResolvingSource ||
+        _audioHandler.playing;
+    if (!isActive) {
+      return;
+    }
+    await _pausePlaybackInternal(emit);
+  }
+
+  Future<void> _onAudioInterruptionResumeRequested(
+    _AudioInterruptionResumeRequested event,
+    Emitter<PlayerState> emit,
+  ) async {
+    if (state.currentTrack == null ||
+        state.currentIndex == null ||
+        state.status != PlaybackStatus.paused ||
+        state.isResolvingSource) {
+      return;
+    }
+    await _onPlayRequested(const PlayRequested(), emit);
+  }
+
+  Future<void> _onAudioDuckVolumeRequested(
+    _AudioDuckVolumeRequested event,
+    Emitter<PlayerState> emit,
+  ) async {
+    final target = event.targetVolume.clamp(0.0, 1.0);
+    try {
+      await _audioHandler.setVolume(target);
+    } catch (_) {
+      // Transient ducking must never disrupt playback state.
+    }
   }
 
   Future<void> _onQualityChanged(
@@ -1281,6 +1380,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     _resolveCancelToken = cancelToken;
 
     if (!isTicketRecovery) {
+      _audioSessionCoordinator?.notifyUserPlaybackIntentChanged();
       _consecutive401RecoveryCount = 0;
       _recoveryAnchorPosition = null;
     }
@@ -1658,6 +1758,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
   Future<void> close() async {
     _cancelResolution();
     _mediaBridge.unbindCallbacks();
+    await _audioSessionCoordinator?.dispose();
     for (final sub in _subscriptions) {
       await sub.cancel();
     }

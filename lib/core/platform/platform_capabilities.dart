@@ -80,6 +80,11 @@ class PlatformCapabilities {
   /// Crossfade capability (unavailable in single-player `just_audio` 0.10.5).
   bool get supportsCrossfade => false;
 
+  /// OS audio-session focus/interruption coordination (`audio_session`) is
+  /// supported on Android, iOS, and macOS.
+  bool get supportsAudioSession =>
+      isMobile || targetPlatform == AppTargetPlatform.macos;
+
   /// Windows and Linux require a desktop media backend (`just_audio_media_kit`)
   /// for `just_audio` playback in later phases.
   bool get requiresDesktopAudioBackend =>

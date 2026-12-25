@@ -287,6 +287,7 @@ class _PlayerPageState extends State<PlayerPage> {
                   if (recommendationsCubit != null &&
                       authCubit?.state is AuthAuthenticated)
                     PopupMenuButton<String>(
+                      tooltip: 'Track feedback options',
                       icon: Icon(Icons.more_vert, color: Color(activeColor)),
                       onSelected: (action) {
                         final activeSong = _resolveActiveNormalizedSong(
@@ -527,20 +528,24 @@ class _PlayerPageState extends State<PlayerPage> {
   }) {
     return SizedBox(
       height: 100,
-      child: GestureDetector(
-        onTap: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (context) =>
-                  LyricPage(color: Color(activeColor), player: widget.player),
-            ),
-          );
-        },
-        child: CenterLyricsView(
-          color: Color(activeColor),
-          lyrics: lyrics,
-          position: position,
+      child: Semantics(
+        button: true,
+        label: 'Open full lyrics',
+        child: GestureDetector(
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) =>
+                    LyricPage(color: Color(activeColor), player: widget.player),
+              ),
+            );
+          },
+          child: CenterLyricsView(
+            color: Color(activeColor),
+            lyrics: lyrics,
+            position: position,
+          ),
         ),
       ),
     );
@@ -707,17 +712,22 @@ class _PlayerPageState extends State<PlayerPage> {
                         ),
                       ),
                       Expanded(
-                        child: Slider(
-                          thumbColor: Colors.transparent,
-                          inactiveColor: isdark ? Colors.white38 : null,
-                          activeColor: Color(activeColor),
-                          min: 0,
-                          max: maxSeconds,
-                          value: sliderValue,
-                          onChanged: duration > Duration.zero
-                              ? (value) =>
-                                    onSeek(Duration(seconds: value.toInt()))
-                              : null,
+                        child: Semantics(
+                          label: 'Seek position',
+                          child: Slider(
+                            thumbColor: Colors.transparent,
+                            inactiveColor: isdark ? Colors.white38 : null,
+                            activeColor: Color(activeColor),
+                            min: 0,
+                            max: maxSeconds,
+                            value: sliderValue,
+                            semanticFormatterCallback: (value) =>
+                                _formatTime(Duration(seconds: value.round())),
+                            onChanged: duration > Duration.zero
+                                ? (value) =>
+                                      onSeek(Duration(seconds: value.toInt()))
+                                : null,
+                          ),
                         ),
                       ),
                       Text(
@@ -753,6 +763,9 @@ class _PlayerPageState extends State<PlayerPage> {
                                 providerId,
                               );
                               return IconButton(
+                                tooltip: isFav
+                                    ? 'Remove from Favorites'
+                                    : 'Add to Favorites',
                                 onPressed: () {
                                   final targetSong =
                                       queueTrack?.song ??
@@ -769,6 +782,9 @@ class _PlayerPageState extends State<PlayerPage> {
                           );
                         }
                         return IconButton(
+                          tooltip: stat
+                              ? 'Remove from Favorites'
+                              : 'Add to Favorites',
                           onPressed: () {
                             if (stat) {
                               removeFromFavorite(providerId);
@@ -790,6 +806,7 @@ class _PlayerPageState extends State<PlayerPage> {
                         children: [
                           buildFavoriteButton(),
                           IconButton(
+                            tooltip: 'Previous',
                             onPressed: onPrevious,
                             icon: const Icon(Icons.skip_previous_rounded),
                             iconSize: 50,
@@ -818,6 +835,7 @@ class _PlayerPageState extends State<PlayerPage> {
                             color: Color(activeColor),
                           ),
                           IconButton(
+                            tooltip: 'Next',
                             onPressed: onNext,
                             icon: const Icon(Icons.skip_next_rounded),
                             iconSize: 50,
@@ -955,19 +973,26 @@ class _PlayerPageState extends State<PlayerPage> {
                                 builder: (context, state) {
                                   switch (state.status) {
                                     case DownloadState.downloaded:
-                                      return Icon(
-                                        Icons.download_done_rounded,
-                                        size: 30,
-                                        color: Color(activeColor),
+                                      return Semantics(
+                                        label: 'Saved offline',
+                                        child: Icon(
+                                          Icons.download_done_rounded,
+                                          size: 30,
+                                          color: Color(activeColor),
+                                        ),
                                       );
                                     case DownloadState.downloading:
-                                      return const SizedBox(
-                                        width: 20,
-                                        height: 20,
-                                        child: CircularProgressIndicator(),
+                                      return Semantics(
+                                        label: 'Downloading track',
+                                        child: const SizedBox(
+                                          width: 20,
+                                          height: 20,
+                                          child: CircularProgressIndicator(),
+                                        ),
                                       );
                                     case DownloadState.failed:
                                       return IconButton(
+                                        tooltip: 'Retry Download',
                                         onPressed: triggerDownload,
                                         icon: const Icon(Icons.refresh_rounded),
                                         iconSize: 30,
@@ -975,6 +1000,7 @@ class _PlayerPageState extends State<PlayerPage> {
                                       );
                                     case DownloadState.notDownloaded:
                                       return IconButton(
+                                        tooltip: 'Download Offline',
                                         onPressed: triggerDownload,
                                         icon: const Icon(Icons.download),
                                         iconSize: 30,
@@ -1052,15 +1078,20 @@ class _PlayerPageState extends State<PlayerPage> {
                                 iconSize: 22,
                               ),
                               Expanded(
-                                child: Slider(
-                                  min: 0.0,
-                                  max: 1.0,
-                                  value: volume.clamp(0.0, 1.0),
-                                  activeColor: Color(activeColor),
-                                  inactiveColor: isdark
-                                      ? Colors.white24
-                                      : Colors.black12,
-                                  onChanged: onVolumeChanged,
+                                child: Semantics(
+                                  label: 'Volume',
+                                  child: Slider(
+                                    min: 0.0,
+                                    max: 1.0,
+                                    value: volume.clamp(0.0, 1.0),
+                                    activeColor: Color(activeColor),
+                                    inactiveColor: isdark
+                                        ? Colors.white24
+                                        : Colors.black12,
+                                    semanticFormatterCallback: (val) =>
+                                        '${(val * 100).round()}%',
+                                    onChanged: onVolumeChanged,
+                                  ),
                                 ),
                               ),
                             ],
@@ -1078,14 +1109,16 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   Widget _artworkPlaceholder(int activeColor) {
-    return Container(
-      height: 350,
-      width: 350,
-      color: Colors.black12,
-      child: Icon(
-        Icons.music_note_rounded,
-        size: 96,
-        color: Color(activeColor),
+    return ExcludeSemantics(
+      child: Container(
+        height: 350,
+        width: 350,
+        color: Colors.black12,
+        child: Icon(
+          Icons.music_note_rounded,
+          size: 96,
+          color: Color(activeColor),
+        ),
       ),
     );
   }
@@ -1141,37 +1174,39 @@ class _PlaybackVisualizerBarsState extends State<_PlaybackVisualizerBars>
   @override
   Widget build(BuildContext context) {
     const baseHeights = <double>[6, 14, 20, 10, 18, 8, 16, 12];
-    return Padding(
-      padding: const EdgeInsets.only(top: 8, bottom: 4),
-      child: SizedBox(
-        height: 22,
-        child: AnimatedBuilder(
-          animation: _controller,
-          builder: (context, _) {
-            final t = widget.isPlaying ? _controller.value : 0.0;
-            return Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: List<Widget>.generate(baseHeights.length, (i) {
-                final phase = ((i % 3) + 1) / 3.0;
-                final wave = widget.isPlaying
-                    ? (0.45 + 0.55 * ((t + phase) % 1.0))
-                    : 0.35;
-                final barHeight = (baseHeights[i] * wave).clamp(4.0, 22.0);
-                return Container(
-                  width: 4,
-                  height: barHeight,
-                  margin: const EdgeInsets.symmetric(horizontal: 2.5),
-                  decoration: BoxDecoration(
-                    color: widget.color.withValues(
-                      alpha: widget.isPlaying ? 0.85 : 0.4,
+    return ExcludeSemantics(
+      child: Padding(
+        padding: const EdgeInsets.only(top: 8, bottom: 4),
+        child: SizedBox(
+          height: 22,
+          child: AnimatedBuilder(
+            animation: _controller,
+            builder: (context, _) {
+              final t = widget.isPlaying ? _controller.value : 0.0;
+              return Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: List<Widget>.generate(baseHeights.length, (i) {
+                  final phase = ((i % 3) + 1) / 3.0;
+                  final wave = widget.isPlaying
+                      ? (0.45 + 0.55 * ((t + phase) % 1.0))
+                      : 0.35;
+                  final barHeight = (baseHeights[i] * wave).clamp(4.0, 22.0);
+                  return Container(
+                    width: 4,
+                    height: barHeight,
+                    margin: const EdgeInsets.symmetric(horizontal: 2.5),
+                    decoration: BoxDecoration(
+                      color: widget.color.withValues(
+                        alpha: widget.isPlaying ? 0.85 : 0.4,
+                      ),
+                      borderRadius: BorderRadius.circular(2),
                     ),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                );
-              }),
-            );
-          },
+                  );
+                }),
+              );
+            },
+          ),
         ),
       ),
     );

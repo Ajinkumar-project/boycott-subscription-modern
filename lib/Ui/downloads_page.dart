@@ -661,6 +661,8 @@ class _DownloadsPageState extends State<DownloadsPage> {
                                               ),
                                             )
                                           : PopupMenuButton<String>(
+                                              tooltip:
+                                                  'More options for ${_unescape.convert(record.title)}',
                                               onSelected: (action) {
                                                 if (action == 'play') {
                                                   _openPlayerForTrack(

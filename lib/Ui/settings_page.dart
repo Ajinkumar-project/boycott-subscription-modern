@@ -152,6 +152,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                 ),
                 leading: IconButton(
+                  tooltip: 'Back',
                   icon: Icon(Icons.arrow_back, color: color),
                   onPressed: () => Navigator.maybePop(context),
                 ),
@@ -894,21 +895,25 @@ class _SettingsPageState extends State<SettingsPage> {
                       '0: Familiar Favorites  •  50: Balanced  •  100: Adventurous',
                       style: TextStyle(color: subtextColor, fontSize: 12),
                     ),
-                    Slider(
-                      value: discoveryBalance.toDouble().clamp(0.0, 100.0),
-                      min: 0,
-                      max: 100,
-                      divisions: 10,
-                      activeColor: color,
-                      onChanged: (newVal) {
-                        cubit.updatePreferences(
-                          UpdatePreferencesRequest(
-                            settingsData: SettingsData(
-                              discoveryBalance: newVal.toInt(),
+                    Semantics(
+                      label: 'Discovery balance',
+                      child: Slider(
+                        value: discoveryBalance.toDouble().clamp(0.0, 100.0),
+                        min: 0,
+                        max: 100,
+                        divisions: 10,
+                        activeColor: color,
+                        semanticFormatterCallback: (val) => '${val.round()}%',
+                        onChanged: (newVal) {
+                          cubit.updatePreferences(
+                            UpdatePreferencesRequest(
+                              settingsData: SettingsData(
+                                discoveryBalance: newVal.toInt(),
+                              ),
                             ),
-                          ),
-                        );
-                      },
+                          );
+                        },
+                      ),
                     ),
                   ],
                 ),
@@ -948,34 +953,43 @@ class _SettingsPageState extends State<SettingsPage> {
                         ),
                       ],
                     ),
-                    Slider(
-                      key: const ValueKey<String>(
-                        'settings_default_volume_slider',
+                    Semantics(
+                      label: 'Default volume',
+                      child: Slider(
+                        key: const ValueKey<String>(
+                          'settings_default_volume_slider',
+                        ),
+                        value: (_volumeDraft ?? state.defaultVolume).clamp(
+                          0.0,
+                          1.0,
+                        ),
+                        min: 0.0,
+                        max: 1.0,
+                        divisions: 20,
+                        activeColor: color,
+                        semanticFormatterCallback: (val) =>
+                            '${(val * 100).round()}%',
+                        onChanged: (newVal) {
+                          setState(() {
+                            _volumeDraft = newVal;
+                          });
+                        },
+                        onChangeEnd: (newVal) {
+                          final rounded = double.parse(
+                            newVal.toStringAsFixed(2),
+                          );
+                          setState(() {
+                            _volumeDraft = null;
+                          });
+                          cubit.updatePreferences(
+                            UpdatePreferencesRequest(
+                              settingsData: SettingsData(
+                                defaultVolume: rounded,
+                              ),
+                            ),
+                          );
+                        },
                       ),
-                      value: (_volumeDraft ?? state.defaultVolume).clamp(
-                        0.0,
-                        1.0,
-                      ),
-                      min: 0.0,
-                      max: 1.0,
-                      divisions: 20,
-                      activeColor: color,
-                      onChanged: (newVal) {
-                        setState(() {
-                          _volumeDraft = newVal;
-                        });
-                      },
-                      onChangeEnd: (newVal) {
-                        final rounded = double.parse(newVal.toStringAsFixed(2));
-                        setState(() {
-                          _volumeDraft = null;
-                        });
-                        cubit.updatePreferences(
-                          UpdatePreferencesRequest(
-                            settingsData: SettingsData(defaultVolume: rounded),
-                          ),
-                        );
-                      },
                     ),
                   ],
                 ),
@@ -1056,21 +1070,27 @@ class _SettingsPageState extends State<SettingsPage> {
                       ],
                     ),
                     if (supportsCrossfade)
-                      Slider(
-                        value: crossfadeSec.toDouble().clamp(0.0, 15.0),
-                        min: 0,
-                        max: 15,
-                        divisions: 15,
-                        activeColor: color,
-                        onChanged: (newVal) {
-                          cubit.updatePreferences(
-                            UpdatePreferencesRequest(
-                              settingsData: SettingsData(
-                                crossfadeSeconds: newVal.toInt(),
+                      Semantics(
+                        label: 'Crossfade duration',
+                        child: Slider(
+                          value: crossfadeSec.toDouble().clamp(0.0, 15.0),
+                          min: 0,
+                          max: 15,
+                          divisions: 15,
+                          activeColor: color,
+                          semanticFormatterCallback: (val) => val.round() > 0
+                              ? '${val.round()} seconds'
+                              : 'Off',
+                          onChanged: (newVal) {
+                            cubit.updatePreferences(
+                              UpdatePreferencesRequest(
+                                settingsData: SettingsData(
+                                  crossfadeSeconds: newVal.toInt(),
+                                ),
                               ),
-                            ),
-                          );
-                        },
+                            );
+                          },
+                        ),
                       ),
                   ],
                 ),

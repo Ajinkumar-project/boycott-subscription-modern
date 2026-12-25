@@ -1031,6 +1031,7 @@ class _HomeState extends State<Home> {
                 leading: Builder(
                   builder: (context) {
                     return IconButton(
+                      tooltip: 'Open navigation menu',
                       onPressed: () {
                         Scaffold.of(context).openDrawer();
                       },
@@ -1041,6 +1042,7 @@ class _HomeState extends State<Home> {
                 ),
                 actions: [
                   IconButton(
+                    tooltip: 'Search songs',
                     onPressed: () {
                       showSearch(
                         context: context,

@@ -43,6 +43,7 @@ import 'package:boycott_subscription/features/playback/bloc/player_bloc.dart';
 import 'package:boycott_subscription/features/playback/cubit/smart_queue_cubit.dart';
 import 'package:boycott_subscription/features/playback/repositories/playback_repository.dart';
 import 'package:boycott_subscription/features/playback/services/audio_playback_driver.dart';
+import 'package:boycott_subscription/features/playback/services/audio_session_coordinator.dart';
 import 'package:boycott_subscription/features/playback/services/boycott_audio_handler.dart';
 import 'package:boycott_subscription/features/playback/services/playback_queue_storage.dart';
 import 'package:boycott_subscription/features/playback/services/playback_source_resolver.dart';
@@ -218,6 +219,7 @@ Future<void> configureDependencies({
   AudioPlayer? audioPlayer,
   AudioPlaybackDriver? audioPlaybackDriver,
   BoycottAudioHandler? audioHandler,
+  AudioSessionCoordinator? audioSessionCoordinator,
   LyricsCubit? lyricsCubit,
   PlayerBloc? playerBloc,
   HomeCubit? homeCubit,
@@ -413,6 +415,7 @@ Future<void> configureDependencies({
     sl.registerSingleton<AndroidEqualizer>(resolvedAndroidEqualizer);
     sl.registerLazySingleton<AudioPlayer>(
       () => AudioPlayer(
+        handleInterruptions: !resolvedCapabilities.supportsAudioSession,
         audioPipeline: AudioPipeline(
           androidAudioEffects: <AndroidAudioEffect>[resolvedAndroidEqualizer!],
         ),
@@ -421,7 +424,9 @@ Future<void> configureDependencies({
     );
   } else {
     sl.registerLazySingleton<AudioPlayer>(
-      AudioPlayer.new,
+      () => AudioPlayer(
+        handleInterruptions: !resolvedCapabilities.supportsAudioSession,
+      ),
       onDispose: (player) => player.dispose(),
     );
   }
@@ -453,6 +458,18 @@ Future<void> configureDependencies({
     );
   }
 
+  if (audioSessionCoordinator != null) {
+    sl.registerSingleton<AudioSessionCoordinator>(
+      audioSessionCoordinator,
+      onDispose: (coordinator) => coordinator.dispose(),
+    );
+  } else if (resolvedCapabilities.supportsAudioSession) {
+    sl.registerLazySingleton<AudioSessionCoordinator>(
+      () => AudioSessionCoordinator(capabilities: resolvedCapabilities),
+      onDispose: (coordinator) => coordinator.dispose(),
+    );
+  }
+
   if (playerBloc != null) {
     sl.registerSingleton<PlayerBloc>(
       playerBloc,
@@ -467,6 +484,9 @@ Future<void> configureDependencies({
         queueStorage: sl<PlaybackQueueStorage>(),
         lyricsCubit: sl<LyricsCubit>(),
         mediaBridge: activeMediaBridge,
+        audioSessionCoordinator: sl.isRegistered<AudioSessionCoordinator>()
+            ? sl<AudioSessionCoordinator>()
+            : null,
       ),
       onDispose: (bloc) => bloc.close(),
     );
