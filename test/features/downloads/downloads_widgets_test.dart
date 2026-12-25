@@ -17,6 +17,7 @@ import 'package:boycott_subscription/core/network/api_client.dart';
 import 'package:boycott_subscription/core/network/models/catalog_models.dart';
 import 'package:boycott_subscription/core/platform/platform_capabilities.dart';
 import 'package:boycott_subscription/core/storage/auth_session_storage.dart';
+import 'package:boycott_subscription/core/storage/download_destination.dart';
 import 'package:boycott_subscription/core/storage/offline_media_storage.dart';
 import 'package:boycott_subscription/core/storage/preferences_storage.dart';
 import 'package:boycott_subscription/core/storage/public_media_exporter.dart';
@@ -1260,6 +1261,39 @@ class _FakePublicMediaExporter implements PublicMediaExporter {
 
   @override
   String get targetRelativePath => kPublicMusicExportRelativePath;
+
+  @override
+  Future<DownloadDestination?> pickDownloadFolder() async => cancelNext
+      ? null
+      : const DownloadDestination(
+          type: DownloadDestinationType.customSaf,
+          treeUri:
+              'content://com.android.externalstorage.documents/tree/primary%3AMusic%2FPicked',
+          displayPath: 'Music/Picked',
+        );
+
+  @override
+  Future<bool> hasPersistedFolderAccess(String treeUri) async => true;
+
+  @override
+  Future<PublicMediaExportResult> exportTrackToDestination(
+    OfflineTrackRecord record, {
+    required DownloadDestination destination,
+  }) async {
+    return PublicMediaExportResult(
+      providerId: record.providerId,
+      audioFilename: '${record.title}.${record.container ?? 'm4a'}',
+      audioRelativePath: destination.displayPath,
+      audioUri: 'content://saf/audio/1',
+      lyricsExported: record.lyricsFormat == OfflineLyricsFormat.lrc,
+      lyricsFilename: record.lyricsFormat == OfflineLyricsFormat.lrc
+          ? '${record.title}.lrc'
+          : null,
+      lyricsRelativePath: record.lyricsFormat == OfflineLyricsFormat.lrc
+          ? destination.displayPath
+          : null,
+    );
+  }
 
   @override
   Future<PublicMediaExportResult> exportTrack(OfflineTrackRecord record) async {

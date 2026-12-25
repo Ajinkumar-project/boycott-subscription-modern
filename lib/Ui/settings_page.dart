@@ -2,9 +2,12 @@ import 'package:boycott_subscription/Bloc/bloc_model.dart';
 import 'package:boycott_subscription/app/di/injection.dart';
 import 'package:boycott_subscription/core/errors/app_failure.dart';
 import 'package:boycott_subscription/core/platform/platform_capabilities.dart';
+import 'package:boycott_subscription/core/storage/download_destination.dart';
 import 'package:boycott_subscription/features/account/models/user_preferences.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_cubit.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_state.dart';
+import 'package:boycott_subscription/features/downloads/cubit/downloads_cubit.dart';
+import 'package:boycott_subscription/features/downloads/cubit/downloads_state.dart';
 import 'package:boycott_subscription/features/health/models/health_status.dart';
 import 'package:boycott_subscription/features/health/repositories/health_repository.dart';
 import 'package:boycott_subscription/features/history/cubit/history_cubit.dart';
@@ -35,6 +38,7 @@ class SettingsPage extends StatefulWidget {
     this.player,
     this.settingsCubit,
     this.authCubit,
+    this.downloadsCubit,
     this.healthRepository,
     this.capabilities,
   });
@@ -42,6 +46,7 @@ class SettingsPage extends StatefulWidget {
   final AudioPlayer? player;
   final SettingsCubit? settingsCubit;
   final AuthCubit? authCubit;
+  final DownloadsCubit? downloadsCubit;
   final HealthRepository? healthRepository;
   final PlatformCapabilities? capabilities;
 
@@ -61,6 +66,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   double? _volumeDraft;
   bool _checkingHealth = false;
+  bool _validatedDownloadDestination = false;
   HealthStatus? _lastHealthStatus;
   String? _healthErrorMessage;
 
@@ -70,12 +76,30 @@ class _SettingsPageState extends State<SettingsPage> {
   AuthCubit? get _authCubit =>
       widget.authCubit ?? _maybeRead<AuthCubit>(context);
 
+  DownloadsCubit? get _downloadsCubit =>
+      widget.downloadsCubit ??
+      _maybeRead<DownloadsCubit>(context) ??
+      (sl.isRegistered<DownloadsCubit>() ? sl<DownloadsCubit>() : null);
+
   HealthRepository? get _healthRepository =>
       widget.healthRepository ??
       (sl.isRegistered<HealthRepository>() ? sl<HealthRepository>() : null);
 
   PlatformCapabilities get _capabilities =>
       widget.capabilities ?? PlatformCapabilities.current();
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_validatedDownloadDestination) {
+      return;
+    }
+    _validatedDownloadDestination = true;
+    final downloadsCubit = _downloadsCubit;
+    if (downloadsCubit != null && _capabilities.supportsMediaStoreExport) {
+      downloadsCubit.validateDownloadDestination();
+    }
+  }
 
   Future<void> _runHealthCheck() async {
     final repo = _healthRepository;
@@ -769,6 +793,19 @@ class _SettingsPageState extends State<SettingsPage> {
                 endIndent: 16,
                 color: isDark ? Colors.white12 : Colors.black12,
               ),
+              _buildDownloadSongPathTile(
+                context,
+                isDark: isDark,
+                textColor: textColor,
+                subtextColor: subtextColor,
+                color: color,
+              ),
+              Divider(
+                height: 1,
+                indent: 16,
+                endIndent: 16,
+                color: isDark ? Colors.white12 : Colors.black12,
+              ),
               SwitchListTile(
                 title: Text(
                   'Smart Queue',
@@ -1190,6 +1227,184 @@ class _SettingsPageState extends State<SettingsPage> {
           fontWeight: FontWeight.w600,
         ),
       ),
+    );
+  }
+
+  Widget _buildDownloadSongPathTile(
+    BuildContext context, {
+    required bool isDark,
+    required Color textColor,
+    required Color subtextColor,
+    required Color color,
+  }) {
+    final downloadsCubit = _downloadsCubit;
+    final supportsAndroidSaf = _capabilities.supportsMediaStoreExport;
+
+    Widget buildContent(DownloadsState? dState) {
+      final destination =
+          dState?.downloadDestination ?? DownloadDestination.defaultDestination;
+      final isPicking = dState?.isPickingDestination ?? false;
+      final canChangeFolder =
+          supportsAndroidSaf &&
+          downloadsCubit != null &&
+          (dState?.supportsCustomExportPicker ?? true);
+      final isInvalid = destination.isCustomSaf && !destination.isAccessValid;
+
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Download Song Path',
+              style: TextStyle(color: textColor, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              supportsAndroidSaf
+                  ? destination.formattedLabel
+                  : 'App-managed storage (custom folder selection requires Android)',
+              style: TextStyle(color: subtextColor, fontSize: 13),
+            ),
+            if (isInvalid) ...[
+              const SizedBox(height: 6),
+              Text(
+                destination.statusMessage ??
+                    'Folder access was revoked or is unavailable. Please select a folder again.',
+                style: const TextStyle(color: Colors.amberAccent, fontSize: 12),
+              ),
+            ] else if (supportsAndroidSaf && destination.isDefault) ...[
+              const SizedBox(height: 4),
+              Text(
+                'Audio and available synced .lrc lyrics save here automatically.',
+                style: TextStyle(color: subtextColor, fontSize: 12),
+              ),
+            ] else if (supportsAndroidSaf &&
+                destination.statusMessage != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                destination.statusMessage!,
+                style: const TextStyle(color: Colors.amberAccent, fontSize: 12),
+              ),
+            ],
+            if (supportsAndroidSaf && downloadsCubit != null) ...[
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: (isPicking || !canChangeFolder)
+                        ? null
+                        : () => _handleChangeDownloadFolder(
+                            context,
+                            downloadsCubit,
+                          ),
+                    icon: isPicking
+                        ? const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : Icon(
+                            Icons.folder_open_rounded,
+                            size: 18,
+                            color: color,
+                          ),
+                    label: Text(
+                      'Change Folder',
+                      style: TextStyle(color: color),
+                    ),
+                  ),
+                  if (destination.isCustomSaf)
+                    TextButton(
+                      onPressed: isPicking
+                          ? null
+                          : () async {
+                              await downloadsCubit
+                                  .resetDownloadDestinationToDefault();
+                              if (!context.mounted) return;
+                              ScaffoldMessenger.of(context)
+                                ..clearSnackBars()
+                                ..showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                      'Download Song Path reset to Music/Boycott Sub.',
+                                    ),
+                                  ),
+                                );
+                            },
+                      child: const Text('Use Default'),
+                    ),
+                  TextButton(
+                    onPressed: () =>
+                        _showManualPathNoticeDialog(context, isDark, color),
+                    child: Text(
+                      'Enter Path',
+                      style: TextStyle(color: subtextColor),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+
+    if (downloadsCubit == null) {
+      return buildContent(null);
+    }
+
+    return BlocBuilder<DownloadsCubit, DownloadsState>(
+      bloc: downloadsCubit,
+      builder: (context, dState) => buildContent(dState),
+    );
+  }
+
+  Future<void> _handleChangeDownloadFolder(
+    BuildContext context,
+    DownloadsCubit downloadsCubit,
+  ) async {
+    final selected = await downloadsCubit.selectDownloadFolder();
+    if (!context.mounted) {
+      return;
+    }
+    if (selected != null) {
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              'Downloads will save automatically to ${selected.displayPath}.',
+            ),
+          ),
+        );
+      return;
+    }
+    final err = downloadsCubit.state.mutationError;
+    if (err != null) {
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(SnackBar(content: Text(err.message)));
+      downloadsCubit.clearMutationError();
+      return;
+    }
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(
+        const SnackBar(content: Text('Folder selection cancelled.')),
+      );
+  }
+
+  Future<void> _showManualPathNoticeDialog(
+    BuildContext context,
+    bool isDark,
+    Color color,
+  ) async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => _ManualPathNoticeDialog(isDark: isDark, color: color),
     );
   }
 
@@ -1744,6 +1959,78 @@ class _SettingsPageState extends State<SettingsPage> {
           ],
         );
       },
+    );
+  }
+}
+
+class _ManualPathNoticeDialog extends StatefulWidget {
+  const _ManualPathNoticeDialog({required this.isDark, required this.color});
+
+  final bool isDark;
+  final Color color;
+
+  @override
+  State<_ManualPathNoticeDialog> createState() =>
+      _ManualPathNoticeDialogState();
+}
+
+class _ManualPathNoticeDialogState extends State<_ManualPathNoticeDialog> {
+  final TextEditingController _controller = TextEditingController();
+  String? _notice;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: widget.isDark ? _cardDark : Colors.white,
+      title: Text(
+        'Enter Download Path',
+        style: TextStyle(color: widget.color, fontWeight: FontWeight.bold),
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TextField(
+            controller: _controller,
+            decoration: const InputDecoration(
+              hintText: 'e.g. Music/My Songs',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            _notice ??
+                'Android requires choosing a folder through the system folder picker to grant write access. Typed paths are not automatically authorized.',
+            style: TextStyle(
+              fontSize: 12,
+              color: _notice != null ? Colors.amberAccent : Colors.grey,
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Close'),
+        ),
+        ElevatedButton(
+          onPressed: () {
+            final typed = _controller.text.trim();
+            setState(() {
+              _notice = typed.isEmpty
+                  ? 'Please use Change Folder to grant Android write access.'
+                  : '"$typed" cannot be authorized just by typing it on Android. Tap Change Folder in Settings to select it and grant write access.';
+            });
+          },
+          child: const Text('Check Access'),
+        ),
+      ],
     );
   }
 }

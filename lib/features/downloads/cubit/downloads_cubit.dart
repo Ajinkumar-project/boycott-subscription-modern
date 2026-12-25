@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:boycott_subscription/core/errors/app_failure.dart';
 import 'package:boycott_subscription/core/errors/app_failure_mapper.dart';
 import 'package:boycott_subscription/core/network/models/catalog_models.dart';
+import 'package:boycott_subscription/core/storage/download_destination.dart';
 import 'package:boycott_subscription/core/storage/offline_media_storage.dart';
+import 'package:boycott_subscription/core/storage/preferences_storage.dart';
 import 'package:boycott_subscription/core/storage/public_media_exporter.dart';
 import 'package:boycott_subscription/features/account/models/user_preferences.dart';
 import 'package:boycott_subscription/features/account/repositories/account_repository.dart';
@@ -35,6 +37,7 @@ class DownloadsCubit extends Cubit<DownloadsState> {
     AuthCubit? authCubit,
     PlayerBloc? playerBloc,
     PublicMediaExporter? publicMediaExporter,
+    PreferencesStorage? preferencesStorage,
     int maxConcurrentDownloads = 2,
     DateTime Function()? clock,
   }) : assert(
@@ -47,6 +50,7 @@ class DownloadsCubit extends Cubit<DownloadsState> {
        _authCubit = authCubit,
        _playerBloc = playerBloc,
        _publicMediaExporter = publicMediaExporter,
+       _preferencesStorage = preferencesStorage,
        _maxConcurrentDownloads = maxConcurrentDownloads,
        _clock = clock ?? DateTime.now,
        _activeUserId = authCubit?.state.user?.id.toString(),
@@ -59,6 +63,9 @@ class DownloadsCubit extends Cubit<DownloadsState> {
                publicMediaExporter?.supportsCustomDestinationPicker ?? false,
            hasNativeFilesystemGuarantees:
                offlineStorage.hasNativeFilesystemGuarantees,
+           downloadDestination: DownloadDestinationStore.read(
+             preferencesStorage,
+           ),
            activeUserId: authCubit?.state.user?.id.toString(),
          ),
        ) {
@@ -71,6 +78,7 @@ class DownloadsCubit extends Cubit<DownloadsState> {
   final AuthCubit? _authCubit;
   final PlayerBloc? _playerBloc;
   final PublicMediaExporter? _publicMediaExporter;
+  final PreferencesStorage? _preferencesStorage;
   final int _maxConcurrentDownloads;
   final DateTime Function() _clock;
 
@@ -466,6 +474,80 @@ class DownloadsCubit extends Cubit<DownloadsState> {
         return;
       }
 
+      var savedRecord = record;
+      PublicMediaExportResult? autoExportResult;
+      String? autoExportMessage;
+      String? autoExportWarning;
+      DownloadDestination? updatedDestination;
+
+      final exporter = _publicMediaExporter;
+      if (exporter != null && exporter.isSupported) {
+        final destination = state.downloadDestination;
+        try {
+          final exportOutcome = await exporter.exportTrackToDestination(
+            record,
+            destination: destination,
+          );
+          autoExportResult = exportOutcome;
+          savedRecord =
+              await _offlineStorage.getTrack(providerId) ?? savedRecord;
+          final folderLabel = exportOutcome.audioRelativePath.trim().isNotEmpty
+              ? exportOutcome.audioRelativePath.trim()
+              : destination.displayPath;
+          if (exportOutcome.alreadyExported) {
+            autoExportMessage =
+                exportOutcome.lyricsExported &&
+                    exportOutcome.lyricsFilename != null
+                ? 'Already saved in $folderLabel: ${exportOutcome.audioFilename} + ${exportOutcome.lyricsFilename}'
+                : 'Already saved in $folderLabel: ${exportOutcome.audioFilename}';
+          } else if (exportOutcome.lyricsExported &&
+              exportOutcome.lyricsFilename != null) {
+            autoExportMessage =
+                'Saved ${exportOutcome.audioFilename} and ${exportOutcome.lyricsFilename} to $folderLabel';
+          } else {
+            autoExportMessage =
+                'Saved ${exportOutcome.audioFilename} to $folderLabel';
+          }
+          if (exportOutcome.lyricsWarning != null &&
+              exportOutcome.lyricsWarning!.trim().isNotEmpty) {
+            autoExportWarning = exportOutcome.lyricsWarning!.trim();
+          }
+          if (destination.isCustomSaf && !destination.isAccessValid) {
+            updatedDestination = destination.copyWith(
+              isAccessValid: true,
+              clearStatusMessage: true,
+            );
+          }
+        } catch (exportError, exportStack) {
+          final exportFailure = AppFailureMapper.mapError(
+            exportError,
+            exportStack,
+          );
+          final accessLost =
+              exportFailure.code == 'DESTINATION_INACCESSIBLE' ||
+              exportFailure.code == 'EXPORT_PERMISSION_DENIED' ||
+              exportFailure.code == 'DESTINATION_INVALID';
+          if (destination.isCustomSaf && accessLost) {
+            final reason =
+                'Folder access lost for ${destination.displayPath}. Please choose a folder again in Settings.';
+            updatedDestination = destination.copyWith(
+              isAccessValid: false,
+              statusMessage: reason,
+            );
+            autoExportWarning =
+                'Saved in Offline Library, but could not write to ${destination.displayPath}. Please choose a folder again in Settings.';
+          } else {
+            autoExportWarning =
+                'Saved in Offline Library, but could not copy to ${destination.displayPath}: ${exportFailure.message}';
+          }
+        }
+      }
+
+      if (isClosed || epoch != _epoch || cancelToken.isCancelled) {
+        _pumpQueue();
+        return;
+      }
+
       final tracks = await _coordinator.listOfflineTracks();
       final totalBytes = await _coordinator.computeTotalSizeBytes();
       if (isClosed || epoch != _epoch) {
@@ -478,7 +560,10 @@ class DownloadsCubit extends Cubit<DownloadsState> {
       completedTasks[providerId] = latestTask.copyWith(
         status: DownloadTaskStatus.completed,
         progress: 1.0,
-        completedRecord: record,
+        completedRecord: savedRecord,
+        exportResult: autoExportResult,
+        exportWarning: autoExportWarning,
+        clearExportWarning: autoExportWarning == null,
         clearError: true,
       );
 
@@ -490,6 +575,11 @@ class DownloadsCubit extends Cubit<DownloadsState> {
           offlineTracks: tracks,
           totalSizeBytes: totalBytes,
           tasks: completedTasks,
+          downloadDestination: updatedDestination,
+          lastExportMessage: autoExportMessage,
+          clearLastExportMessage: autoExportMessage == null,
+          lastExportWarning: autoExportWarning,
+          clearLastExportWarning: autoExportWarning == null,
           clearError: true,
           clearMutationError: true,
         ),
@@ -911,6 +1001,125 @@ class DownloadsCubit extends Cubit<DownloadsState> {
       return prefs.settingsData?.downloadQuality ?? prefs.playbackQuality;
     } catch (_) {
       return null;
+    }
+  }
+
+  /// Validates whether the currently persisted custom SAF folder still has
+  /// writable permission. Marks `isAccessValid = false` gracefully if revoked.
+  Future<void> validateDownloadDestination() async {
+    final destination = state.downloadDestination;
+    final exporter = _publicMediaExporter;
+    if (!destination.isCustomSaf || exporter == null || !exporter.isSupported) {
+      return;
+    }
+    final valid = await exporter.hasPersistedFolderAccess(destination.treeUri!);
+    if (isClosed) {
+      return;
+    }
+    if (state.downloadDestination.treeUri != destination.treeUri) {
+      return;
+    }
+    if (!valid) {
+      _safeEmit(
+        state.copyWith(
+          downloadDestination: destination.copyWith(
+            isAccessValid: false,
+            statusMessage:
+                'Folder access was revoked or is unavailable. Please select a folder again.',
+          ),
+        ),
+      );
+    } else if (!destination.isAccessValid ||
+        destination.statusMessage != null) {
+      _safeEmit(
+        state.copyWith(
+          downloadDestination: destination.copyWith(
+            isAccessValid: true,
+            clearStatusMessage: true,
+          ),
+        ),
+      );
+    }
+  }
+
+  /// Opens the Android SAF folder picker and persists the selected folder URI
+  /// across app restarts. Returns `null` if cancelled or unsupported.
+  Future<DownloadDestination?> selectDownloadFolder() async {
+    final exporter = _publicMediaExporter;
+    if (exporter == null || !exporter.supportsCustomDestinationPicker) {
+      _safeEmit(
+        state.copyWith(
+          mutationError: const ConfigurationFailure(
+            message: 'Choosing a download folder is only supported on Android.',
+            code: 'PUBLIC_EXPORT_UNSUPPORTED',
+          ),
+        ),
+      );
+      return null;
+    }
+    if (state.isPickingDestination) {
+      return null;
+    }
+    _safeEmit(
+      state.copyWith(isPickingDestination: true, clearMutationError: true),
+    );
+    try {
+      final selected = await exporter.pickDownloadFolder();
+      if (isClosed) {
+        return selected;
+      }
+      if (selected == null) {
+        _safeEmit(state.copyWith(isPickingDestination: false));
+        return null;
+      }
+      await DownloadDestinationStore.save(_preferencesStorage, selected);
+      if (isClosed) {
+        return selected;
+      }
+      _safeEmit(
+        state.copyWith(
+          downloadDestination: selected,
+          isPickingDestination: false,
+          clearMutationError: true,
+        ),
+      );
+      return selected;
+    } catch (error, stackTrace) {
+      if (isClosed) {
+        return null;
+      }
+      _safeEmit(
+        state.copyWith(
+          isPickingDestination: false,
+          mutationError: AppFailureMapper.mapError(error, stackTrace),
+        ),
+      );
+      return null;
+    }
+  }
+
+  /// Resets the Download Song Path back to `Music/Boycott Sub` (default).
+  Future<void> resetDownloadDestinationToDefault() async {
+    await DownloadDestinationStore.resetToDefault(_preferencesStorage);
+    if (isClosed) {
+      return;
+    }
+    _safeEmit(
+      state.copyWith(
+        downloadDestination: DownloadDestination.defaultDestination,
+        clearMutationError: true,
+      ),
+    );
+  }
+
+  void clearLastExportFeedback() {
+    if (state.lastExportMessage != null || state.lastExportWarning != null) {
+      _safeEmit(
+        state.copyWith(
+          clearLastExportMessage: true,
+          clearLastExportWarning: true,
+        ),
+      );
     }
   }
 

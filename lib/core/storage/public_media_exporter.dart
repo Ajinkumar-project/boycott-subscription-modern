@@ -1,10 +1,11 @@
+import 'package:boycott_subscription/core/storage/download_destination.dart';
 import 'package:boycott_subscription/core/storage/offline_media_storage.dart';
 
 /// Scoped-storage folder name inside the device's public Music directory.
-const String kPublicMusicExportFolder = 'Boycott Sub';
+const String kPublicMusicExportFolder = kDefaultDownloadMusicFolder;
 
 /// Relative public MediaStore export directory for exported audio files.
-const String kPublicMusicExportRelativePath = 'Music/Boycott Sub';
+const String kPublicMusicExportRelativePath = kDefaultDownloadRelativePath;
 
 /// Outcome of exporting an offline-saved track and optional `.lrc` sidecar to
 /// Android public shared storage (`Music/Boycott Sub/` or a user-picked SAF
@@ -44,6 +45,15 @@ abstract interface class PublicMediaExporter {
   bool get isSupported;
   bool get supportsCustomDestinationPicker;
   String get targetRelativePath;
+
+  Future<DownloadDestination?> pickDownloadFolder();
+
+  Future<bool> hasPersistedFolderAccess(String treeUri);
+
+  Future<PublicMediaExportResult> exportTrackToDestination(
+    OfflineTrackRecord record, {
+    required DownloadDestination destination,
+  });
 
   Future<PublicMediaExportResult> exportTrack(OfflineTrackRecord record);
 

@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:boycott_subscription/core/errors/app_failure.dart';
 import 'package:boycott_subscription/core/platform/platform_capabilities.dart';
+import 'package:boycott_subscription/core/storage/download_destination.dart';
+import 'package:boycott_subscription/core/storage/download_filename_sanitizer.dart';
 import 'package:boycott_subscription/core/storage/offline_media_storage.dart';
 import 'package:boycott_subscription/core/storage/offline_media_storage_io.dart';
 import 'package:boycott_subscription/core/storage/public_media_exporter.dart';
@@ -54,6 +56,146 @@ class AndroidPublicMediaExporter implements PublicMediaExporter {
 
   @override
   String get targetRelativePath => kPublicMusicExportRelativePath;
+
+  @override
+  Future<DownloadDestination?> pickDownloadFolder() async {
+    if (!supportsCustomDestinationPicker) {
+      throw const ConfigurationFailure(
+        message: 'Choosing a download folder is only supported on Android.',
+        code: 'PUBLIC_EXPORT_UNSUPPORTED',
+      );
+    }
+    try {
+      final raw = await _channel.invokeMapMethod<String, dynamic>(
+        'pickDownloadFolder',
+      );
+      if (raw == null || (raw['cancelled'] as bool?) == true) {
+        return null;
+      }
+      final treeUri = (raw['treeUri'] as String?)?.trim() ?? '';
+      if (treeUri.isEmpty) {
+        return null;
+      }
+      final displayPath = (raw['displayPath'] as String?)?.trim() ?? '';
+      final hasPersistable = (raw['hasPersistablePermission'] as bool?) ?? true;
+      return DownloadDestination(
+        type: DownloadDestinationType.customSaf,
+        treeUri: treeUri,
+        displayPath: displayPath.isNotEmpty ? displayPath : 'Selected folder',
+        isAccessValid: hasPersistable,
+        statusMessage: hasPersistable
+            ? null
+            : 'Folder provider did not grant persistent access. Please reselect if downloads fail after restart.',
+      );
+    } on PlatformException catch (error) {
+      throw mapPlatformException(error);
+    }
+  }
+
+  @override
+  Future<bool> hasPersistedFolderAccess(String treeUri) async {
+    if (!supportsCustomDestinationPicker || treeUri.trim().isEmpty) {
+      return false;
+    }
+    try {
+      final raw = await _channel.invokeMapMethod<String, dynamic>(
+        'validateDownloadFolder',
+        <String, dynamic>{'treeUri': treeUri.trim()},
+      );
+      return (raw?['valid'] as bool?) ?? false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  @override
+  Future<PublicMediaExportResult> exportTrackToDestination(
+    OfflineTrackRecord record, {
+    required DownloadDestination destination,
+  }) async {
+    if (!destination.isCustomSaf) {
+      return exportTrack(record);
+    }
+
+    if (!isSupported) {
+      throw const ConfigurationFailure(
+        message: 'Public Music export is only supported on Android.',
+        code: 'PUBLIC_EXPORT_UNSUPPORTED',
+      );
+    }
+
+    final audioFile = await _requireExistingAudioFile(record);
+    final extension = resolveAudioExtension(record);
+    _assertSupportedAudioExtension(extension, record.title);
+    final baseName = _resolveBaseName(record);
+    final audioFilename = '$baseName.$extension';
+    final audioMimeType = mimeTypeForExtension(extension);
+
+    final preparedLyrics = await _prepareLrcLyrics(record, baseName);
+
+    try {
+      final raw = await _channel.invokeMapMethod<String, dynamic>(
+        'exportTrackToConfiguredFolder',
+        <String, dynamic>{
+          'treeUri': destination.treeUri!.trim(),
+          'sourceAudioPath': audioFile.path,
+          'audioFilename': audioFilename,
+          'audioMimeType': audioMimeType,
+          'existingAudioUri': record.exportedAudioUri,
+          'sourceLyricsPath': preparedLyrics.path,
+          'lyricsFilename': preparedLyrics.filename,
+          'existingLyricsUri': record.exportedLyricsUri,
+        },
+      );
+
+      if (raw == null) {
+        throw const StorageFailure(
+          message: 'Android folder save returned no result.',
+          code: 'PUBLIC_EXPORT_EMPTY_RESULT',
+        );
+      }
+
+      final audioUri = (raw['audioUri'] as String?) ?? '';
+      final savedAudioFilename =
+          (raw['audioFilename'] as String?) ?? audioFilename;
+      final audioRelativePath =
+          (raw['audioRelativePath'] as String?) ?? destination.displayPath;
+      final alreadyExported = (raw['alreadyExported'] as bool?) ?? false;
+      final lyricsExported = (raw['lyricsExported'] as bool?) ?? false;
+      final savedLyricsFilename = raw['lyricsFilename'] as String?;
+      final savedLyricsRelativePath = raw['lyricsRelativePath'] as String?;
+      final lyricsUri = raw['lyricsUri'] as String?;
+      final lyricsWarning = raw['lyricsWarning'] as String?;
+
+      final storage = _offlineStorage;
+      if (storage is NativeOfflineMediaStorage) {
+        await storage.updateExportMetadata(
+          record.providerId,
+          exportedAudioUri: audioUri,
+          exportedLyricsUri: lyricsUri,
+          exportedFilename: savedAudioFilename,
+          exportedLyricsRelativePath: savedLyricsRelativePath,
+        );
+      }
+
+      return PublicMediaExportResult(
+        providerId: record.providerId,
+        audioFilename: savedAudioFilename,
+        audioRelativePath: audioRelativePath,
+        audioUri: audioUri,
+        alreadyExported: alreadyExported,
+        lyricsExported: lyricsExported,
+        lyricsFilename: savedLyricsFilename,
+        lyricsRelativePath: savedLyricsRelativePath,
+        lyricsUri: lyricsUri,
+        lyricsWarning: lyricsWarning,
+      );
+    } on PlatformException catch (error) {
+      throw mapPlatformException(error);
+    } finally {
+      await _cleanupTempLyrics(preparedLyrics);
+    }
+  }
 
   @override
   Future<PublicMediaExportResult> exportTrack(OfflineTrackRecord record) async {
@@ -393,11 +535,18 @@ class AndroidPublicMediaExporter implements PublicMediaExporter {
     }
 
     if (code == 'PERMISSION_DENIED' ||
+        code == 'DESTINATION_INACCESSIBLE' ||
         lower.contains('securityexception') ||
         lower.contains('permission denied')) {
       return AuthorizationFailure(
-        message: 'Storage permission was denied while exporting this track.',
-        code: 'EXPORT_PERMISSION_DENIED',
+        message: code == 'DESTINATION_INACCESSIBLE'
+            ? (error.message?.trim().isNotEmpty == true
+                  ? error.message!.trim()
+                  : 'Access to the selected download folder was revoked. Please choose a folder again in Settings.')
+            : 'Storage permission was denied while exporting this track.',
+        code: code == 'DESTINATION_INACCESSIBLE'
+            ? 'DESTINATION_INACCESSIBLE'
+            : 'EXPORT_PERMISSION_DENIED',
         statusCode: 403,
         cause: error,
       );
@@ -414,10 +563,10 @@ class AndroidPublicMediaExporter implements PublicMediaExporter {
       );
     }
 
-    if (code == 'UNSUPPORTED_FORMAT') {
+    if (code == 'UNSUPPORTED_FORMAT' || code == 'DESTINATION_INVALID') {
       return ValidationFailure(
         message: message,
-        code: 'UNSUPPORTED_FORMAT',
+        code: code,
         statusCode: 400,
         cause: error,
       );
@@ -471,14 +620,7 @@ class AndroidPublicMediaExporter implements PublicMediaExporter {
     String raw, {
     String fallback = 'track',
   }) {
-    final sanitized = OfflinePathSanitizer.sanitizeSegment(
-      raw,
-      fallback: fallback,
-    ).replaceAll(RegExp(r'\s+'), ' ').trim();
-    if (sanitized.length <= 120) {
-      return sanitized;
-    }
-    return sanitized.substring(0, 120).trim();
+    return DownloadFilenameSanitizer.sanitizeBaseName(raw, fallback: fallback);
   }
 }
 

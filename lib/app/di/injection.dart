@@ -660,6 +660,9 @@ Future<void> configureDependencies({
         authCubit: sl<AuthCubit>(),
         playerBloc: sl<PlayerBloc>(),
         publicMediaExporter: sl<PublicMediaExporter>(),
+        preferencesStorage: sl.isRegistered<PreferencesStorage>()
+            ? sl<PreferencesStorage>()
+            : preferencesStorage,
       ),
       onDispose: (cubit) => cubit.close(),
     );

@@ -1,6 +1,8 @@
 import 'package:boycott_subscription/core/errors/app_failure.dart';
 import 'package:boycott_subscription/core/network/models/catalog_models.dart';
+import 'package:boycott_subscription/core/storage/download_destination.dart';
 import 'package:boycott_subscription/core/storage/offline_media_storage.dart';
+import 'package:boycott_subscription/core/storage/public_media_exporter.dart';
 import 'package:boycott_subscription/features/account/models/user_preferences.dart';
 import 'package:boycott_subscription/features/catalog/utils/catalog_item_helpers.dart';
 import 'package:boycott_subscription/features/downloads/models/download_models.dart';
@@ -34,6 +36,8 @@ class DownloadTask {
     this.error,
     this.ownerUserId,
     this.completedRecord,
+    this.exportResult,
+    this.exportWarning,
   });
 
   final String providerId;
@@ -48,6 +52,8 @@ class DownloadTask {
   final String? ownerUserId;
   final DateTime queuedAt;
   final OfflineTrackRecord? completedRecord;
+  final PublicMediaExportResult? exportResult;
+  final String? exportWarning;
 
   bool get isQueued => status == DownloadTaskStatus.queued;
   bool get isDownloading => status == DownloadTaskStatus.downloading;
@@ -82,6 +88,10 @@ class DownloadTask {
     DateTime? queuedAt,
     OfflineTrackRecord? completedRecord,
     bool clearCompletedRecord = false,
+    PublicMediaExportResult? exportResult,
+    bool clearExportResult = false,
+    String? exportWarning,
+    bool clearExportWarning = false,
   }) {
     return DownloadTask(
       providerId: providerId,
@@ -95,6 +105,12 @@ class DownloadTask {
       completedRecord: clearCompletedRecord
           ? null
           : (completedRecord ?? this.completedRecord),
+      exportResult: clearExportResult
+          ? null
+          : (exportResult ?? this.exportResult),
+      exportWarning: clearExportWarning
+          ? null
+          : (exportWarning ?? this.exportWarning),
     );
   }
 }
@@ -115,6 +131,10 @@ class DownloadsState {
     this.supportsPublicExport = false,
     this.supportsCustomExportPicker = false,
     this.hasNativeFilesystemGuarantees = true,
+    this.downloadDestination = DownloadDestination.defaultDestination,
+    this.isPickingDestination = false,
+    this.lastExportMessage,
+    this.lastExportWarning,
     this.activeUserId,
     this.error,
     this.mutationError,
@@ -126,6 +146,7 @@ class DownloadsState {
     this.supportsPublicExport = false,
     this.supportsCustomExportPicker = false,
     this.hasNativeFilesystemGuarantees = true,
+    this.downloadDestination = DownloadDestination.defaultDestination,
     this.activeUserId,
   }) : status = DownloadsLibraryStatus.initial,
        offlineTracks = const <OfflineTrackRecord>[],
@@ -134,6 +155,9 @@ class DownloadsState {
        pendingStorageIds = const <String>{},
        exportingIds = const <String>{},
        isRefreshing = false,
+       isPickingDestination = false,
+       lastExportMessage = null,
+       lastExportWarning = null,
        error = null,
        mutationError = null;
 
@@ -149,6 +173,10 @@ class DownloadsState {
   final bool supportsPublicExport;
   final bool supportsCustomExportPicker;
   final bool hasNativeFilesystemGuarantees;
+  final DownloadDestination downloadDestination;
+  final bool isPickingDestination;
+  final String? lastExportMessage;
+  final String? lastExportWarning;
   final String? activeUserId;
   final AppFailure? error;
   final AppFailure? mutationError;
@@ -264,6 +292,12 @@ class DownloadsState {
     bool? supportsPublicExport,
     bool? supportsCustomExportPicker,
     bool? hasNativeFilesystemGuarantees,
+    DownloadDestination? downloadDestination,
+    bool? isPickingDestination,
+    String? lastExportMessage,
+    bool clearLastExportMessage = false,
+    String? lastExportWarning,
+    bool clearLastExportWarning = false,
     String? activeUserId,
     bool clearActiveUserId = false,
     AppFailure? error,
@@ -295,6 +329,14 @@ class DownloadsState {
           supportsCustomExportPicker ?? this.supportsCustomExportPicker,
       hasNativeFilesystemGuarantees:
           hasNativeFilesystemGuarantees ?? this.hasNativeFilesystemGuarantees,
+      downloadDestination: downloadDestination ?? this.downloadDestination,
+      isPickingDestination: isPickingDestination ?? this.isPickingDestination,
+      lastExportMessage: clearLastExportMessage
+          ? null
+          : (lastExportMessage ?? this.lastExportMessage),
+      lastExportWarning: clearLastExportWarning
+          ? null
+          : (lastExportWarning ?? this.lastExportWarning),
       activeUserId: clearActiveUserId
           ? null
           : (activeUserId ?? this.activeUserId),

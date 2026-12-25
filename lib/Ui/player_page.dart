@@ -837,16 +837,39 @@ class _PlayerPageState extends State<PlayerPage> {
                                 >(
                                   bloc: downloadsCubit,
                                   listenWhen: (prev, curr) =>
-                                      prev.mutationError !=
-                                          curr.mutationError &&
-                                      curr.mutationError != null,
+                                      (prev.mutationError !=
+                                              curr.mutationError &&
+                                          curr.mutationError != null) ||
+                                      (prev.lastExportMessage !=
+                                              curr.lastExportMessage &&
+                                          curr.lastExportMessage != null) ||
+                                      (prev.lastExportWarning !=
+                                              curr.lastExportWarning &&
+                                          curr.lastExportWarning != null),
                                   listener: (context, downloadsState) {
                                     final err = downloadsState.mutationError;
-                                    if (err == null) return;
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(content: Text(err.message)),
-                                    );
-                                    downloadsCubit.clearMutationError();
+                                    if (err != null) {
+                                      ScaffoldMessenger.of(context)
+                                        ..clearSnackBars()
+                                        ..showSnackBar(
+                                          SnackBar(content: Text(err.message)),
+                                        );
+                                      downloadsCubit.clearMutationError();
+                                      return;
+                                    }
+                                    final warning =
+                                        downloadsState.lastExportWarning;
+                                    final message =
+                                        downloadsState.lastExportMessage;
+                                    if (warning != null || message != null) {
+                                      final text = warning ?? message!;
+                                      ScaffoldMessenger.of(context)
+                                        ..clearSnackBars()
+                                        ..showSnackBar(
+                                          SnackBar(content: Text(text)),
+                                        );
+                                      downloadsCubit.clearLastExportFeedback();
+                                    }
                                   },
                                   builder: (context, downloadsState) {
                                     final isDownloaded = downloadsState
