@@ -210,59 +210,71 @@ class _SettingsPageState extends State<SettingsPage> {
                         }
                       },
                       builder: (context, state) {
-                        return ListView(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 16,
-                          ),
-                          children: [
-                            _buildAccountHeader(context, isDark, color),
-                            const SizedBox(height: 20),
-                            _buildAppearanceSection(
-                              context,
-                              state,
-                              isDark,
-                              color,
-                              cubit,
-                            ),
-                            const SizedBox(height: 20),
-                            _buildAudioPlaybackSection(
-                              context,
-                              state,
-                              isDark,
-                              color,
-                              cubit,
-                            ),
-                            const SizedBox(height: 20),
-                            _buildDiscoverySection(
-                              context,
-                              state,
-                              isDark,
-                              color,
-                              cubit,
-                            ),
-                            const SizedBox(height: 20),
-                            _buildPrivacySection(
-                              context,
-                              state,
-                              isDark,
-                              color,
-                              cubit,
-                            ),
-                            const SizedBox(height: 20),
-                            _buildDisplaySection(
-                              context,
-                              state,
-                              isDark,
-                              color,
-                              cubit,
-                            ),
-                            const SizedBox(height: 20),
-                            _buildSupportSection(context, isDark, color),
-                            const SizedBox(height: 24),
-                            _buildResetSection(context, state, isDark, cubit),
-                            const SizedBox(height: 40),
-                          ],
+                        return LayoutBuilder(
+                          builder: (context, constraints) {
+                            final horizontalPadding = constraints.maxWidth > 792
+                                ? (constraints.maxWidth - 760) / 2
+                                : 16.0;
+                            return ListView(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: horizontalPadding,
+                                vertical: 16,
+                              ),
+                              children: [
+                                _buildAccountHeader(context, isDark, color),
+                                const SizedBox(height: 20),
+                                _buildAppearanceSection(
+                                  context,
+                                  state,
+                                  isDark,
+                                  color,
+                                  cubit,
+                                ),
+                                const SizedBox(height: 20),
+                                _buildAudioPlaybackSection(
+                                  context,
+                                  state,
+                                  isDark,
+                                  color,
+                                  cubit,
+                                ),
+                                const SizedBox(height: 20),
+                                _buildDiscoverySection(
+                                  context,
+                                  state,
+                                  isDark,
+                                  color,
+                                  cubit,
+                                ),
+                                const SizedBox(height: 20),
+                                _buildPrivacySection(
+                                  context,
+                                  state,
+                                  isDark,
+                                  color,
+                                  cubit,
+                                ),
+                                const SizedBox(height: 20),
+                                _buildDisplaySection(
+                                  context,
+                                  state,
+                                  isDark,
+                                  color,
+                                  cubit,
+                                ),
+                                const SizedBox(height: 20),
+                                _buildSupportSection(context, isDark, color),
+                                const SizedBox(height: 24),
+                                _buildResetSection(
+                                  context,
+                                  state,
+                                  isDark,
+                                  cubit,
+                                ),
+                                const SizedBox(height: 40),
+                              ],
+                            );
+                          },
                         );
                       },
                     ),
@@ -421,61 +433,39 @@ class _SettingsPageState extends State<SettingsPage> {
           elevation: 0,
           child: Column(
             children: [
-              ListTile(
-                title: Text(
-                  'Theme Mode',
-                  style: TextStyle(
-                    color: textColor,
-                    fontWeight: FontWeight.w600,
+              _buildResponsiveDropdownTile<ThemePreference>(
+                titleText: 'Theme Mode',
+                subtitleText: switch (currentTheme) {
+                  ThemePreference.dark => 'Dark Theme',
+                  ThemePreference.light => 'Light Theme',
+                  ThemePreference.system => 'Follow System Mode',
+                },
+                textColor: textColor,
+                subtextColor: isDark ? Colors.white70 : Colors.black54,
+                isDark: isDark,
+                value: currentTheme,
+                fallback: ThemePreference.dark,
+                items: const <DropdownMenuItem<ThemePreference>>[
+                  DropdownMenuItem(
+                    value: ThemePreference.dark,
+                    child: Text('Dark', overflow: TextOverflow.ellipsis),
                   ),
-                ),
-                subtitle: Text(
-                  switch (currentTheme) {
-                    ThemePreference.dark => 'Dark Theme',
-                    ThemePreference.light => 'Light Theme',
-                    ThemePreference.system => 'Follow System Mode',
-                  },
-                  style: TextStyle(
-                    color: isDark ? Colors.white70 : Colors.black54,
-                    fontSize: 13,
+                  DropdownMenuItem(
+                    value: ThemePreference.light,
+                    child: Text('Light', overflow: TextOverflow.ellipsis),
                   ),
-                ),
-                trailing: Builder(
-                  builder: (context) {
-                    const items = <DropdownMenuItem<ThemePreference>>[
-                      DropdownMenuItem(
-                        value: ThemePreference.dark,
-                        child: Text('Dark'),
-                      ),
-                      DropdownMenuItem(
-                        value: ThemePreference.light,
-                        child: Text('Light'),
-                      ),
-                      DropdownMenuItem(
-                        value: ThemePreference.system,
-                        child: Text('System'),
-                      ),
-                    ];
-                    final safeTheme = _safeDropdownValue(
-                      currentTheme,
-                      items,
-                      fallback: ThemePreference.dark,
+                  DropdownMenuItem(
+                    value: ThemePreference.system,
+                    child: Text('System', overflow: TextOverflow.ellipsis),
+                  ),
+                ],
+                onChanged: (theme) {
+                  if (theme != null) {
+                    cubit.updatePreferences(
+                      UpdatePreferencesRequest(theme: theme),
                     );
-                    return DropdownButton<ThemePreference>(
-                      value: safeTheme,
-                      dropdownColor: isDark ? _cardDark : Colors.white,
-                      underline: const SizedBox.shrink(),
-                      items: items,
-                      onChanged: (theme) {
-                        if (theme != null) {
-                          cubit.updatePreferences(
-                            UpdatePreferencesRequest(theme: theme),
-                          );
-                        }
-                      },
-                    );
-                  },
-                ),
+                  }
+                },
               ),
               Divider(
                 height: 1,
@@ -491,13 +481,18 @@ class _SettingsPageState extends State<SettingsPage> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          'Accent Color',
-                          style: TextStyle(
-                            color: textColor,
-                            fontWeight: FontWeight.w600,
+                        Expanded(
+                          child: Text(
+                            'Accent Color',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: textColor,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
+                        const SizedBox(width: 8),
                         Text(
                           currentAccent.toUpperCase(),
                           style: TextStyle(
@@ -518,45 +513,53 @@ class _SettingsPageState extends State<SettingsPage> {
                         final presetColor = AccentColorMapper.toColor(preset);
                         final isSelected =
                             currentAccent.toLowerCase() == preset.toLowerCase();
-                        return GestureDetector(
-                          onTap: () {
-                            cubit.updatePreferences(
-                              UpdatePreferencesRequest(
-                                settingsData: SettingsData(accentColor: preset),
-                              ),
-                            );
-                          },
-                          child: Container(
-                            width: 38,
-                            height: 38,
-                            decoration: BoxDecoration(
-                              color: presetColor,
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: isSelected
-                                    ? Colors.white
-                                    : Colors.transparent,
-                                width: 3,
-                              ),
-                              boxShadow: isSelected
-                                  ? [
-                                      BoxShadow(
-                                        color: presetColor.withValues(
-                                          alpha: 0.5,
+                        return Semantics(
+                          button: true,
+                          selected: isSelected,
+                          label: 'Accent color $preset',
+                          excludeSemantics: true,
+                          child: GestureDetector(
+                            onTap: () {
+                              cubit.updatePreferences(
+                                UpdatePreferencesRequest(
+                                  settingsData: SettingsData(
+                                    accentColor: preset,
+                                  ),
+                                ),
+                              );
+                            },
+                            child: Container(
+                              width: 38,
+                              height: 38,
+                              decoration: BoxDecoration(
+                                color: presetColor,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: isSelected
+                                      ? Colors.white
+                                      : Colors.transparent,
+                                  width: 3,
+                                ),
+                                boxShadow: isSelected
+                                    ? [
+                                        BoxShadow(
+                                          color: presetColor.withValues(
+                                            alpha: 0.5,
+                                          ),
+                                          blurRadius: 8,
+                                          spreadRadius: 2,
                                         ),
-                                        blurRadius: 8,
-                                        spreadRadius: 2,
-                                      ),
-                                    ]
+                                      ]
+                                    : null,
+                              ),
+                              child: isSelected
+                                  ? const Icon(
+                                      Icons.check,
+                                      size: 20,
+                                      color: Colors.white,
+                                    )
                                   : null,
                             ),
-                            child: isSelected
-                                ? const Icon(
-                                    Icons.check,
-                                    size: 20,
-                                    color: Colors.white,
-                                  )
-                                : null,
                           ),
                         );
                       }).toList(),
@@ -570,59 +573,35 @@ class _SettingsPageState extends State<SettingsPage> {
                 endIndent: 16,
                 color: isDark ? Colors.white12 : Colors.black12,
               ),
-              ListTile(
-                title: Text(
-                  'Layout Density',
-                  style: TextStyle(
-                    color: textColor,
-                    fontWeight: FontWeight.w600,
+              _buildResponsiveDropdownTile<String>(
+                titleText: 'Layout Density',
+                subtitleText: currentDensity == 'compact'
+                    ? 'Compact spacing'
+                    : 'Comfortable spacing',
+                textColor: textColor,
+                subtextColor: isDark ? Colors.white70 : Colors.black54,
+                isDark: isDark,
+                value: currentDensity,
+                fallback: 'comfortable',
+                items: const <DropdownMenuItem<String>>[
+                  DropdownMenuItem(
+                    value: 'comfortable',
+                    child: Text('Comfortable', overflow: TextOverflow.ellipsis),
                   ),
-                ),
-                subtitle: Text(
-                  currentDensity == 'compact'
-                      ? 'Compact spacing'
-                      : 'Comfortable spacing',
-                  style: TextStyle(
-                    color: isDark ? Colors.white70 : Colors.black54,
-                    fontSize: 13,
+                  DropdownMenuItem(
+                    value: 'compact',
+                    child: Text('Compact', overflow: TextOverflow.ellipsis),
                   ),
-                ),
-                trailing: Builder(
-                  builder: (context) {
-                    const items = <DropdownMenuItem<String>>[
-                      DropdownMenuItem(
-                        value: 'comfortable',
-                        child: Text('Comfortable'),
+                ],
+                onChanged: (density) {
+                  if (density != null) {
+                    cubit.updatePreferences(
+                      UpdatePreferencesRequest(
+                        settingsData: SettingsData(layoutDensity: density),
                       ),
-                      DropdownMenuItem(
-                        value: 'compact',
-                        child: Text('Compact'),
-                      ),
-                    ];
-                    final safeDensity = _safeDropdownValue(
-                      currentDensity,
-                      items,
-                      fallback: 'comfortable',
                     );
-                    return DropdownButton<String>(
-                      value: safeDensity,
-                      dropdownColor: isDark ? _cardDark : Colors.white,
-                      underline: const SizedBox.shrink(),
-                      items: items,
-                      onChanged: (density) {
-                        if (density != null) {
-                          cubit.updatePreferences(
-                            UpdatePreferencesRequest(
-                              settingsData: SettingsData(
-                                layoutDensity: density,
-                              ),
-                            ),
-                          );
-                        }
-                      },
-                    );
-                  },
-                ),
+                  }
+                },
               ),
             ],
           ),
@@ -668,60 +647,44 @@ class _SettingsPageState extends State<SettingsPage> {
           elevation: 0,
           child: Column(
             children: [
-              ListTile(
-                title: Text(
-                  'Streaming Quality',
-                  style: TextStyle(
-                    color: textColor,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                subtitle: Text(switch (streamingQuality) {
+              _buildResponsiveDropdownTile<PlaybackQuality>(
+                titleText: 'Streaming Quality',
+                subtitleText: switch (streamingQuality) {
                   PlaybackQuality.auto => 'Auto (adaptive)',
                   PlaybackQuality.kbps96 => '96 kbps (Data saver)',
                   PlaybackQuality.kbps160 => '160 kbps (Standard)',
                   PlaybackQuality.kbps320 => '320 kbps (High fidelity)',
-                }, style: TextStyle(color: subtextColor, fontSize: 13)),
-                trailing: Builder(
-                  builder: (context) {
-                    const items = <DropdownMenuItem<PlaybackQuality>>[
-                      DropdownMenuItem(
-                        value: PlaybackQuality.auto,
-                        child: Text('Auto'),
-                      ),
-                      DropdownMenuItem(
-                        value: PlaybackQuality.kbps96,
-                        child: Text('96k'),
-                      ),
-                      DropdownMenuItem(
-                        value: PlaybackQuality.kbps160,
-                        child: Text('160k'),
-                      ),
-                      DropdownMenuItem(
-                        value: PlaybackQuality.kbps320,
-                        child: Text('320k'),
-                      ),
-                    ];
-                    final safeStreaming = _safeDropdownValue(
-                      streamingQuality,
-                      items,
-                      fallback: PlaybackQuality.auto,
+                },
+                textColor: textColor,
+                subtextColor: subtextColor,
+                isDark: isDark,
+                value: streamingQuality,
+                fallback: PlaybackQuality.auto,
+                items: const <DropdownMenuItem<PlaybackQuality>>[
+                  DropdownMenuItem(
+                    value: PlaybackQuality.auto,
+                    child: Text('Auto', overflow: TextOverflow.ellipsis),
+                  ),
+                  DropdownMenuItem(
+                    value: PlaybackQuality.kbps96,
+                    child: Text('96k', overflow: TextOverflow.ellipsis),
+                  ),
+                  DropdownMenuItem(
+                    value: PlaybackQuality.kbps160,
+                    child: Text('160k', overflow: TextOverflow.ellipsis),
+                  ),
+                  DropdownMenuItem(
+                    value: PlaybackQuality.kbps320,
+                    child: Text('320k', overflow: TextOverflow.ellipsis),
+                  ),
+                ],
+                onChanged: (quality) {
+                  if (quality != null) {
+                    cubit.updatePreferences(
+                      UpdatePreferencesRequest(playbackQuality: quality),
                     );
-                    return DropdownButton<PlaybackQuality>(
-                      value: safeStreaming,
-                      dropdownColor: isDark ? _cardDark : Colors.white,
-                      underline: const SizedBox.shrink(),
-                      items: items,
-                      onChanged: (quality) {
-                        if (quality != null) {
-                          cubit.updatePreferences(
-                            UpdatePreferencesRequest(playbackQuality: quality),
-                          );
-                        }
-                      },
-                    );
-                  },
-                ),
+                  }
+                },
               ),
               Divider(
                 height: 1,
@@ -729,64 +692,46 @@ class _SettingsPageState extends State<SettingsPage> {
                 endIndent: 16,
                 color: isDark ? Colors.white12 : Colors.black12,
               ),
-              ListTile(
-                title: Text(
-                  'Download Quality',
-                  style: TextStyle(
-                    color: textColor,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                subtitle: Text(switch (downloadQuality) {
+              _buildResponsiveDropdownTile<PlaybackQuality>(
+                titleText: 'Download Quality',
+                subtitleText: switch (downloadQuality) {
                   PlaybackQuality.auto => 'Standard',
                   PlaybackQuality.kbps96 => '96 kbps (Compact size)',
                   PlaybackQuality.kbps160 => '160 kbps (Standard quality)',
                   PlaybackQuality.kbps320 => '320 kbps (Highest quality)',
-                }, style: TextStyle(color: subtextColor, fontSize: 13)),
-                trailing: Builder(
-                  builder: (context) {
-                    const items = <DropdownMenuItem<PlaybackQuality>>[
-                      DropdownMenuItem(
-                        value: PlaybackQuality.auto,
-                        child: Text('Auto'),
+                },
+                textColor: textColor,
+                subtextColor: subtextColor,
+                isDark: isDark,
+                value: downloadQuality,
+                fallback: PlaybackQuality.auto,
+                items: const <DropdownMenuItem<PlaybackQuality>>[
+                  DropdownMenuItem(
+                    value: PlaybackQuality.auto,
+                    child: Text('Auto', overflow: TextOverflow.ellipsis),
+                  ),
+                  DropdownMenuItem(
+                    value: PlaybackQuality.kbps96,
+                    child: Text('96k', overflow: TextOverflow.ellipsis),
+                  ),
+                  DropdownMenuItem(
+                    value: PlaybackQuality.kbps160,
+                    child: Text('160k', overflow: TextOverflow.ellipsis),
+                  ),
+                  DropdownMenuItem(
+                    value: PlaybackQuality.kbps320,
+                    child: Text('320k', overflow: TextOverflow.ellipsis),
+                  ),
+                ],
+                onChanged: (quality) {
+                  if (quality != null) {
+                    cubit.updatePreferences(
+                      UpdatePreferencesRequest(
+                        settingsData: SettingsData(downloadQuality: quality),
                       ),
-                      DropdownMenuItem(
-                        value: PlaybackQuality.kbps96,
-                        child: Text('96k'),
-                      ),
-                      DropdownMenuItem(
-                        value: PlaybackQuality.kbps160,
-                        child: Text('160k'),
-                      ),
-                      DropdownMenuItem(
-                        value: PlaybackQuality.kbps320,
-                        child: Text('320k'),
-                      ),
-                    ];
-                    final safeQuality = _safeDropdownValue(
-                      downloadQuality,
-                      items,
-                      fallback: PlaybackQuality.auto,
                     );
-                    return DropdownButton<PlaybackQuality>(
-                      value: safeQuality,
-                      dropdownColor: isDark ? _cardDark : Colors.white,
-                      underline: const SizedBox.shrink(),
-                      items: items,
-                      onChanged: (quality) {
-                        if (quality != null) {
-                          cubit.updatePreferences(
-                            UpdatePreferencesRequest(
-                              settingsData: SettingsData(
-                                downloadQuality: quality,
-                              ),
-                            ),
-                          );
-                        }
-                      },
-                    );
-                  },
-                ),
+                  }
+                },
               ),
               Divider(
                 height: 1,
@@ -874,13 +819,18 @@ class _SettingsPageState extends State<SettingsPage> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          'Discovery Balance',
-                          style: TextStyle(
-                            color: textColor,
-                            fontWeight: FontWeight.w600,
+                        Expanded(
+                          child: Text(
+                            'Discovery Balance',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: textColor,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
+                        const SizedBox(width: 8),
                         Text(
                           '$discoveryBalance%',
                           style: TextStyle(
@@ -937,13 +887,18 @@ class _SettingsPageState extends State<SettingsPage> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          'Default Volume',
-                          style: TextStyle(
-                            color: textColor,
-                            fontWeight: FontWeight.w600,
+                        Expanded(
+                          child: Text(
+                            'Default Volume',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: textColor,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
+                        const SizedBox(width: 8),
                         Text(
                           '${((_volumeDraft ?? state.defaultVolume) * 100).round()}%',
                           style: TextStyle(
@@ -1041,23 +996,27 @@ class _SettingsPageState extends State<SettingsPage> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Row(
-                          children: [
-                            Text(
-                              'Audio Crossfade',
-                              style: TextStyle(
-                                color: supportsCrossfade
-                                    ? textColor
-                                    : Colors.grey,
-                                fontWeight: FontWeight.w600,
+                        Flexible(
+                          child: Wrap(
+                            spacing: 8,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                'Audio Crossfade',
+                                style: TextStyle(
+                                  color: supportsCrossfade
+                                      ? textColor
+                                      : Colors.grey,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
-                            ),
-                            if (!supportsCrossfade) ...[
-                              const SizedBox(width: 8),
-                              _buildCapabilityBadge('Unavailable'),
+                              if (!supportsCrossfade)
+                                _buildCapabilityBadge('Unavailable'),
                             ],
-                          ],
+                          ),
                         ),
+                        const SizedBox(width: 8),
                         Text(
                           supportsCrossfade
                               ? (crossfadeSec > 0 ? '${crossfadeSec}s' : 'Off')
@@ -1102,7 +1061,10 @@ class _SettingsPageState extends State<SettingsPage> {
                 color: isDark ? Colors.white12 : Colors.black12,
               ),
               SwitchListTile(
-                title: Row(
+                title: Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(
                       'Skip Silence',
@@ -1111,14 +1073,12 @@ class _SettingsPageState extends State<SettingsPage> {
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    if (!supportsSkipSilence) ...[
-                      const SizedBox(width: 8),
+                    if (!supportsSkipSilence)
                       _buildCapabilityBadge(
                         _capabilities.isWeb
                             ? 'Unavailable on Web'
                             : 'Android only',
                       ),
-                    ],
                   ],
                 ),
                 subtitle: Text(
@@ -1143,8 +1103,11 @@ class _SettingsPageState extends State<SettingsPage> {
                 endIndent: 16,
                 color: isDark ? Colors.white12 : Colors.black12,
               ),
-              ListTile(
-                title: Row(
+              _buildResponsiveDropdownTile<String>(
+                titleWidget: Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(
                       'Equalizer Preset',
@@ -1153,77 +1116,62 @@ class _SettingsPageState extends State<SettingsPage> {
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    if (!supportsEqualizer) ...[
-                      const SizedBox(width: 8),
+                    if (!supportsEqualizer)
                       _buildCapabilityBadge(
                         _capabilities.isWeb
                             ? 'Native DSP unavailable on Web'
                             : 'Android hardware EQ only',
                       ),
-                    ],
                   ],
                 ),
-                subtitle: Text(
-                  supportsEqualizer
-                      ? eqPreset.toUpperCase()
-                      : 'Hardware EQ not available on this platform',
-                  style: TextStyle(color: subtextColor, fontSize: 13),
-                ),
-                trailing: supportsEqualizer
-                    ? Builder(
-                        builder: (context) {
-                          const items = <DropdownMenuItem<String>>[
-                            DropdownMenuItem(
-                              value: 'flat',
-                              child: Text('Flat'),
-                            ),
-                            DropdownMenuItem(
-                              value: 'rock',
-                              child: Text('Rock'),
-                            ),
-                            DropdownMenuItem(value: 'pop', child: Text('Pop')),
-                            DropdownMenuItem(
-                              value: 'jazz',
-                              child: Text('Jazz'),
-                            ),
-                            DropdownMenuItem(
-                              value: 'classical',
-                              child: Text('Classical'),
-                            ),
-                            DropdownMenuItem(
-                              value: 'bass_boost',
-                              child: Text('Bass Boost'),
-                            ),
-                            DropdownMenuItem(
-                              value: 'vocal',
-                              child: Text('Vocal'),
-                            ),
-                          ];
-                          final safePreset = _safeDropdownValue(
-                            eqPreset,
-                            items,
-                            fallback: 'flat',
-                          );
-                          return DropdownButton<String>(
-                            value: safePreset,
-                            dropdownColor: isDark ? _cardDark : Colors.white,
-                            underline: const SizedBox.shrink(),
-                            items: items,
-                            onChanged: (preset) {
-                              if (preset != null) {
-                                cubit.updatePreferences(
-                                  UpdatePreferencesRequest(
-                                    settingsData: SettingsData(
-                                      eqPreset: preset,
-                                    ),
-                                  ),
-                                );
-                              }
-                            },
-                          );
-                        },
-                      )
-                    : null,
+                subtitleText: supportsEqualizer
+                    ? eqPreset.toUpperCase()
+                    : 'Hardware EQ not available on this platform',
+                textColor: textColor,
+                subtextColor: subtextColor,
+                isDark: isDark,
+                showDropdown: supportsEqualizer,
+                value: eqPreset,
+                fallback: 'flat',
+                items: const <DropdownMenuItem<String>>[
+                  DropdownMenuItem(
+                    value: 'flat',
+                    child: Text('Flat', overflow: TextOverflow.ellipsis),
+                  ),
+                  DropdownMenuItem(
+                    value: 'rock',
+                    child: Text('Rock', overflow: TextOverflow.ellipsis),
+                  ),
+                  DropdownMenuItem(
+                    value: 'pop',
+                    child: Text('Pop', overflow: TextOverflow.ellipsis),
+                  ),
+                  DropdownMenuItem(
+                    value: 'jazz',
+                    child: Text('Jazz', overflow: TextOverflow.ellipsis),
+                  ),
+                  DropdownMenuItem(
+                    value: 'classical',
+                    child: Text('Classical', overflow: TextOverflow.ellipsis),
+                  ),
+                  DropdownMenuItem(
+                    value: 'bass_boost',
+                    child: Text('Bass Boost', overflow: TextOverflow.ellipsis),
+                  ),
+                  DropdownMenuItem(
+                    value: 'vocal',
+                    child: Text('Vocal', overflow: TextOverflow.ellipsis),
+                  ),
+                ],
+                onChanged: (preset) {
+                  if (preset != null) {
+                    cubit.updatePreferences(
+                      UpdatePreferencesRequest(
+                        settingsData: SettingsData(eqPreset: preset),
+                      ),
+                    );
+                  }
+                },
               ),
             ],
           ),
@@ -1425,6 +1373,87 @@ class _SettingsPageState extends State<SettingsPage> {
     await showDialog<void>(
       context: context,
       builder: (_) => _ManualPathNoticeDialog(isDark: isDark, color: color),
+    );
+  }
+
+  Widget _buildResponsiveDropdownTile<T>({
+    String? titleText,
+    Widget? titleWidget,
+    required String subtitleText,
+    required Color textColor,
+    required Color subtextColor,
+    required bool isDark,
+    required T value,
+    required T fallback,
+    required List<DropdownMenuItem<T>> items,
+    required ValueChanged<T?> onChanged,
+    bool showDropdown = true,
+  }) {
+    final title =
+        titleWidget ??
+        Text(
+          titleText ?? '',
+          style: TextStyle(color: textColor, fontWeight: FontWeight.w600),
+        );
+    final subtitle = Text(
+      subtitleText,
+      style: TextStyle(color: subtextColor, fontSize: 13),
+    );
+    if (!showDropdown) {
+      return ListTile(title: title, subtitle: subtitle);
+    }
+
+    final safeValue = _safeDropdownValue(value, items, fallback: fallback);
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+        final shouldStack =
+            constraints.maxWidth < 360 ||
+            (textScale >= 1.2 && constraints.maxWidth < 420);
+
+        if (shouldStack) {
+          return Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                title,
+                const SizedBox(height: 2),
+                subtitle,
+                const SizedBox(height: 8),
+                DropdownButton<T>(
+                  isExpanded: true,
+                  isDense: true,
+                  value: safeValue,
+                  dropdownColor: isDark ? _cardDark : Colors.white,
+                  underline: const SizedBox.shrink(),
+                  items: items,
+                  onChanged: onChanged,
+                ),
+              ],
+            ),
+          );
+        }
+
+        return ListTile(
+          title: title,
+          subtitle: subtitle,
+          trailing: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: (constraints.maxWidth * 0.42).clamp(110.0, 240.0),
+            ),
+            child: DropdownButton<T>(
+              isExpanded: true,
+              value: safeValue,
+              dropdownColor: isDark ? _cardDark : Colors.white,
+              underline: const SizedBox.shrink(),
+              items: items,
+              onChanged: onChanged,
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -2012,27 +2041,29 @@ class _ManualPathNoticeDialogState extends State<_ManualPathNoticeDialog> {
         'Enter Download Path',
         style: TextStyle(color: widget.color, fontWeight: FontWeight.bold),
       ),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          TextField(
-            controller: _controller,
-            decoration: const InputDecoration(
-              hintText: 'e.g. Music/My Songs',
-              border: OutlineInputBorder(),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              controller: _controller,
+              decoration: const InputDecoration(
+                hintText: 'e.g. Music/My Songs',
+                border: OutlineInputBorder(),
+              ),
             ),
-          ),
-          const SizedBox(height: 10),
-          Text(
-            _notice ??
-                'Android requires choosing a folder through the system folder picker to grant write access. Typed paths are not automatically authorized.',
-            style: TextStyle(
-              fontSize: 12,
-              color: _notice != null ? Colors.amberAccent : Colors.grey,
+            const SizedBox(height: 10),
+            Text(
+              _notice ??
+                  'Android requires choosing a folder through the system folder picker to grant write access. Typed paths are not automatically authorized.',
+              style: TextStyle(
+                fontSize: 12,
+                color: _notice != null ? Colors.amberAccent : Colors.grey,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
       actions: [
         TextButton(

@@ -114,6 +114,7 @@ class _LoginPageState extends State<LoginPage> {
                 backgroundColor: isDark ? _bgDark : Colors.white,
                 elevation: 0,
                 leading: IconButton(
+                  tooltip: 'Back',
                   icon: Icon(Icons.arrow_back, color: color),
                   onPressed: () => Navigator.maybePop(context),
                 ),
@@ -297,6 +298,9 @@ class _LoginPageState extends State<LoginPage> {
                                               key: const ValueKey(
                                                 'login_toggle_password',
                                               ),
+                                              tooltip: _obscurePassword
+                                                  ? 'Show password'
+                                                  : 'Hide password',
                                               icon: Icon(
                                                 _obscurePassword
                                                     ? Icons.visibility_outlined

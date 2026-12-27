@@ -68,6 +68,7 @@ class _SupportReportPageState extends State<SupportReportPage> {
                   ),
                 ),
                 leading: IconButton(
+                  tooltip: 'Back',
                   icon: Icon(Icons.arrow_back, color: color),
                   onPressed: () {
                     cubit?.resetSupportReportStatus();
@@ -185,11 +186,14 @@ class _SupportReportPageState extends State<SupportReportPage> {
                       color: isDark ? Colors.white12 : Colors.black12,
                     ),
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
+                  child: Wrap(
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 4,
                     children: [
                       Text(
-                        'Reference ID: ',
+                        'Reference ID:',
                         style: TextStyle(
                           color: isDark ? Colors.white70 : Colors.black54,
                           fontSize: 13,
@@ -204,7 +208,6 @@ class _SupportReportPageState extends State<SupportReportPage> {
                           letterSpacing: 1.1,
                         ),
                       ),
-                      const SizedBox(width: 8),
                       IconButton(
                         icon: const Icon(Icons.copy, size: 18),
                         tooltip: 'Copy Reference ID',
@@ -222,8 +225,10 @@ class _SupportReportPageState extends State<SupportReportPage> {
                   ),
                 ),
                 const SizedBox(height: 28),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 16,
+                  runSpacing: 12,
                   children: [
                     OutlinedButton(
                       onPressed: () {
@@ -233,7 +238,6 @@ class _SupportReportPageState extends State<SupportReportPage> {
                       },
                       child: const Text('Submit Another'),
                     ),
-                    const SizedBox(width: 16),
                     ElevatedButton(
                       style: ElevatedButton.styleFrom(backgroundColor: color),
                       onPressed: () {
@@ -269,239 +273,247 @@ class _SupportReportPageState extends State<SupportReportPage> {
 
     return SingleChildScrollView(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
-      child: Form(
-        key: _formKey,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Card(
-              color: cardBg,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
-              elevation: 0,
-              child: Padding(
-                padding: const EdgeInsets.all(16.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Category',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: textColor,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    DropdownButtonFormField<SupportReportCategory>(
-                      initialValue: _selectedCategory,
-                      dropdownColor: isDark ? _cardDark : Colors.white,
-                      decoration: InputDecoration(
-                        filled: true,
-                        fillColor: isDark ? Colors.black26 : Colors.white,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          borderSide: BorderSide(
-                            color: isDark ? Colors.white12 : Colors.black12,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: Form(
+            key: _formKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Card(
+                  color: cardBg,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  elevation: 0,
+                  child: Padding(
+                    padding: const EdgeInsets.all(16.0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Category',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: textColor,
                           ),
                         ),
-                      ),
-                      items: const [
-                        DropdownMenuItem(
-                          value: SupportReportCategory.bug,
-                          child: Text('Bug Report'),
-                        ),
-                        DropdownMenuItem(
-                          value: SupportReportCategory.playback,
-                          child: Text('Playback Issue'),
-                        ),
-                        DropdownMenuItem(
-                          value: SupportReportCategory.account,
-                          child: Text('Account & Sync Issue'),
-                        ),
-                        DropdownMenuItem(
-                          value: SupportReportCategory.feedback,
-                          child: Text('General Feedback / Feature Request'),
+                        const SizedBox(height: 8),
+                        DropdownButtonFormField<SupportReportCategory>(
+                          initialValue: _selectedCategory,
+                          dropdownColor: isDark ? _cardDark : Colors.white,
+                          decoration: InputDecoration(
+                            filled: true,
+                            fillColor: isDark ? Colors.black26 : Colors.white,
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: BorderSide(
+                                color: isDark ? Colors.white12 : Colors.black12,
+                              ),
+                            ),
+                          ),
+                          items: const [
+                            DropdownMenuItem(
+                              value: SupportReportCategory.bug,
+                              child: Text('Bug Report'),
+                            ),
+                            DropdownMenuItem(
+                              value: SupportReportCategory.playback,
+                              child: Text('Playback Issue'),
+                            ),
+                            DropdownMenuItem(
+                              value: SupportReportCategory.account,
+                              child: Text('Account & Sync Issue'),
+                            ),
+                            DropdownMenuItem(
+                              value: SupportReportCategory.feedback,
+                              child: Text('General Feedback / Feature Request'),
+                            ),
+                          ],
+                          onChanged: isSubmitting
+                              ? null
+                              : (category) {
+                                  if (category != null) {
+                                    setState(
+                                      () => _selectedCategory = category,
+                                    );
+                                  }
+                                },
                         ),
                       ],
-                      onChanged: isSubmitting
-                          ? null
-                          : (category) {
-                              if (category != null) {
-                                setState(() => _selectedCategory = category);
-                              }
-                            },
                     ),
-                  ],
+                  ),
                 ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Card(
-              color: cardBg,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
-              elevation: 0,
-              child: Padding(
-                padding: const EdgeInsets.all(16.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Subject',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: textColor,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    TextFormField(
-                      controller: _subjectController,
-                      enabled: !isSubmitting,
-                      maxLength: 120,
-                      decoration: InputDecoration(
-                        hintText:
-                            'Brief summary of the issue (up to 120 chars)',
-                        filled: true,
-                        fillColor: isDark ? Colors.black26 : Colors.white,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          borderSide: BorderSide(
-                            color: isDark ? Colors.white12 : Colors.black12,
+                const SizedBox(height: 16),
+                Card(
+                  color: cardBg,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  elevation: 0,
+                  child: Padding(
+                    padding: const EdgeInsets.all(16.0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Subject',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: textColor,
                           ),
                         ),
-                      ),
-                      validator: (value) {
-                        final trimmed = value?.trim() ?? '';
-                        if (trimmed.isEmpty) {
-                          return 'Subject is required.';
-                        }
-                        if (trimmed.length > 120) {
-                          return 'Subject is too long (max 120).';
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      'Detailed Description',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: textColor,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    TextFormField(
-                      controller: _messageController,
-                      enabled: !isSubmitting,
-                      minLines: 4,
-                      maxLines: 8,
-                      maxLength: 2000,
-                      decoration: InputDecoration(
-                        hintText:
-                            'Describe what happened, steps to reproduce, or feedback details (10-2000 chars)',
-                        filled: true,
-                        fillColor: isDark ? Colors.black26 : Colors.white,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          borderSide: BorderSide(
-                            color: isDark ? Colors.white12 : Colors.black12,
+                        const SizedBox(height: 8),
+                        TextFormField(
+                          controller: _subjectController,
+                          enabled: !isSubmitting,
+                          maxLength: 120,
+                          decoration: InputDecoration(
+                            hintText:
+                                'Brief summary of the issue (up to 120 chars)',
+                            filled: true,
+                            fillColor: isDark ? Colors.black26 : Colors.white,
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: BorderSide(
+                                color: isDark ? Colors.white12 : Colors.black12,
+                              ),
+                            ),
+                          ),
+                          validator: (value) {
+                            final trimmed = value?.trim() ?? '';
+                            if (trimmed.isEmpty) {
+                              return 'Subject is required.';
+                            }
+                            if (trimmed.length > 120) {
+                              return 'Subject is too long (max 120).';
+                            }
+                            return null;
+                          },
+                        ),
+                        const SizedBox(height: 16),
+                        Text(
+                          'Detailed Description',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: textColor,
                           ),
                         ),
-                      ),
-                      validator: (value) {
-                        final trimmed = value?.trim() ?? '';
-                        if (trimmed.isEmpty) {
-                          return 'Message is required.';
-                        }
-                        if (trimmed.length < 10) {
-                          return 'Please provide at least 10 characters.';
-                        }
-                        if (trimmed.length > 2000) {
-                          return 'Message exceeds 2000 characters.';
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      'Contact Email (Optional)',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: textColor,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    TextFormField(
-                      controller: _emailController,
-                      enabled: !isSubmitting,
-                      keyboardType: TextInputType.emailAddress,
-                      decoration: InputDecoration(
-                        hintText: 'If you would like a reply',
-                        filled: true,
-                        fillColor: isDark ? Colors.black26 : Colors.white,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          borderSide: BorderSide(
-                            color: isDark ? Colors.white12 : Colors.black12,
+                        const SizedBox(height: 8),
+                        TextFormField(
+                          controller: _messageController,
+                          enabled: !isSubmitting,
+                          minLines: 4,
+                          maxLines: 8,
+                          maxLength: 2000,
+                          decoration: InputDecoration(
+                            hintText:
+                                'Describe what happened, steps to reproduce, or feedback details (10-2000 chars)',
+                            filled: true,
+                            fillColor: isDark ? Colors.black26 : Colors.white,
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: BorderSide(
+                                color: isDark ? Colors.white12 : Colors.black12,
+                              ),
+                            ),
+                          ),
+                          validator: (value) {
+                            final trimmed = value?.trim() ?? '';
+                            if (trimmed.isEmpty) {
+                              return 'Message is required.';
+                            }
+                            if (trimmed.length < 10) {
+                              return 'Please provide at least 10 characters.';
+                            }
+                            if (trimmed.length > 2000) {
+                              return 'Message exceeds 2000 characters.';
+                            }
+                            return null;
+                          },
+                        ),
+                        const SizedBox(height: 16),
+                        Text(
+                          'Contact Email (Optional)',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: textColor,
                           ),
                         ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 24),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: color,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-              onPressed: isSubmitting
-                  ? null
-                  : () {
-                      if (_formKey.currentState?.validate() ?? false) {
-                        cubit.submitSupportReport(
-                          SupportReportRequest(
-                            category: _selectedCategory,
-                            subject: _subjectController.text.trim(),
-                            message: _messageController.text.trim(),
-                            contactEmail: _emailController.text.trim().isEmpty
-                                ? null
-                                : _emailController.text.trim(),
+                        const SizedBox(height: 8),
+                        TextFormField(
+                          controller: _emailController,
+                          enabled: !isSubmitting,
+                          keyboardType: TextInputType.emailAddress,
+                          decoration: InputDecoration(
+                            hintText: 'If you would like a reply',
+                            filled: true,
+                            fillColor: isDark ? Colors.black26 : Colors.white,
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: BorderSide(
+                                color: isDark ? Colors.white12 : Colors.black12,
+                              ),
+                            ),
                           ),
-                        );
-                      }
-                    },
-              child: isSubmitting
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
-                  : const Text(
-                      'Submit Report',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                      ),
+                        ),
+                      ],
                     ),
+                  ),
+                ),
+                const SizedBox(height: 24),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: color,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  onPressed: isSubmitting
+                      ? null
+                      : () {
+                          if (_formKey.currentState?.validate() ?? false) {
+                            cubit.submitSupportReport(
+                              SupportReportRequest(
+                                category: _selectedCategory,
+                                subject: _subjectController.text.trim(),
+                                message: _messageController.text.trim(),
+                                contactEmail:
+                                    _emailController.text.trim().isEmpty
+                                    ? null
+                                    : _emailController.text.trim(),
+                              ),
+                            );
+                          }
+                        },
+                  child: isSubmitting
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text(
+                          'Submit Report',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                ),
+                const SizedBox(height: 32),
+              ],
             ),
-            const SizedBox(height: 32),
-          ],
+          ),
         ),
       ),
     );

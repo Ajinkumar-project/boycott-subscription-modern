@@ -226,8 +226,12 @@ class _PlaylistsPageState extends State<PlaylistsPage> {
                                   ),
                                   subtitle: Text(
                                     '$trackCount tracks • $visibilityLabel',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                   ),
                                   trailing: PopupMenuButton<String>(
+                                    tooltip:
+                                        'More options for ${playlist.title}',
                                     onSelected: (action) async {
                                       if (action == 'edit') {
                                         await showCreateOrEditPlaylistDialog(

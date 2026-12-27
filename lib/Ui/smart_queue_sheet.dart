@@ -159,6 +159,7 @@ class _SmartQueueSheetState extends State<SmartQueueSheet> {
                             ),
                           ),
                           IconButton(
+                            tooltip: 'Close',
                             onPressed: () => Navigator.of(context).pop(),
                             icon: const Icon(Icons.close),
                           ),
@@ -184,43 +185,59 @@ class _SmartQueueSheetState extends State<SmartQueueSheet> {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Row(
-                                      children: [
-                                        Expanded(
-                                          child: Text(
-                                            'Smart Queue',
-                                            style: TextStyle(
-                                              color: Color(activeColor),
-                                              fontWeight: FontWeight.bold,
-                                            ),
-                                          ),
-                                        ),
-                                        Switch(
-                                          value: sqState.smartQueueEnabled,
-                                          onChanged: smartQueueCubit
-                                              .setSmartQueueEnabled,
-                                        ),
-                                        ElevatedButton.icon(
-                                          onPressed: sqState.isGenerating
-                                              ? null
-                                              : () => smartQueueCubit
-                                                    .generateForCurrentTrack(),
-                                          icon: sqState.isGenerating
-                                              ? const SizedBox(
-                                                  width: 14,
-                                                  height: 14,
-                                                  child:
-                                                      CircularProgressIndicator(
-                                                        strokeWidth: 2,
-                                                      ),
-                                                )
-                                              : const Icon(
-                                                  Icons.auto_awesome,
-                                                  size: 16,
+                                    SizedBox(
+                                      width: double.infinity,
+                                      child: Wrap(
+                                        spacing: 8,
+                                        runSpacing: 6,
+                                        crossAxisAlignment:
+                                            WrapCrossAlignment.center,
+                                        alignment: WrapAlignment.spaceBetween,
+                                        children: [
+                                          Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Text(
+                                                'Smart Queue',
+                                                style: TextStyle(
+                                                  color: Color(activeColor),
+                                                  fontWeight: FontWeight.bold,
                                                 ),
-                                          label: const Text('Fill Queue'),
-                                        ),
-                                      ],
+                                              ),
+                                              const SizedBox(width: 4),
+                                              Semantics(
+                                                label: 'Smart Queue',
+                                                child: Switch(
+                                                  value:
+                                                      sqState.smartQueueEnabled,
+                                                  onChanged: smartQueueCubit
+                                                      .setSmartQueueEnabled,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          ElevatedButton.icon(
+                                            onPressed: sqState.isGenerating
+                                                ? null
+                                                : () => smartQueueCubit
+                                                      .generateForCurrentTrack(),
+                                            icon: sqState.isGenerating
+                                                ? const SizedBox(
+                                                    width: 14,
+                                                    height: 14,
+                                                    child:
+                                                        CircularProgressIndicator(
+                                                          strokeWidth: 2,
+                                                        ),
+                                                  )
+                                                : const Icon(
+                                                    Icons.auto_awesome,
+                                                    size: 16,
+                                                  ),
+                                            label: const Text('Fill Queue'),
+                                          ),
+                                        ],
+                                      ),
                                     ),
                                     Row(
                                       children: [
@@ -229,18 +246,24 @@ class _SmartQueueSheetState extends State<SmartQueueSheet> {
                                           style: TextStyle(fontSize: 12),
                                         ),
                                         Expanded(
-                                          child: Slider(
-                                            min: 0,
-                                            max: 100,
-                                            divisions: 4,
-                                            value: sqState.discoveryBalance
-                                                .toDouble(),
-                                            activeColor: Color(activeColor),
-                                            onChanged: (value) =>
-                                                smartQueueCubit
-                                                    .setDiscoveryBalance(
-                                                      value.round(),
-                                                    ),
+                                          child: Semantics(
+                                            label: 'Discovery balance',
+                                            child: Slider(
+                                              min: 0,
+                                              max: 100,
+                                              divisions: 4,
+                                              value: sqState.discoveryBalance
+                                                  .toDouble(),
+                                              activeColor: Color(activeColor),
+                                              semanticFormatterCallback:
+                                                  (value) =>
+                                                      '${value.round()}%',
+                                              onChanged: (value) =>
+                                                  smartQueueCubit
+                                                      .setDiscoveryBalance(
+                                                        value.round(),
+                                                      ),
+                                            ),
                                           ),
                                         ),
                                         Text(
@@ -307,89 +330,84 @@ class _SmartQueueSheetState extends State<SmartQueueSheet> {
                                         ),
                                       )
                                     else
-                                      ...List.generate(
-                                        playerState.queue.length,
-                                        (index) {
-                                          final item = playerState.queue[index];
-                                          final isCurrent =
-                                              index == playerState.currentIndex;
-                                          final isSmart =
-                                              item.sourceContext ==
-                                              'smart_queue';
-                                          final reason = sqState?.reasonFor(
-                                            item.providerId,
-                                          );
-                                          return ListTile(
-                                            selected: isCurrent,
-                                            leading: Icon(
-                                              isCurrent
-                                                  ? Icons.equalizer
-                                                  : (isSmart
-                                                        ? Icons.auto_awesome
-                                                        : Icons.music_note),
-                                              color: Color(activeColor),
+                                      ...List.generate(playerState.queue.length, (
+                                        index,
+                                      ) {
+                                        final item = playerState.queue[index];
+                                        final isCurrent =
+                                            index == playerState.currentIndex;
+                                        final isSmart =
+                                            item.sourceContext == 'smart_queue';
+                                        final reason = sqState?.reasonFor(
+                                          item.providerId,
+                                        );
+                                        return ListTile(
+                                          selected: isCurrent,
+                                          leading: Icon(
+                                            isCurrent
+                                                ? Icons.equalizer
+                                                : (isSmart
+                                                      ? Icons.auto_awesome
+                                                      : Icons.music_note),
+                                            color: Color(activeColor),
+                                          ),
+                                          title: Text(
+                                            _unescape.convert(item.title),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontWeight: isCurrent
+                                                  ? FontWeight.bold
+                                                  : FontWeight.normal,
+                                              color: isCurrent
+                                                  ? Color(activeColor)
+                                                  : null,
                                             ),
-                                            title: Text(
-                                              _unescape.convert(item.title),
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                fontWeight: isCurrent
-                                                    ? FontWeight.bold
-                                                    : FontWeight.normal,
-                                                color: isCurrent
-                                                    ? Color(activeColor)
-                                                    : null,
-                                              ),
-                                            ),
-                                            subtitle: Text(
-                                              [
-                                                if (item
-                                                    .artistDisplay
-                                                    .isNotEmpty)
-                                                  item.artistDisplay,
-                                                if (isSmart)
-                                                  reason ?? 'Smart Queue',
-                                              ].join(' • '),
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
-                                            trailing: Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                if (index > 0)
-                                                  IconButton(
-                                                    tooltip: 'Move Up',
-                                                    icon: const Icon(
-                                                      Icons.arrow_upward,
-                                                      size: 18,
-                                                    ),
-                                                    onPressed: () =>
-                                                        smartQueueCubit
-                                                            ?.reorderQueueItem(
-                                                              index,
-                                                              index - 1,
-                                                            ),
-                                                  ),
+                                          ),
+                                          subtitle: Text(
+                                            [
+                                              if (item.artistDisplay.isNotEmpty)
+                                                item.artistDisplay,
+                                              if (isSmart)
+                                                reason ?? 'Smart Queue',
+                                            ].join(' • '),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                          trailing: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              if (index > 0)
                                                 IconButton(
-                                                  tooltip: 'Remove from Queue',
+                                                  tooltip:
+                                                      'Move ${_unescape.convert(item.title)} up',
                                                   icon: const Icon(
-                                                    Icons.close,
+                                                    Icons.arrow_upward,
                                                     size: 18,
                                                   ),
                                                   onPressed: () =>
                                                       smartQueueCubit
-                                                          ?.removeQueueItem(
+                                                          ?.reorderQueueItem(
                                                             index,
+                                                            index - 1,
                                                           ),
                                                 ),
-                                              ],
-                                            ),
-                                            onTap: () => smartQueueCubit
-                                                ?.playQueueIndex(index),
-                                          );
-                                        },
-                                      ),
+                                              IconButton(
+                                                tooltip:
+                                                    'Remove ${_unescape.convert(item.title)} from queue',
+                                                icon: const Icon(
+                                                  Icons.close,
+                                                  size: 18,
+                                                ),
+                                                onPressed: () => smartQueueCubit
+                                                    ?.removeQueueItem(index),
+                                              ),
+                                            ],
+                                          ),
+                                          onTap: () => smartQueueCubit
+                                              ?.playQueueIndex(index),
+                                        );
+                                      }),
                                     if (recommendationsCubit != null &&
                                         playerState.currentTrack != null) ...[
                                       const Divider(height: 24),
@@ -627,6 +645,7 @@ class _SimilarTracksSheetState extends State<SimilarTracksSheet> {
                             ),
                           ),
                           IconButton(
+                            tooltip: 'Close',
                             onPressed: () => Navigator.of(context).pop(),
                             icon: const Icon(Icons.close),
                           ),

@@ -237,7 +237,7 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
                         if (summary == null ||
                             state.status == AnalyticsStatus.empty) {
                           return ListView(
-                            padding: const EdgeInsets.all(24),
+                            padding: const EdgeInsets.fromLTRB(24, 24, 24, 96),
                             children: [
                               const SizedBox(height: 48),
                               Icon(
@@ -348,30 +348,41 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
                 isdark: isdark,
               ),
               const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: _buildStatCard(
-                      context,
-                      label: 'Favorites',
-                      value: '${summary.favoritesCount}',
-                      icon: Icons.favorite_border,
-                      activeColor: activeColor,
-                      isdark: isdark,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _buildStatCard(
-                      context,
-                      label: 'Saved Albums',
-                      value: '${summary.savedAlbumsCount}',
-                      icon: Icons.album_outlined,
-                      activeColor: activeColor,
-                      isdark: isdark,
-                    ),
-                  ),
-                ],
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final favoritesCard = _buildStatCard(
+                    context,
+                    label: 'Favorites',
+                    value: '${summary.favoritesCount}',
+                    icon: Icons.favorite_border,
+                    activeColor: activeColor,
+                    isdark: isdark,
+                  );
+                  final albumsCard = _buildStatCard(
+                    context,
+                    label: 'Saved Albums',
+                    value: '${summary.savedAlbumsCount}',
+                    icon: Icons.album_outlined,
+                    activeColor: activeColor,
+                    isdark: isdark,
+                  );
+                  if (constraints.maxWidth < 360) {
+                    return Column(
+                      children: [
+                        favoritesCard,
+                        const SizedBox(height: 10),
+                        albumsCard,
+                      ],
+                    );
+                  }
+                  return Row(
+                    children: [
+                      Expanded(child: favoritesCard),
+                      const SizedBox(width: 10),
+                      Expanded(child: albumsCard),
+                    ],
+                  );
+                },
               ),
               const SizedBox(height: 10),
               _buildStatCard(

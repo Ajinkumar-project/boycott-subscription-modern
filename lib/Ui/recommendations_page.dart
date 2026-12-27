@@ -299,7 +299,7 @@ class _RecommendationsPageState extends State<RecommendationsPage> {
                                 ),
                               ),
                               SizedBox(
-                                height: 225,
+                                height: 248,
                                 child: ListView.builder(
                                   scrollDirection: Axis.horizontal,
                                   padding: const EdgeInsets.symmetric(
@@ -309,7 +309,7 @@ class _RecommendationsPageState extends State<RecommendationsPage> {
                                   itemBuilder: (context, index) {
                                     final mix = state.mixes[index];
                                     return SizedBox(
-                                      width: 210,
+                                      width: 220,
                                       child: Card(
                                         color: isdark
                                             ? Colors.white10
@@ -371,7 +371,11 @@ class _RecommendationsPageState extends State<RecommendationsPage> {
                                                   ),
                                                 ),
                                                 const SizedBox(height: 8),
-                                                Row(
+                                                Wrap(
+                                                  spacing: 4,
+                                                  runSpacing: 4,
+                                                  crossAxisAlignment:
+                                                      WrapCrossAlignment.center,
                                                   children: [
                                                     ElevatedButton.icon(
                                                       onPressed:
@@ -415,7 +419,6 @@ class _RecommendationsPageState extends State<RecommendationsPage> {
                                                       ),
                                                       label: const Text('Play'),
                                                     ),
-                                                    const SizedBox(width: 4),
                                                     IconButton(
                                                       tooltip:
                                                           'Queue Mix Tracks',
@@ -583,6 +586,8 @@ class _RecommendationsPageState extends State<RecommendationsPage> {
                                             ),
                                           ),
                                           PopupMenuButton<String>(
+                                            tooltip:
+                                                'More options for ${_unescape.convert(song.title)}',
                                             onSelected: (action) {
                                               if (action == 'dismiss') {
                                                 _submitFeedback(

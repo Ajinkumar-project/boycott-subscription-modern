@@ -55,6 +55,7 @@ class _AccountPageState extends State<AccountPage> {
                   ),
                 ),
                 leading: IconButton(
+                  tooltip: 'Back',
                   icon: Icon(Icons.arrow_back, color: color),
                   onPressed: () => Navigator.maybePop(context),
                 ),
@@ -234,234 +235,252 @@ class _AccountPageState extends State<AccountPage> {
 
     return SingleChildScrollView(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Profile header card
-          Card(
-            color: cardBg,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-            ),
-            elevation: 0,
-            child: Padding(
-              padding: const EdgeInsets.all(20.0),
-              child: Row(
-                children: [
-                  Builder(
-                    builder: (context) {
-                      final rawName = user.displayName?.trim() ?? '';
-                      final fallbackSource = rawName.isNotEmpty
-                          ? rawName
-                          : user.email.trim();
-                      final initial = fallbackSource.isNotEmpty
-                          ? fallbackSource.characters.first.toUpperCase()
-                          : '?';
-                      final fallbackAvatar = Text(
-                        initial,
-                        style: TextStyle(
-                          fontSize: 28,
-                          fontWeight: FontWeight.bold,
-                          color: color,
-                        ),
-                      );
-                      final avatarUrl = user.avatarUrl?.trim() ?? '';
-                      return CircleAvatar(
-                        radius: 36,
-                        backgroundColor: color.withValues(alpha: 0.2),
-                        child: avatarUrl.isNotEmpty
-                            ? ClipOval(
-                                child: Image.network(
-                                  avatarUrl,
-                                  width: 72,
-                                  height: 72,
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (_, _, _) => fallbackAvatar,
-                                ),
-                              )
-                            : fallbackAvatar,
-                      );
-                    },
-                  ),
-                  const SizedBox(width: 20),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          user.displayName ?? 'Music Listener',
-                          style: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.bold,
-                            color: textColor,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          user.email,
-                          style: TextStyle(fontSize: 14, color: subtextColor),
-                        ),
-                        if (user.dateJoined != null) ...[
-                          const SizedBox(height: 6),
-                          Text(
-                            'Member since ${user.dateJoined!.year}-${user.dateJoined!.month.toString().padLeft(2, '0')}',
-                            style: TextStyle(fontSize: 12, color: subtextColor),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 20),
-
-          // Profile actions card
-          Card(
-            color: cardBg,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-            ),
-            elevation: 0,
-            child: Column(
-              children: [
-                ListTile(
-                  leading: Icon(Icons.edit_outlined, color: color),
-                  title: Text(
-                    'Edit Profile',
-                    style: TextStyle(
-                      color: textColor,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  subtitle: Text(
-                    'Update display name, email, or avatar',
-                    style: TextStyle(color: subtextColor, fontSize: 13),
-                  ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: isMutating
-                      ? null
-                      : () => _showEditProfileDialog(context, user),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Profile header card
+              Card(
+                color: cardBg,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
                 ),
-                Divider(
-                  height: 1,
-                  indent: 56,
-                  endIndent: 16,
-                  color: isDark ? Colors.white12 : Colors.black12,
-                ),
-                ListTile(
-                  leading: Icon(Icons.lock_outline, color: color),
-                  title: Text(
-                    'Change Password',
-                    style: TextStyle(
-                      color: textColor,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  subtitle: Text(
-                    'Update your login security credentials',
-                    style: TextStyle(color: subtextColor, fontSize: 13),
-                  ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: isMutating
-                      ? null
-                      : () => _showChangePasswordDialog(context),
-                ),
-                Divider(
-                  height: 1,
-                  indent: 56,
-                  endIndent: 16,
-                  color: isDark ? Colors.white12 : Colors.black12,
-                ),
-                ListTile(
-                  leading: const Icon(Icons.logout, color: Colors.orangeAccent),
-                  title: const Text(
-                    'Log Out',
-                    style: TextStyle(
-                      color: Colors.orangeAccent,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  subtitle: Text(
-                    'Sign out on this device',
-                    style: TextStyle(color: subtextColor, fontSize: 13),
-                  ),
-                  trailing: isMutating
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.chevron_right),
-                  onTap: isMutating ? null : () => _confirmLogout(context),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 28),
-
-          // Danger zone card
-          Text(
-            'DANGER ZONE',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
-              letterSpacing: 1.2,
-              color: Colors.redAccent.shade200,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Card(
-            color: isDark ? const Color(0xff2a1515) : const Color(0xfffff0f0),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-              side: BorderSide(color: Colors.redAccent.withValues(alpha: 0.3)),
-            ),
-            elevation: 0,
-            child: Padding(
-              padding: const EdgeInsets.all(16.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Delete Account',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.redAccent,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Permanently delete your profile, saved playlists, recommendations, and listening history from the backend server. This operation is irreversible.',
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: isDark ? Colors.white70 : Colors.black87,
-                      height: 1.4,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.redAccent,
-                        side: const BorderSide(color: Colors.redAccent),
+                elevation: 0,
+                child: Padding(
+                  padding: const EdgeInsets.all(20.0),
+                  child: Row(
+                    children: [
+                      Builder(
+                        builder: (context) {
+                          final rawName = user.displayName?.trim() ?? '';
+                          final fallbackSource = rawName.isNotEmpty
+                              ? rawName
+                              : user.email.trim();
+                          final initial = fallbackSource.isNotEmpty
+                              ? fallbackSource.characters.first.toUpperCase()
+                              : '?';
+                          final fallbackAvatar = Text(
+                            initial,
+                            style: TextStyle(
+                              fontSize: 28,
+                              fontWeight: FontWeight.bold,
+                              color: color,
+                            ),
+                          );
+                          final avatarUrl = user.avatarUrl?.trim() ?? '';
+                          return CircleAvatar(
+                            radius: 36,
+                            backgroundColor: color.withValues(alpha: 0.2),
+                            child: avatarUrl.isNotEmpty
+                                ? ClipOval(
+                                    child: Image.network(
+                                      avatarUrl,
+                                      width: 72,
+                                      height: 72,
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (_, _, _) => fallbackAvatar,
+                                    ),
+                                  )
+                                : fallbackAvatar,
+                          );
+                        },
                       ),
-                      onPressed: isMutating
-                          ? null
-                          : () => _showDeleteAccountDialog(context),
-                      icon: const Icon(Icons.delete_forever),
-                      label: const Text('Delete Account'),
-                    ),
+                      const SizedBox(width: 20),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              user.displayName ?? 'Music Listener',
+                              style: TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.bold,
+                                color: textColor,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              user.email,
+                              style: TextStyle(
+                                fontSize: 14,
+                                color: subtextColor,
+                              ),
+                            ),
+                            if (user.dateJoined != null) ...[
+                              const SizedBox(height: 6),
+                              Text(
+                                'Member since ${user.dateJoined!.year}-${user.dateJoined!.month.toString().padLeft(2, '0')}',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: subtextColor,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
-            ),
+              const SizedBox(height: 20),
+
+              // Profile actions card
+              Card(
+                color: cardBg,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                elevation: 0,
+                child: Column(
+                  children: [
+                    ListTile(
+                      leading: Icon(Icons.edit_outlined, color: color),
+                      title: Text(
+                        'Edit Profile',
+                        style: TextStyle(
+                          color: textColor,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      subtitle: Text(
+                        'Update display name, email, or avatar',
+                        style: TextStyle(color: subtextColor, fontSize: 13),
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: isMutating
+                          ? null
+                          : () => _showEditProfileDialog(context, user),
+                    ),
+                    Divider(
+                      height: 1,
+                      indent: 56,
+                      endIndent: 16,
+                      color: isDark ? Colors.white12 : Colors.black12,
+                    ),
+                    ListTile(
+                      leading: Icon(Icons.lock_outline, color: color),
+                      title: Text(
+                        'Change Password',
+                        style: TextStyle(
+                          color: textColor,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      subtitle: Text(
+                        'Update your login security credentials',
+                        style: TextStyle(color: subtextColor, fontSize: 13),
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: isMutating
+                          ? null
+                          : () => _showChangePasswordDialog(context),
+                    ),
+                    Divider(
+                      height: 1,
+                      indent: 56,
+                      endIndent: 16,
+                      color: isDark ? Colors.white12 : Colors.black12,
+                    ),
+                    ListTile(
+                      leading: const Icon(
+                        Icons.logout,
+                        color: Colors.orangeAccent,
+                      ),
+                      title: const Text(
+                        'Log Out',
+                        style: TextStyle(
+                          color: Colors.orangeAccent,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      subtitle: Text(
+                        'Sign out on this device',
+                        style: TextStyle(color: subtextColor, fontSize: 13),
+                      ),
+                      trailing: isMutating
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.chevron_right),
+                      onTap: isMutating ? null : () => _confirmLogout(context),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 28),
+
+              // Danger zone card
+              Text(
+                'DANGER ZONE',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 1.2,
+                  color: Colors.redAccent.shade200,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Card(
+                color: isDark
+                    ? const Color(0xff2a1515)
+                    : const Color(0xfffff0f0),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  side: BorderSide(
+                    color: Colors.redAccent.withValues(alpha: 0.3),
+                  ),
+                ),
+                elevation: 0,
+                child: Padding(
+                  padding: const EdgeInsets.all(16.0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Delete Account',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.redAccent,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Permanently delete your profile, saved playlists, recommendations, and listening history from the backend server. This operation is irreversible.',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: isDark ? Colors.white70 : Colors.black87,
+                          height: 1.4,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.redAccent,
+                            side: const BorderSide(color: Colors.redAccent),
+                          ),
+                          onPressed: isMutating
+                              ? null
+                              : () => _showDeleteAccountDialog(context),
+                          icon: const Icon(Icons.delete_forever),
+                          label: const Text('Delete Account'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 40),
+            ],
           ),
-          const SizedBox(height: 40),
-        ],
+        ),
       ),
     );
   }
@@ -684,24 +703,26 @@ class _AccountPageState extends State<AccountPage> {
                 'Confirm Account Deletion',
                 style: TextStyle(color: Colors.redAccent),
               ),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'To permanently delete your account, please confirm your current account password:',
-                    style: TextStyle(fontSize: 14),
-                  ),
-                  const SizedBox(height: 16),
-                  TextField(
-                    controller: passwordController,
-                    decoration: InputDecoration(
-                      labelText: 'Current Password',
-                      errorText: localError,
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'To permanently delete your account, please confirm your current account password:',
+                      style: TextStyle(fontSize: 14),
                     ),
-                    obscureText: true,
-                  ),
-                ],
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: passwordController,
+                      decoration: InputDecoration(
+                        labelText: 'Current Password',
+                        errorText: localError,
+                      ),
+                      obscureText: true,
+                    ),
+                  ],
+                ),
               ),
               actions: [
                 TextButton(

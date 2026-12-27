@@ -274,8 +274,11 @@ class _HistoryPageState extends State<HistoryPage> {
                                             ? (song.album?.title ?? '')
                                             : artists,
                                         maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
                                       ),
                                       trailing: PopupMenuButton<String>(
+                                        tooltip:
+                                            'More options for ${_unescape.convert(song.title)}',
                                         onSelected: (action) {
                                           if (action == 'queue') {
                                             cubit.addToQueue(song);

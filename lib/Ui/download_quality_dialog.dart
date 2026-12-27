@@ -238,58 +238,65 @@ class _DownloadQualityDialogContentState
           fontWeight: FontWeight.bold,
         ),
       ),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            widget.displayTitle,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: 12),
-          if (_loading)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 16),
-              child: Center(child: CircularProgressIndicator()),
-            )
-          else if (!_permitted)
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
             Text(
-              _blockedMessage ?? 'Downloading is not permitted for this track.',
-              style: const TextStyle(color: Colors.redAccent),
-            )
-          else ...[
-            const Text('Select audio quality:', style: TextStyle(fontSize: 13)),
-            const SizedBox(height: 8),
-            DropdownButtonFormField<PlaybackQuality>(
-              initialValue: _selectedQuality,
-              isExpanded: true,
-              dropdownColor: widget.isDark ? Colors.black : Colors.white,
-              items: _options
-                  .map(
-                    (quality) => DropdownMenuItem<PlaybackQuality>(
-                      value: quality,
-                      child: Text(
-                        formatDownloadQualityLabel(
-                          quality,
-                          recommended: _recommendedQuality,
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  )
-                  .toList(growable: false),
-              onChanged: (value) {
-                if (value != null) {
-                  setState(() {
-                    _selectedQuality = value;
-                  });
-                }
-              },
+              widget.displayTitle,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.w600),
             ),
+            const SizedBox(height: 12),
+            if (_loading)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 16),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (!_permitted)
+              Text(
+                _blockedMessage ??
+                    'Downloading is not permitted for this track.',
+                style: const TextStyle(color: Colors.redAccent),
+              )
+            else ...[
+              const Text(
+                'Select audio quality:',
+                style: TextStyle(fontSize: 13),
+              ),
+              const SizedBox(height: 8),
+              DropdownButtonFormField<PlaybackQuality>(
+                initialValue: _selectedQuality,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Audio quality'),
+                dropdownColor: widget.isDark ? Colors.black : Colors.white,
+                items: _options
+                    .map(
+                      (quality) => DropdownMenuItem<PlaybackQuality>(
+                        value: quality,
+                        child: Text(
+                          formatDownloadQualityLabel(
+                            quality,
+                            recommended: _recommendedQuality,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    )
+                    .toList(growable: false),
+                onChanged: (value) {
+                  if (value != null) {
+                    setState(() {
+                      _selectedQuality = value;
+                    });
+                  }
+                },
+              ),
+            ],
           ],
-        ],
+        ),
       ),
       actions: [
         TextButton(

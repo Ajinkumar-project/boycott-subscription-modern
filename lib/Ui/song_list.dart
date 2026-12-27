@@ -315,6 +315,7 @@ class _SongListViewState extends State<SongListView> {
                                           title: Text(
                                             _unescape.convert(song.title),
                                             maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
                                             style: TextStyle(
                                               color: Color(activeColor),
                                               fontWeight: FontWeight.bold,
@@ -325,12 +326,15 @@ class _SongListViewState extends State<SongListView> {
                                                 ? (song.album?.title ?? '')
                                                 : artists,
                                             maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
                                           ),
                                           leading: _buildLeadingArtwork(
                                             song.artworkUrl ?? '',
                                             Color(activeColor),
                                           ),
                                           trailing: PopupMenuButton<String>(
+                                            tooltip:
+                                                'More options for ${_unescape.convert(song.title)}',
                                             onSelected: (action) {
                                               if (action == 'queue') {
                                                 _libraryCubit!
@@ -433,6 +437,7 @@ class _SongListViewState extends State<SongListView> {
                               return Stack(
                                 children: [
                                   ListView.builder(
+                                    padding: const EdgeInsets.only(bottom: 90),
                                     itemCount: favoriteSongs.length,
                                     itemBuilder: (context, int index) {
                                       return Padding(
@@ -452,6 +457,7 @@ class _SongListViewState extends State<SongListView> {
                                                   favoriteSongs[index].title,
                                                 ),
                                                 maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
                                                 style: TextStyle(
                                                   color: Color(activeColor),
                                                   fontWeight: FontWeight.bold,
@@ -461,6 +467,7 @@ class _SongListViewState extends State<SongListView> {
                                                 favoriteSongs[index]
                                                     .primaryArtists,
                                                 maxLines: 2,
+                                                overflow: TextOverflow.ellipsis,
                                               ),
                                               leading: _buildLeadingArtwork(
                                                 favoriteSongs[index].image,
@@ -523,6 +530,7 @@ class _SongListViewState extends State<SongListView> {
                   return const Center(child: Text('No song found'));
                 }
                 return ListView.builder(
+                  padding: const EdgeInsets.only(bottom: 90),
                   itemCount: normalized.length,
                   itemBuilder: (context, int index) {
                     final song = normalized[index];
@@ -541,6 +549,7 @@ class _SongListViewState extends State<SongListView> {
                             title: Text(
                               _unescape.convert(song.title),
                               maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 color: Color(activeColor),
                                 fontWeight: FontWeight.bold,
@@ -551,12 +560,15 @@ class _SongListViewState extends State<SongListView> {
                                   ? (song.album?.title ?? '')
                                   : artists,
                               maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
                             ),
                             leading: _buildLeadingArtwork(
                               song.artworkUrl ?? '',
                               Color(activeColor),
                             ),
                             trailing: PopupMenuButton<String>(
+                              tooltip:
+                                  'More options for ${_unescape.convert(song.title)}',
                               onSelected: (action) {
                                 final playerBloc =
                                     _maybeRead<PlayerBloc>(context) ??
@@ -636,6 +648,7 @@ class _SongListViewState extends State<SongListView> {
                 return const Center(child: Text('No song found'));
               }
               return ListView.builder(
+                padding: const EdgeInsets.only(bottom: 90),
                 itemCount: widget.searchdata.length,
                 itemBuilder: (context, int index) {
                   return Padding(
@@ -649,6 +662,7 @@ class _SongListViewState extends State<SongListView> {
                           title: Text(
                             _unescape.convert(widget.searchdata[index].title),
                             maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               color: Color(activeColor),
                               fontWeight: FontWeight.bold,
@@ -657,6 +671,7 @@ class _SongListViewState extends State<SongListView> {
                           subtitle: Text(
                             widget.searchdata[index].primaryArtists,
                             maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
                           ),
                           leading: _buildLeadingArtwork(
                             widget.searchdata[index].image,
@@ -785,6 +800,7 @@ class _SongListViewState extends State<SongListView> {
                           return const Center(child: Text('No song found'));
                         }
                         return ListView.builder(
+                          padding: const EdgeInsets.only(bottom: 90),
                           itemCount: playlistState.songs.length,
                           itemBuilder: (context, int index) {
                             final song = playlistState.songs[index];
@@ -805,17 +821,24 @@ class _SongListViewState extends State<SongListView> {
                                     title: Text(
                                       _unescape.convert(song.title),
                                       maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
                                         color: Color(activeColor),
                                         fontWeight: FontWeight.bold,
                                       ),
                                     ),
-                                    subtitle: Text(artists, maxLines: 2),
+                                    subtitle: Text(
+                                      artists,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
                                     leading: _buildLeadingArtwork(
                                       song.artworkUrl ?? '',
                                       Color(activeColor),
                                     ),
                                     trailing: PopupMenuButton<String>(
+                                      tooltip:
+                                          'More options for ${_unescape.convert(song.title)}',
                                       onSelected: (action) {
                                         final playerBloc =
                                             _maybeRead<PlayerBloc>(context) ??

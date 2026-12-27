@@ -244,38 +244,44 @@ class _HomeState extends State<Home> {
             ),
             itemBuilder: (context, index) {
               final entry = homeState.recentlyPlayed[index];
-              return GestureDetector(
-                onTap: () {
-                  nowplayingdata = homeState.recentlyPlayed
-                      .map((e) => CatalogItemHelpers.toLegacySong(e.song))
-                      .toList(growable: false);
-                  _maybeRead<PlayIndex>(context)?.playindex(index);
-                  _homeCubit?.playRecentlyPlayed(entry);
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => PlayerPage(
-                        songdata: nowplayingdata,
-                        player: widget.player,
+              final title = _unescape.convert(entry.song.title);
+              return Semantics(
+                button: true,
+                label: 'Play $title',
+                excludeSemantics: true,
+                child: GestureDetector(
+                  onTap: () {
+                    nowplayingdata = homeState.recentlyPlayed
+                        .map((e) => CatalogItemHelpers.toLegacySong(e.song))
+                        .toList(growable: false);
+                    _maybeRead<PlayIndex>(context)?.playindex(index);
+                    _homeCubit?.playRecentlyPlayed(entry);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => PlayerPage(
+                          songdata: nowplayingdata,
+                          player: widget.player,
+                        ),
                       ),
-                    ),
-                  );
-                },
-                child: Column(
-                  children: [
-                    _buildCardArtwork(entry.song.artworkUrl, activeColor),
-                    Text(
-                      _unescape.convert(entry.song.title),
-                      textAlign: TextAlign.center,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: Color(activeColor),
-                        fontWeight: FontWeight.bold,
-                        fontSize: 18,
+                    );
+                  },
+                  child: Column(
+                    children: [
+                      _buildCardArtwork(entry.song.artworkUrl, activeColor),
+                      Text(
+                        _unescape.convert(entry.song.title),
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: Color(activeColor),
+                          fontWeight: FontWeight.bold,
+                          fontSize: 18,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               );
             },
@@ -334,6 +340,8 @@ class _HomeState extends State<Home> {
                               top: 4,
                               right: 4,
                               child: PopupMenuButton<String>(
+                                tooltip:
+                                    'More options for ${_unescape.convert(track.song.title)}',
                                 icon: Icon(
                                   Icons.more_vert,
                                   color: Color(activeColor),
@@ -448,47 +456,53 @@ class _HomeState extends State<Home> {
             ),
             itemBuilder: (context, index) {
               final mix = mixes[index];
-              return GestureDetector(
-                onTap: () {
-                  if (mix.songs.isEmpty) return;
-                  nowplayingdata = mix.songs
-                      .map(CatalogItemHelpers.toLegacySong)
-                      .toList(growable: false);
-                  _maybeRead<PlayIndex>(context)?.playindex(0);
-                  _recommendationsCubit?.playMix(mix);
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => PlayerPage(
-                        songdata: nowplayingdata,
-                        player: widget.player,
+              return Semantics(
+                button: true,
+                label: 'Play mix ${mix.title}',
+                excludeSemantics: true,
+                child: GestureDetector(
+                  onTap: () {
+                    if (mix.songs.isEmpty) return;
+                    nowplayingdata = mix.songs
+                        .map(CatalogItemHelpers.toLegacySong)
+                        .toList(growable: false);
+                    _maybeRead<PlayIndex>(context)?.playindex(0);
+                    _recommendationsCubit?.playMix(mix);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => PlayerPage(
+                          songdata: nowplayingdata,
+                          player: widget.player,
+                        ),
                       ),
-                    ),
-                  );
-                },
-                child: Column(
-                  children: [
-                    _buildCardArtwork(mix.artworkUrl, activeColor),
-                    Text(
-                      mix.title,
-                      textAlign: TextAlign.center,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: Color(activeColor),
-                        fontWeight: FontWeight.bold,
-                        fontSize: 18,
-                      ),
-                    ),
-                    if (mix.subtitle != null && mix.subtitle!.trim().isNotEmpty)
+                    );
+                  },
+                  child: Column(
+                    children: [
+                      _buildCardArtwork(mix.artworkUrl, activeColor),
                       Text(
-                        mix.subtitle!,
+                        mix.title,
                         textAlign: TextAlign.center,
-                        maxLines: 1,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 12),
+                        style: TextStyle(
+                          color: Color(activeColor),
+                          fontWeight: FontWeight.bold,
+                          fontSize: 18,
+                        ),
                       ),
-                  ],
+                      if (mix.subtitle != null &&
+                          mix.subtitle!.trim().isNotEmpty)
+                        Text(
+                          mix.subtitle!,
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                    ],
+                  ),
                 ),
               );
             },
@@ -517,24 +531,30 @@ class _HomeState extends State<Home> {
             ),
             itemBuilder: (context, index) {
               final item = shelf.$2[index];
-              return GestureDetector(
-                onTap: () =>
-                    _openBrowseItem(context, item, fallbackType: shelf.$3),
-                child: Column(
-                  children: [
-                    _buildCardArtwork(item.artworkUrl, activeColor),
-                    Text(
-                      _unescape.convert(item.displayTitle),
-                      textAlign: TextAlign.center,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: Color(activeColor),
-                        fontWeight: FontWeight.bold,
-                        fontSize: 18,
+              final displayTitle = _unescape.convert(item.displayTitle);
+              return Semantics(
+                button: true,
+                label: 'Open ${shelf.$3} $displayTitle',
+                excludeSemantics: true,
+                child: GestureDetector(
+                  onTap: () =>
+                      _openBrowseItem(context, item, fallbackType: shelf.$3),
+                  child: Column(
+                    children: [
+                      _buildCardArtwork(item.artworkUrl, activeColor),
+                      Text(
+                        displayTitle,
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: Color(activeColor),
+                          fontWeight: FontWeight.bold,
+                          fontSize: 18,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               );
             },
@@ -557,34 +577,39 @@ class _HomeState extends State<Home> {
             ),
             itemBuilder: (context, index) {
               final playlist = homeState.userPlaylists[index];
-              return GestureDetector(
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => UserPlaylistDetailPage(
-                        playlistId: playlist.id,
-                        player: widget.player,
-                        initialPlaylist: playlist,
+              return Semantics(
+                button: true,
+                label: 'Open playlist ${playlist.title}',
+                excludeSemantics: true,
+                child: GestureDetector(
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => UserPlaylistDetailPage(
+                          playlistId: playlist.id,
+                          player: widget.player,
+                          initialPlaylist: playlist,
+                        ),
                       ),
-                    ),
-                  );
-                },
-                child: Column(
-                  children: [
-                    _buildCardArtwork(playlist.coverImage, activeColor),
-                    Text(
-                      playlist.title,
-                      textAlign: TextAlign.center,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: Color(activeColor),
-                        fontWeight: FontWeight.bold,
-                        fontSize: 18,
+                    );
+                  },
+                  child: Column(
+                    children: [
+                      _buildCardArtwork(playlist.coverImage, activeColor),
+                      Text(
+                        playlist.title,
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: Color(activeColor),
+                          fontWeight: FontWeight.bold,
+                          fontSize: 18,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               );
             },
@@ -1062,6 +1087,8 @@ class _HomeState extends State<Home> {
                 ],
                 title: Text(
                   "Music Api",
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: Color(activeColor),
                     fontWeight: FontWeight.bold,
@@ -1145,6 +1172,7 @@ class _HomeState extends State<Home> {
         homeState != null &&
         (homeState.hasContent || _authCubit?.state is AuthAuthenticated);
     return ListView(
+      padding: const EdgeInsets.only(bottom: 96),
       children: [
         if (homeState != null && homeState.hasContent)
           ..._buildBackendShelves(context, homeState, activeColor)
@@ -1183,7 +1211,7 @@ class _HomeState extends State<Home> {
           ),
         ),
         SizedBox(
-          height: 260,
+          height: 290,
           child: FutureBuilder(
             future: Future(loadFavoriteSongs),
             builder: (context, asyncSnapshot) {
@@ -1194,75 +1222,89 @@ class _HomeState extends State<Home> {
                   crossAxisCount: 1,
                 ),
                 children: [
-                  GestureDetector(
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => SongListView(
-                            playlistid: "FAV",
-                            playlistTitle: "Favorite Songs",
-                            player: widget.player,
-                            searchdata: [],
+                  Semantics(
+                    button: true,
+                    label: 'Open Favorite Songs',
+                    child: GestureDetector(
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => SongListView(
+                              playlistid: "FAV",
+                              playlistTitle: "Favorite Songs",
+                              player: widget.player,
+                              searchdata: [],
+                            ),
                           ),
-                        ),
-                      );
-                    },
-                    child: Column(
-                      children: [
-                        Container(
-                          padding: EdgeInsets.all(8),
-                          child: ClipRRect(
-                            borderRadius: BorderRadiusGeometry.circular(8),
-                            child: Image.network(
-                              'https://static.vecteezy.com/system/resources/previews/014/142/106/original/simple-music-logo-design-concept-vector.jpg',
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, _, _) => SizedBox(
+                        );
+                      },
+                      child: Column(
+                        children: [
+                          Container(
+                            padding: EdgeInsets.all(8),
+                            child: ClipRRect(
+                              borderRadius: BorderRadiusGeometry.circular(8),
+                              child: Image.network(
+                                'https://static.vecteezy.com/system/resources/previews/014/142/106/original/simple-music-logo-design-concept-vector.jpg',
                                 height: 150,
                                 width: 150,
-                                child: Icon(
-                                  Icons.favorite,
-                                  size: 48,
-                                  color: Color(activeColor),
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) => SizedBox(
+                                  height: 150,
+                                  width: 150,
+                                  child: Icon(
+                                    Icons.favorite,
+                                    size: 48,
+                                    color: Color(activeColor),
+                                  ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                        Text(
-                          textAlign: TextAlign.center,
-                          "Favorite",
-                          style: TextStyle(
-                            color: Color(activeColor),
-                            fontWeight: FontWeight.bold,
-                            fontSize: 20,
-                          ),
-                        ),
-                        if (_libraryCubit != null &&
-                            _authCubit?.state is AuthAuthenticated)
-                          BlocBuilder<LibraryCubit, LibraryState>(
-                            bloc: _libraryCubit,
-                            builder: (context, libraryState) {
-                              return Text(
-                                "Song Count- ${libraryState.favorites.length}",
-                                style: TextStyle(
-                                  color: Color(activeColor),
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 18,
-                                ),
-                              );
-                            },
-                          )
-                        else
                           Text(
-                            "Song Count- ${favoriteSongs.length}",
+                            textAlign: TextAlign.center,
+                            "Favorite",
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               color: Color(activeColor),
                               fontWeight: FontWeight.bold,
-                              fontSize: 18,
+                              fontSize: 20,
                             ),
                           ),
-                      ],
+                          if (_libraryCubit != null &&
+                              _authCubit?.state is AuthAuthenticated)
+                            BlocBuilder<LibraryCubit, LibraryState>(
+                              bloc: _libraryCubit,
+                              builder: (context, libraryState) {
+                                return Text(
+                                  "Song Count- ${libraryState.favorites.length}",
+                                  textAlign: TextAlign.center,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: Color(activeColor),
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 18,
+                                  ),
+                                );
+                              },
+                            )
+                          else
+                            Text(
+                              "Song Count- ${favoriteSongs.length}",
+                              textAlign: TextAlign.center,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: Color(activeColor),
+                                fontWeight: FontWeight.bold,
+                                fontSize: 18,
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                 ],
@@ -1280,100 +1322,110 @@ class _HomeState extends State<Home> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      child: Card(
-        key: const ValueKey('home_signed_out_cta_card'),
-        elevation: 0,
-        color: isDark ? Colors.white10 : Colors.grey.shade100,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: Card(
+            key: const ValueKey('home_signed_out_cta_card'),
+            elevation: 0,
+            color: isDark ? Colors.white10 : Colors.grey.shade100,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(Icons.cloud_sync_outlined, color: accent, size: 28),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      'Connect Your Boycott Sub Account',
-                      style: TextStyle(
-                        color: accent,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 18,
+                  Row(
+                    children: [
+                      Icon(Icons.cloud_sync_outlined, color: accent, size: 28),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          'Connect Your Boycott Sub Account',
+                          style: TextStyle(
+                            color: accent,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 18,
+                          ),
+                        ),
                       ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'Sign in to browse the backend catalog, personalized mixes, and synced playlists, or play your downloaded tracks offline.',
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: isDark ? Colors.white70 : Colors.black87,
                     ),
+                  ),
+                  const SizedBox(height: 16),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: [
+                      ElevatedButton.icon(
+                        key: const ValueKey('home_sign_in_button'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: accent,
+                          foregroundColor: Colors.white,
+                        ),
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => LoginPage(authCubit: _authCubit),
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.login),
+                        label: const Text('Sign In'),
+                      ),
+                      OutlinedButton.icon(
+                        key: const ValueKey('home_create_account_button'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: accent,
+                          side: BorderSide(color: accent),
+                        ),
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  RegisterPage(authCubit: _authCubit),
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.person_add_alt_1),
+                        label: const Text('Create Account'),
+                      ),
+                      TextButton.icon(
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  DownloadsPage(player: widget.player),
+                            ),
+                          );
+                        },
+                        icon: Icon(
+                          Icons.download_for_offline_rounded,
+                          color: accent,
+                        ),
+                        label: Text(
+                          'Offline Library',
+                          style: TextStyle(color: accent),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
-              const SizedBox(height: 10),
-              Text(
-                'Sign in to browse the backend catalog, personalized mixes, and synced playlists, or play your downloaded tracks offline.',
-                style: TextStyle(
-                  fontSize: 14,
-                  color: isDark ? Colors.white70 : Colors.black87,
-                ),
-              ),
-              const SizedBox(height: 16),
-              Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                children: [
-                  ElevatedButton.icon(
-                    key: const ValueKey('home_sign_in_button'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: accent,
-                      foregroundColor: Colors.white,
-                    ),
-                    onPressed: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => LoginPage(authCubit: _authCubit),
-                        ),
-                      );
-                    },
-                    icon: const Icon(Icons.login),
-                    label: const Text('Sign In'),
-                  ),
-                  OutlinedButton.icon(
-                    key: const ValueKey('home_create_account_button'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: accent,
-                      side: BorderSide(color: accent),
-                    ),
-                    onPressed: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => RegisterPage(authCubit: _authCubit),
-                        ),
-                      );
-                    },
-                    icon: const Icon(Icons.person_add_alt_1),
-                    label: const Text('Create Account'),
-                  ),
-                  TextButton.icon(
-                    onPressed: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => DownloadsPage(player: widget.player),
-                        ),
-                      );
-                    },
-                    icon: Icon(
-                      Icons.download_for_offline_rounded,
-                      color: accent,
-                    ),
-                    label: Text(
-                      'Offline Library',
-                      style: TextStyle(color: accent),
-                    ),
-                  ),
-                ],
-              ),
-            ],
+            ),
           ),
         ),
       ),

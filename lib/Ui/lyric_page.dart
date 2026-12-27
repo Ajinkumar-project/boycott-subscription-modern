@@ -1,6 +1,7 @@
 import 'package:boycott_subscription/Bloc/bloc_model.dart';
 import 'package:boycott_subscription/Lyrics/full_lyrics.dart';
 import 'package:boycott_subscription/Lyrics/id&lrc_convertor.dart';
+import 'package:boycott_subscription/app/app.dart';
 import 'package:boycott_subscription/features/lyrics/cubit/lyrics_cubit.dart';
 import 'package:boycott_subscription/features/lyrics/cubit/lyrics_state.dart';
 import 'package:boycott_subscription/features/playback/bloc/player_bloc.dart';
@@ -29,35 +30,40 @@ class LyricPage extends StatelessWidget {
       );
     }
 
-    if (playerBloc != null && lyricsCubit != null) {
-      return Scaffold(
-        backgroundColor: Colors.white,
-        body: BlocBuilder<PlayerBloc, playback.PlayerState>(
-          builder: (context, playerState) {
-            return BlocBuilder<LyricsCubit, LyricsState>(
-              builder: (context, lyricsState) {
-                return buildBody(
-                  playerState.clampedPosition,
-                  lyricsState.toDisplayLines(),
+    return BlocBuilder<Apptheam, bool>(
+      builder: (context, isDark) {
+        final bg = isDark ? bgcolor : Colors.white;
+        if (playerBloc != null && lyricsCubit != null) {
+          return Scaffold(
+            backgroundColor: bg,
+            body: BlocBuilder<PlayerBloc, playback.PlayerState>(
+              builder: (context, playerState) {
+                return BlocBuilder<LyricsCubit, LyricsState>(
+                  builder: (context, lyricsState) {
+                    return buildBody(
+                      playerState.clampedPosition,
+                      lyricsState.toDisplayLines(),
+                    );
+                  },
                 );
               },
-            );
-          },
-        ),
-      );
-    }
-
-    return Scaffold(
-      backgroundColor: Colors.white,
-      body: BlocBuilder<Position, Duration>(
-        builder: (context, position) {
-          return BlocBuilder<Lyrices, List<LyricLine>>(
-            builder: (context, lyrics) {
-              return buildBody(position, lyrics);
-            },
+            ),
           );
-        },
-      ),
+        }
+
+        return Scaffold(
+          backgroundColor: bg,
+          body: BlocBuilder<Position, Duration>(
+            builder: (context, position) {
+              return BlocBuilder<Lyrices, List<LyricLine>>(
+                builder: (context, lyrics) {
+                  return buildBody(position, lyrics);
+                },
+              );
+            },
+          ),
+        );
+      },
     );
   }
 

@@ -225,7 +225,11 @@ Future<void> showAddToUserPlaylistDialog(
                     final playlist = state.playlists[index];
                     return ListTile(
                       leading: Icon(Icons.queue_music, color: activeColor),
-                      title: Text(playlist.title),
+                      title: Text(
+                        playlist.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                       subtitle: Text(
                         '${playlist.trackCount ?? playlist.tracks?.length ?? 0} tracks',
                       ),

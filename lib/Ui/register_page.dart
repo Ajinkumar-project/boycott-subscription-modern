@@ -129,6 +129,7 @@ class _RegisterPageState extends State<RegisterPage> {
                 backgroundColor: isDark ? _bgDark : Colors.white,
                 elevation: 0,
                 leading: IconButton(
+                  tooltip: 'Back',
                   icon: Icon(Icons.arrow_back, color: color),
                   onPressed: () => Navigator.maybePop(context),
                 ),
@@ -355,6 +356,9 @@ class _RegisterPageState extends State<RegisterPage> {
                                               key: const ValueKey(
                                                 'register_toggle_password',
                                               ),
+                                              tooltip: _obscurePassword
+                                                  ? 'Show password'
+                                                  : 'Hide password',
                                               icon: Icon(
                                                 _obscurePassword
                                                     ? Icons.visibility_outlined
@@ -402,6 +406,9 @@ class _RegisterPageState extends State<RegisterPage> {
                                               key: const ValueKey(
                                                 'register_toggle_confirm_password',
                                               ),
+                                              tooltip: _obscureConfirmPassword
+                                                  ? 'Show confirm password'
+                                                  : 'Hide confirm password',
                                               icon: Icon(
                                                 _obscureConfirmPassword
                                                     ? Icons.visibility_outlined

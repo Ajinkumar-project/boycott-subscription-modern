@@ -113,6 +113,8 @@ class _UserPlaylistDetailPageState extends State<UserPlaylistDetailPage> {
                 title: cubit == null
                     ? Text(
                         widget.initialPlaylist?.title ?? 'Playlist',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           color: Color(activeColor),
                           fontWeight: FontWeight.bold,
@@ -129,6 +131,8 @@ class _UserPlaylistDetailPageState extends State<UserPlaylistDetailPage> {
                                     widget.initialPlaylist);
                           return Text(
                             active?.title ?? 'Playlist',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               color: Color(activeColor),
                               fontWeight: FontWeight.bold,
@@ -183,6 +187,7 @@ class _UserPlaylistDetailPageState extends State<UserPlaylistDetailPage> {
                               ),
                             if (active != null)
                               PopupMenuButton<String>(
+                                tooltip: 'Playlist options',
                                 icon: Icon(
                                   Icons.more_vert,
                                   color: Color(activeColor),
@@ -341,8 +346,11 @@ class _UserPlaylistDetailPageState extends State<UserPlaylistDetailPage> {
                                         ? (song.album?.title ?? '')
                                         : artists,
                                     maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                   ),
                                   trailing: PopupMenuButton<String>(
+                                    tooltip:
+                                        'More options for ${_unescape.convert(song.title)}',
                                     onSelected: (action) {
                                       if (action == 'queue') {
                                         cubit.addTrackToQueue(

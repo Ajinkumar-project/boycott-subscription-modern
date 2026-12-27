@@ -104,6 +104,8 @@ class _AlbumDetailPageState extends State<AlbumDetailPage> {
                 backgroundColor: isdark ? bgcolor : Colors.white,
                 title: Text(
                   _unescape.convert(widget.initialTitle ?? 'Album'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: Color(activeColor),
                     fontWeight: FontWeight.bold,
@@ -242,8 +244,14 @@ class _AlbumDetailPageState extends State<AlbumDetailPage> {
                                       fontWeight: FontWeight.bold,
                                     ),
                                   ),
-                                  subtitle: Text(artists, maxLines: 1),
+                                  subtitle: Text(
+                                    artists,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
                                   trailing: PopupMenuButton<String>(
+                                    tooltip:
+                                        'More options for ${_unescape.convert(song.title)}',
                                     onSelected: (action) {
                                       if (action == 'queue') {
                                         cubit.addTrackToQueue(song);
@@ -391,6 +399,8 @@ class _ArtistDetailPageState extends State<ArtistDetailPage> {
                 backgroundColor: isdark ? bgcolor : Colors.white,
                 title: Text(
                   _unescape.convert(widget.initialName ?? 'Artist'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: Color(activeColor),
                     fontWeight: FontWeight.bold,
@@ -498,64 +508,72 @@ class _ArtistDetailPageState extends State<ArtistDetailPage> {
                                 ),
                               ),
                               SizedBox(
-                                height: 110,
+                                height: 120,
                                 child: ListView.builder(
                                   scrollDirection: Axis.horizontal,
                                   itemCount: state.topAlbums.length,
                                   itemBuilder: (context, index) {
                                     final album = state.topAlbums[index];
-                                    return GestureDetector(
-                                      onTap: () {
-                                        final id =
-                                            CatalogItemHelpers.effectiveAlbumId(
-                                              album,
-                                            );
-                                        if (id.isEmpty) return;
-                                        Navigator.push(
-                                          context,
-                                          MaterialPageRoute(
-                                            builder: (_) => AlbumDetailPage(
-                                              albumId: id,
-                                              player: widget.player,
-                                              initialTitle: album.title,
-                                            ),
-                                          ),
-                                        );
-                                      },
-                                      child: Container(
-                                        width: 140,
-                                        margin: const EdgeInsets.symmetric(
-                                          horizontal: 8,
-                                        ),
-                                        padding: const EdgeInsets.all(10),
-                                        decoration: BoxDecoration(
-                                          color: isdark
-                                              ? Colors.white10
-                                              : Colors.purple[50],
-                                          borderRadius: BorderRadius.circular(
-                                            8,
-                                          ),
-                                        ),
-                                        child: Column(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.center,
-                                          children: [
-                                            Icon(
-                                              Icons.album,
-                                              color: Color(activeColor),
-                                            ),
-                                            const SizedBox(height: 6),
-                                            Text(
-                                              _unescape.convert(album.title),
-                                              maxLines: 2,
-                                              overflow: TextOverflow.ellipsis,
-                                              textAlign: TextAlign.center,
-                                              style: TextStyle(
-                                                color: Color(activeColor),
-                                                fontWeight: FontWeight.w600,
+                                    final albumTitle = _unescape.convert(
+                                      album.title,
+                                    );
+                                    return Semantics(
+                                      button: true,
+                                      label: 'Open album $albumTitle',
+                                      excludeSemantics: true,
+                                      child: GestureDetector(
+                                        onTap: () {
+                                          final id =
+                                              CatalogItemHelpers.effectiveAlbumId(
+                                                album,
+                                              );
+                                          if (id.isEmpty) return;
+                                          Navigator.push(
+                                            context,
+                                            MaterialPageRoute(
+                                              builder: (_) => AlbumDetailPage(
+                                                albumId: id,
+                                                player: widget.player,
+                                                initialTitle: album.title,
                                               ),
                                             ),
-                                          ],
+                                          );
+                                        },
+                                        child: Container(
+                                          width: 140,
+                                          margin: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                          ),
+                                          padding: const EdgeInsets.all(10),
+                                          decoration: BoxDecoration(
+                                            color: isdark
+                                                ? Colors.white10
+                                                : Colors.purple[50],
+                                            borderRadius: BorderRadius.circular(
+                                              8,
+                                            ),
+                                          ),
+                                          child: Column(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            children: [
+                                              Icon(
+                                                Icons.album,
+                                                color: Color(activeColor),
+                                              ),
+                                              const SizedBox(height: 6),
+                                              Text(
+                                                albumTitle,
+                                                maxLines: 2,
+                                                overflow: TextOverflow.ellipsis,
+                                                textAlign: TextAlign.center,
+                                                style: TextStyle(
+                                                  color: Color(activeColor),
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
                                         ),
                                       ),
                                     );
@@ -597,8 +615,14 @@ class _ArtistDetailPageState extends State<ArtistDetailPage> {
                                         fontWeight: FontWeight.bold,
                                       ),
                                     ),
-                                    subtitle: Text(artists, maxLines: 1),
+                                    subtitle: Text(
+                                      artists,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
                                     trailing: PopupMenuButton<String>(
+                                      tooltip:
+                                          'More options for ${_unescape.convert(song.title)}',
                                       onSelected: (action) {
                                         if (action == 'queue') {
                                           cubit.addSongToQueue(song);

@@ -290,8 +290,10 @@ class _LibraryPageState extends State<LibraryPage> {
               subtitle: Text(
                 artists.isEmpty ? (song.album?.title ?? '') : artists,
                 maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
               trailing: PopupMenuButton<String>(
+                tooltip: 'More options for ${_unescape.convert(song.title)}',
                 onSelected: (action) {
                   if (action == 'queue') {
                     cubit.addFavoriteToQueue(song);
@@ -531,6 +533,8 @@ class _LibraryPageState extends State<LibraryPage> {
                 playlist.trackCount != null
                     ? '${playlist.trackCount} songs'
                     : 'Saved provider playlist',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
               trailing: IconButton(
                 tooltip: 'Remove Saved Playlist',
