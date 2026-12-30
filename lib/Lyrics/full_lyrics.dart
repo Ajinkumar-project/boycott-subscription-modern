@@ -7,6 +7,7 @@ import 'package:boycott_subscription/features/playback/bloc/player_bloc.dart';
 import 'package:boycott_subscription/features/playback/bloc/player_event.dart';
 import 'package:boycott_subscription/features/playback/bloc/player_state.dart'
     as playback;
+import 'package:boycott_subscription/Ui/glass_components.dart';
 import 'package:boycott_subscription/main.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -295,12 +296,26 @@ class _FulllyxState extends State<Fulllyx> {
                               fontSize: 20,
                             ),
                           ),
-                          const SizedBox(height: 10),
-                          Text(
-                            artist,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(color: widget.activeColor),
+                          const SizedBox(height: 4),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  artist,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(color: widget.activeColor),
+                                ),
+                              ),
+                              if (isSynced && widget.lyrics.isNotEmpty) ...[
+                                const SizedBox(width: 8),
+                                GlassMonoBadge(
+                                  label: 'SYNCED',
+                                  accentColor: widget.activeColor,
+                                  isDark: isdark,
+                                ),
+                              ],
+                            ],
                           ),
                         ],
                       ),
@@ -341,19 +356,53 @@ class _FulllyxState extends State<Fulllyx> {
                           child: SizedBox(
                             height: _lineHeight,
                             child: Container(
-                              margin: const EdgeInsets.all(10),
+                              margin: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 8,
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 10,
+                              ),
+                              decoration: isActive
+                                  ? BoxDecoration(
+                                      color: widget.activeColor.withValues(
+                                        alpha: isdark ? 0.14 : 0.10,
+                                      ),
+                                      borderRadius: BorderRadius.circular(18),
+                                      border: Border.all(
+                                        color: widget.activeColor.withValues(
+                                          alpha: 0.28,
+                                        ),
+                                        width: 0.8,
+                                      ),
+                                    )
+                                  : null,
                               child: Center(
                                 child: AnimatedDefaultTextStyle(
                                   curve: Curves.fastOutSlowIn,
-                                  duration: const Duration(milliseconds: 500),
+                                  duration: Duration(
+                                    milliseconds:
+                                        (MediaQuery.maybeOf(
+                                              context,
+                                            )?.disableAnimations ??
+                                            false)
+                                        ? 0
+                                        : 380,
+                                  ),
                                   style: TextStyle(
-                                    fontSize: 25,
+                                    fontSize: isActive ? 26 : 22,
+                                    letterSpacing: isActive ? -0.3 : 0,
                                     color: isActive || !isSynced
                                         ? widget.activeColor
-                                        : Colors.grey.shade500,
+                                        : (isdark
+                                              ? Colors.white.withValues(
+                                                  alpha: 0.42,
+                                                )
+                                              : Colors.grey.shade500),
                                     fontWeight: isActive
-                                        ? FontWeight.bold
-                                        : FontWeight.normal,
+                                        ? FontWeight.w800
+                                        : FontWeight.w500,
                                   ),
                                   child: Text(
                                     widget.lyrics[index].text,

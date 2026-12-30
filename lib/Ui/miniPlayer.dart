@@ -1,10 +1,12 @@
 import 'package:boycott_subscription/Bloc/bloc_model.dart';
 import 'package:boycott_subscription/Song_Data/playingSong.dart';
+import 'package:boycott_subscription/Ui/glass_surface.dart';
 import 'package:boycott_subscription/Ui/player_page.dart';
 import 'package:boycott_subscription/features/playback/bloc/player_bloc.dart';
 import 'package:boycott_subscription/features/playback/bloc/player_event.dart';
 import 'package:boycott_subscription/features/playback/bloc/player_state.dart'
     as playback;
+import 'package:boycott_subscription/features/settings/models/glass_appearance.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:html_unescape/html_unescape.dart';
 import 'package:just_audio/just_audio.dart';
@@ -103,11 +105,22 @@ class Miniplayer extends StatelessWidget {
     required VoidCallback onTogglePlayPause,
     required VoidCallback onNext,
   }) {
+    final primaryText = GlassPalette.primaryText(isdark);
+    final secondaryText = GlassPalette.secondaryText(isdark);
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 480),
-        child: GestureDetector(
+        child: GlassSurface(
+          isDark: isdark,
+          role: GlassSurfaceRole.player,
+          borderRadius: 22,
+          blur: 28,
+          strongBorder: true,
+          tint: color,
+          height: 64,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
           onTap: () {
             Navigator.push(
               context,
@@ -117,126 +130,108 @@ class Miniplayer extends StatelessWidget {
               ),
             );
           },
-          child: AnimatedContainer(
-            decoration: BoxDecoration(
-              color: isdark ? Colors.black87 : Colors.purple[50],
-              borderRadius: BorderRadius.circular(10),
-              boxShadow: [
-                BoxShadow(
-                  color: color,
-                  blurRadius: 30,
-                  spreadRadius: 1,
-                  blurStyle: BlurStyle.outer,
-                ),
-                BoxShadow(
-                  color: color,
-                  blurRadius: 0.5,
-                  spreadRadius: 0.4,
-                  blurStyle: BlurStyle.outer,
-                ),
-              ],
-            ),
-            duration: const Duration(milliseconds: 300),
-            height: 60,
-            child: Row(
-              children: [
-                Expanded(
-                  child: Semantics(
-                    button: true,
-                    excludeSemantics: true,
-                    label: artist.trim().isNotEmpty
-                        ? 'Open player for $title by $artist'
-                        : 'Open player for $title',
-                    child: Row(
-                      children: [
-                        ClipRRect(
-                          borderRadius: BorderRadiusGeometry.circular(8),
+          child: Row(
+            children: [
+              Expanded(
+                child: Semantics(
+                  button: true,
+                  excludeSemantics: true,
+                  label: artist.trim().isNotEmpty
+                      ? 'Open player for $title by $artist'
+                      : 'Open player for $title',
+                  child: Row(
+                    children: [
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(14),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(
+                                alpha: isdark ? 0.35 : 0.14,
+                              ),
+                              blurRadius: 10,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(14),
                           child: artworkUrl.trim().isNotEmpty
                               ? Image.network(
                                   artworkUrl,
-                                  height: 60,
-                                  width: 60,
+                                  height: 48,
+                                  width: 48,
                                   fit: BoxFit.cover,
                                   errorBuilder: (context, error, stackTrace) =>
                                       _artworkPlaceholder(),
                                 )
                               : _artworkPlaceholder(),
                         ),
-                        Expanded(
-                          child: SizedBox(
-                            height: 60,
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Padding(
-                                  padding: const EdgeInsets.only(
-                                    left: 10,
-                                    right: 4,
-                                  ),
-                                  child: Text(
-                                    title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: color,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 16,
-                                    ),
-                                  ),
+                      ),
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: primaryText,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 15,
+                                  letterSpacing: -0.2,
                                 ),
-                                Padding(
-                                  padding: const EdgeInsets.only(
-                                    top: 2,
-                                    left: 10,
-                                    right: 4,
-                                  ),
-                                  child: Text(
-                                    isBuffering ? 'Loading...' : artist,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: color,
-                                      fontWeight: FontWeight.w500,
-                                      fontSize: 13,
-                                    ),
-                                  ),
+                              ),
+                              const SizedBox(height: 1),
+                              Text(
+                                isBuffering ? 'Loading...' : artist,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: secondaryText,
+                                  fontWeight: FontWeight.w500,
+                                  fontSize: 12.5,
                                 ),
-                              ],
-                            ),
+                              ),
+                            ],
                           ),
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
-                IconButton(
-                  tooltip: isBuffering
-                      ? 'Loading'
-                      : (isPlaying ? 'Pause' : 'Play'),
-                  onPressed: onTogglePlayPause,
-                  icon: isBuffering
-                      ? SizedBox(
-                          width: 22,
-                          height: 22,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2.5,
-                            color: color,
-                          ),
-                        )
-                      : Icon(
-                          isPlaying ? Icons.pause : Icons.play_arrow_rounded,
+              ),
+              IconButton(
+                tooltip: isBuffering
+                    ? 'Loading'
+                    : (isPlaying ? 'Pause' : 'Play'),
+                onPressed: onTogglePlayPause,
+                icon: isBuffering
+                    ? SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.2,
+                          color: color,
                         ),
-                  color: color,
-                ),
-                IconButton(
-                  tooltip: 'Next',
-                  onPressed: onNext,
-                  icon: const Icon(Icons.skip_next_rounded),
-                  color: color,
-                ),
-              ],
-            ),
+                      )
+                    : Icon(
+                        isPlaying ? Icons.pause : Icons.play_arrow_rounded,
+                        size: 28,
+                      ),
+                color: primaryText,
+              ),
+              IconButton(
+                tooltip: 'Next',
+                onPressed: onNext,
+                icon: const Icon(Icons.skip_next_rounded, size: 26),
+                color: primaryText,
+              ),
+            ],
           ),
         ),
       ),
@@ -245,9 +240,10 @@ class Miniplayer extends StatelessWidget {
 
   Widget _artworkPlaceholder() {
     return ExcludeSemantics(
-      child: SizedBox(
-        height: 60,
-        width: 60,
+      child: Container(
+        height: 48,
+        width: 48,
+        color: color.withValues(alpha: 0.16),
         child: Icon(Icons.music_note_rounded, color: color),
       ),
     );

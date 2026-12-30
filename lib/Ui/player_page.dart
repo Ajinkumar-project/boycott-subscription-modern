@@ -5,6 +5,7 @@ import 'package:boycott_subscription/Models/song_model.dart';
 import 'package:boycott_subscription/Song_Data/playingSong.dart';
 import 'package:boycott_subscription/Ui/download_quality_dialog.dart';
 import 'package:boycott_subscription/Ui/downloads_page.dart';
+import 'package:boycott_subscription/Ui/glass_surface.dart';
 import 'package:boycott_subscription/Ui/lyric_page.dart';
 import 'package:boycott_subscription/Ui/playlist_picker_dialog.dart';
 import 'package:boycott_subscription/Ui/smart_queue_sheet.dart';
@@ -28,7 +29,6 @@ import 'package:boycott_subscription/features/recommendations/cubit/recommendati
 import 'package:boycott_subscription/features/recommendations/models/recommendation_models.dart';
 import 'package:boycott_subscription/features/settings/cubit/settings_cubit.dart';
 import 'package:boycott_subscription/features/settings/cubit/settings_state.dart';
-import 'package:boycott_subscription/main.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:html_unescape/html_unescape.dart';
 import 'package:just_audio/just_audio.dart';
@@ -242,9 +242,10 @@ class _PlayerPageState extends State<PlayerPage> {
         return BlocBuilder<Apptheam, bool>(
           builder: (context, isdark) {
             return Scaffold(
-              backgroundColor: isdark ? bgcolor : Colors.white,
+              backgroundColor: Colors.transparent,
               appBar: AppBar(
-                backgroundColor: isdark ? bgcolor : Colors.white,
+                backgroundColor: Colors.transparent,
+                flexibleSpace: GlassAppBarBackground(isDark: isdark),
                 centerTitle: true,
                 title: Text(
                   "Now Playing",
@@ -601,94 +602,116 @@ class _PlayerPageState extends State<PlayerPage> {
       );
     }
 
-    return Column(
-      children: [
-        Expanded(
-          child: Center(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: ClipRRect(
-                borderRadius: BorderRadiusGeometry.circular(8),
-                child: artworkUrl.trim().isNotEmpty
-                    ? Image.network(
-                        artworkUrl,
-                        height: 350,
-                        width: 350,
-                        fit: BoxFit.cover,
-                        errorBuilder: (context, error, stackTrace) =>
-                            _artworkPlaceholder(activeColor),
-                      )
-                    : _artworkPlaceholder(activeColor),
+    return GlassBackdrop(
+      isDark: isdark,
+      accentColor: Color(activeColor),
+      child: Column(
+        children: [
+          Expanded(
+            flex: 5,
+            child: Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(28),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Color(
+                            activeColor,
+                          ).withValues(alpha: isdark ? 0.30 : 0.22),
+                          blurRadius: 42,
+                          offset: const Offset(0, 18),
+                          spreadRadius: -10,
+                        ),
+                        BoxShadow(
+                          color: Colors.black.withValues(
+                            alpha: isdark ? 0.48 : 0.16,
+                          ),
+                          blurRadius: 28,
+                          offset: const Offset(0, 14),
+                          spreadRadius: -8,
+                        ),
+                      ],
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(28),
+                      child: artworkUrl.trim().isNotEmpty
+                          ? Image.network(
+                              artworkUrl,
+                              height: 350,
+                              width: 350,
+                              fit: BoxFit.cover,
+                              errorBuilder: (context, error, stackTrace) =>
+                                  _artworkPlaceholder(activeColor),
+                            )
+                          : _artworkPlaceholder(activeColor),
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
-        ),
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.all(10.0),
-            child: SingleChildScrollView(
-              physics: const ClampingScrollPhysics(),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Align(
-                    alignment: AlignmentGeometry.topLeft,
-                    child: Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: Color(activeColor),
-                        fontWeight: FontWeight.bold,
-                        fontSize: 22,
+          Expanded(
+            flex: 6,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+              child: GlassSurface(
+                isDark: isdark,
+                borderRadius: 28,
+                blur: 28,
+                strongBorder: true,
+                tint: Color(activeColor),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 10,
+                ),
+                child: SingleChildScrollView(
+                  physics: const ClampingScrollPhysics(),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Align(
+                        alignment: AlignmentGeometry.topLeft,
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: GlassPalette.primaryText(isdark),
+                            fontWeight: FontWeight.w800,
+                            fontSize: 22,
+                            letterSpacing: -0.4,
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Align(
-                    alignment: AlignmentGeometry.topLeft,
-                    child: Text(
-                      artist,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: Color(activeColor),
-                        fontWeight: FontWeight.bold,
+                      const SizedBox(height: 4),
+                      Align(
+                        alignment: AlignmentGeometry.topLeft,
+                        child: Text(
+                          artist,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: GlassPalette.secondaryText(isdark),
+                            fontWeight: FontWeight.w500,
+                            fontSize: 15,
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-                  Builder(
-                    builder: (context) {
-                      final settingsCubit =
-                          _maybeRead<SettingsCubit>(context) ??
-                          (sl.isRegistered<SettingsCubit>()
-                              ? sl<SettingsCubit>()
-                              : null);
-                      if (settingsCubit == null) {
-                        return Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            _PlaybackVisualizerBars(
-                              key: const ValueKey<String>(
-                                'player_audio_visualizer',
-                              ),
-                              isPlaying: isPlaying,
-                              color: Color(activeColor),
-                            ),
-                            lyricsWidget,
-                          ],
-                        );
-                      }
-                      return BlocBuilder<SettingsCubit, SettingsState>(
-                        bloc: settingsCubit,
-                        buildWhen: (prev, curr) =>
-                            prev.showLyrics != curr.showLyrics ||
-                            prev.showVisualizers != curr.showVisualizers,
-                        builder: (context, settingsState) {
-                          return Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (settingsState.showVisualizers)
+                      Builder(
+                        builder: (context) {
+                          final settingsCubit =
+                              _maybeRead<SettingsCubit>(context) ??
+                              (sl.isRegistered<SettingsCubit>()
+                                  ? sl<SettingsCubit>()
+                                  : null);
+                          if (settingsCubit == null) {
+                            return Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
                                 _PlaybackVisualizerBars(
                                   key: const ValueKey<String>(
                                     'player_audio_visualizer',
@@ -696,415 +719,454 @@ class _PlayerPageState extends State<PlayerPage> {
                                   isPlaying: isPlaying,
                                   color: Color(activeColor),
                                 ),
-                              if (settingsState.showLyrics) lyricsWidget,
-                            ],
-                          );
-                        },
-                      );
-                    },
-                  ),
-                  Row(
-                    children: [
-                      Text(
-                        _formatTime(position),
-                        style: TextStyle(
-                          color: isdark ? Color(activeColor) : null,
-                        ),
-                      ),
-                      Expanded(
-                        child: Semantics(
-                          label: 'Seek position',
-                          child: Slider(
-                            thumbColor: Colors.transparent,
-                            inactiveColor: isdark ? Colors.white38 : null,
-                            activeColor: Color(activeColor),
-                            min: 0,
-                            max: maxSeconds,
-                            value: sliderValue,
-                            semanticFormatterCallback: (value) =>
-                                _formatTime(Duration(seconds: value.round())),
-                            onChanged: duration > Duration.zero
-                                ? (value) =>
-                                      onSeek(Duration(seconds: value.toInt()))
-                                : null,
-                          ),
-                        ),
-                      ),
-                      Text(
-                        _formatTime(duration),
-                        style: TextStyle(
-                          color: isdark ? Color(activeColor) : null,
-                        ),
-                      ),
-                    ],
-                  ),
-                  BlocBuilder<Seeker, bool>(
-                    builder: (context, stat) {
-                      final libraryCubit =
-                          _maybeRead<LibraryCubit>(context) ??
-                          (sl.isRegistered<LibraryCubit>()
-                              ? sl<LibraryCubit>()
-                              : null);
-                      final authCubit =
-                          _maybeRead<AuthCubit>(context) ??
-                          (sl.isRegistered<AuthCubit>()
-                              ? sl<AuthCubit>()
-                              : null);
-                      final useBackendLibrary =
-                          libraryCubit != null &&
-                          authCubit?.state is AuthAuthenticated;
-
-                      Widget buildFavoriteButton() {
-                        if (useBackendLibrary) {
-                          return BlocBuilder<LibraryCubit, LibraryState>(
-                            bloc: libraryCubit,
-                            builder: (context, libraryState) {
-                              final isFav = libraryState.isFavoriteSong(
-                                providerId,
-                              );
-                              return IconButton(
-                                tooltip: isFav
-                                    ? 'Remove from Favorites'
-                                    : 'Add to Favorites',
-                                onPressed: () {
-                                  final targetSong =
-                                      queueTrack?.song ??
-                                      _normalizedSongFromLegacy(legacySong);
-                                  libraryCubit.toggleFavorite(targetSong);
-                                },
-                                icon: isFav
-                                    ? const Icon(Icons.favorite)
-                                    : const Icon(Icons.favorite_border),
-                                iconSize: 30,
-                                color: Color(activeColor),
+                                lyricsWidget,
+                              ],
+                            );
+                          }
+                          return BlocBuilder<SettingsCubit, SettingsState>(
+                            bloc: settingsCubit,
+                            buildWhen: (prev, curr) =>
+                                prev.showLyrics != curr.showLyrics ||
+                                prev.showVisualizers != curr.showVisualizers,
+                            builder: (context, settingsState) {
+                              return Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (settingsState.showVisualizers)
+                                    _PlaybackVisualizerBars(
+                                      key: const ValueKey<String>(
+                                        'player_audio_visualizer',
+                                      ),
+                                      isPlaying: isPlaying,
+                                      color: Color(activeColor),
+                                    ),
+                                  if (settingsState.showLyrics) lyricsWidget,
+                                ],
                               );
                             },
                           );
-                        }
-                        return IconButton(
-                          tooltip: stat
-                              ? 'Remove from Favorites'
-                              : 'Add to Favorites',
-                          onPressed: () {
-                            if (stat) {
-                              removeFromFavorite(providerId);
-                            } else {
-                              addfavorite(legacySong);
-                            }
-                            context.read<Seeker>().isfav(providerId);
-                          },
-                          icon: stat
-                              ? const Icon(Icons.favorite)
-                              : const Icon(Icons.favorite_border),
-                          iconSize: 30,
-                          color: Color(activeColor),
-                        );
-                      }
-
-                      return Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        },
+                      ),
+                      Row(
                         children: [
-                          buildFavoriteButton(),
-                          IconButton(
-                            tooltip: 'Previous',
-                            onPressed: onPrevious,
-                            icon: const Icon(Icons.skip_previous_rounded),
-                            iconSize: 50,
-                            color: Color(activeColor),
+                          Text(
+                            _formatTime(position),
+                            style: TextStyle(
+                              color: isdark ? Color(activeColor) : null,
+                            ),
                           ),
-                          IconButton(
-                            tooltip: isBuffering
-                                ? 'Loading'
-                                : (isPlaying ? 'Pause' : 'Play'),
-                            onPressed: onTogglePlayPause,
-                            icon: isBuffering
-                                ? SizedBox(
-                                    width: 34,
-                                    height: 34,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 3,
-                                      color: Color(activeColor),
+                          Expanded(
+                            child: Semantics(
+                              label: 'Seek position',
+                              child: Slider(
+                                thumbColor: Colors.transparent,
+                                inactiveColor: isdark ? Colors.white38 : null,
+                                activeColor: Color(activeColor),
+                                min: 0,
+                                max: maxSeconds,
+                                value: sliderValue,
+                                semanticFormatterCallback: (value) =>
+                                    _formatTime(
+                                      Duration(seconds: value.round()),
                                     ),
-                                  )
-                                : Icon(
-                                    isPlaying
-                                        ? Icons.pause
-                                        : Icons.play_arrow_rounded,
-                                  ),
-                            iconSize: 60,
-                            color: Color(activeColor),
+                                onChanged: duration > Duration.zero
+                                    ? (value) => onSeek(
+                                        Duration(seconds: value.toInt()),
+                                      )
+                                    : null,
+                              ),
+                            ),
                           ),
-                          IconButton(
-                            tooltip: 'Next',
-                            onPressed: onNext,
-                            icon: const Icon(Icons.skip_next_rounded),
-                            iconSize: 50,
-                            color: Color(activeColor),
+                          Text(
+                            _formatTime(duration),
+                            style: TextStyle(
+                              color: isdark ? Color(activeColor) : null,
+                            ),
                           ),
-                          Builder(
-                            builder: (context) {
-                              final downloadsCubit =
-                                  _maybeRead<DownloadsCubit>(context) ??
-                                  (sl.isRegistered<DownloadsCubit>()
-                                      ? sl<DownloadsCubit>()
-                                      : null);
-                              if (downloadsCubit != null) {
-                                return BlocConsumer<
-                                  DownloadsCubit,
-                                  DownloadsState
-                                >(
-                                  bloc: downloadsCubit,
-                                  listenWhen: (prev, curr) =>
-                                      (prev.mutationError !=
-                                              curr.mutationError &&
-                                          curr.mutationError != null) ||
-                                      (prev.lastExportMessage !=
-                                              curr.lastExportMessage &&
-                                          curr.lastExportMessage != null) ||
-                                      (prev.lastExportWarning !=
-                                              curr.lastExportWarning &&
-                                          curr.lastExportWarning != null),
-                                  listener: (context, downloadsState) {
-                                    final err = downloadsState.mutationError;
-                                    if (err != null) {
-                                      ScaffoldMessenger.of(context)
-                                        ..clearSnackBars()
-                                        ..showSnackBar(
-                                          SnackBar(content: Text(err.message)),
-                                        );
-                                      downloadsCubit.clearMutationError();
-                                      return;
-                                    }
-                                    final warning =
-                                        downloadsState.lastExportWarning;
-                                    final message =
-                                        downloadsState.lastExportMessage;
-                                    if (warning != null || message != null) {
-                                      final text = warning ?? message!;
-                                      ScaffoldMessenger.of(context)
-                                        ..clearSnackBars()
-                                        ..showSnackBar(
-                                          SnackBar(content: Text(text)),
-                                        );
-                                      downloadsCubit.clearLastExportFeedback();
-                                    }
-                                  },
-                                  builder: (context, downloadsState) {
-                                    final isDownloaded = downloadsState
-                                        .isTrackDownloaded(providerId);
-                                    final task = downloadsState.taskForTrack(
-                                      providerId,
-                                    );
-                                    if (isDownloaded) {
-                                      return IconButton(
-                                        tooltip: 'Saved offline (View Library)',
-                                        onPressed: () {
-                                          Navigator.push(
-                                            context,
-                                            MaterialPageRoute(
-                                              builder: (_) => DownloadsPage(
-                                                player: widget.player,
-                                                downloadsCubit: downloadsCubit,
+                        ],
+                      ),
+                      BlocBuilder<Seeker, bool>(
+                        builder: (context, stat) {
+                          final libraryCubit =
+                              _maybeRead<LibraryCubit>(context) ??
+                              (sl.isRegistered<LibraryCubit>()
+                                  ? sl<LibraryCubit>()
+                                  : null);
+                          final authCubit =
+                              _maybeRead<AuthCubit>(context) ??
+                              (sl.isRegistered<AuthCubit>()
+                                  ? sl<AuthCubit>()
+                                  : null);
+                          final useBackendLibrary =
+                              libraryCubit != null &&
+                              authCubit?.state is AuthAuthenticated;
+
+                          Widget buildFavoriteButton() {
+                            if (useBackendLibrary) {
+                              return BlocBuilder<LibraryCubit, LibraryState>(
+                                bloc: libraryCubit,
+                                builder: (context, libraryState) {
+                                  final isFav = libraryState.isFavoriteSong(
+                                    providerId,
+                                  );
+                                  return IconButton(
+                                    tooltip: isFav
+                                        ? 'Remove from Favorites'
+                                        : 'Add to Favorites',
+                                    onPressed: () {
+                                      final targetSong =
+                                          queueTrack?.song ??
+                                          _normalizedSongFromLegacy(legacySong);
+                                      libraryCubit.toggleFavorite(targetSong);
+                                    },
+                                    icon: isFav
+                                        ? const Icon(Icons.favorite)
+                                        : const Icon(Icons.favorite_border),
+                                    iconSize: 30,
+                                    color: Color(activeColor),
+                                  );
+                                },
+                              );
+                            }
+                            return IconButton(
+                              tooltip: stat
+                                  ? 'Remove from Favorites'
+                                  : 'Add to Favorites',
+                              onPressed: () {
+                                if (stat) {
+                                  removeFromFavorite(providerId);
+                                } else {
+                                  addfavorite(legacySong);
+                                }
+                                context.read<Seeker>().isfav(providerId);
+                              },
+                              icon: stat
+                                  ? const Icon(Icons.favorite)
+                                  : const Icon(Icons.favorite_border),
+                              iconSize: 30,
+                              color: Color(activeColor),
+                            );
+                          }
+
+                          return Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                            children: [
+                              buildFavoriteButton(),
+                              IconButton(
+                                tooltip: 'Previous',
+                                onPressed: onPrevious,
+                                icon: const Icon(Icons.skip_previous_rounded),
+                                iconSize: 50,
+                                color: Color(activeColor),
+                              ),
+                              IconButton(
+                                tooltip: isBuffering
+                                    ? 'Loading'
+                                    : (isPlaying ? 'Pause' : 'Play'),
+                                onPressed: onTogglePlayPause,
+                                icon: isBuffering
+                                    ? SizedBox(
+                                        width: 34,
+                                        height: 34,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 3,
+                                          color: Color(activeColor),
+                                        ),
+                                      )
+                                    : Icon(
+                                        isPlaying
+                                            ? Icons.pause
+                                            : Icons.play_arrow_rounded,
+                                      ),
+                                iconSize: 60,
+                                color: Color(activeColor),
+                              ),
+                              IconButton(
+                                tooltip: 'Next',
+                                onPressed: onNext,
+                                icon: const Icon(Icons.skip_next_rounded),
+                                iconSize: 50,
+                                color: Color(activeColor),
+                              ),
+                              Builder(
+                                builder: (context) {
+                                  final downloadsCubit =
+                                      _maybeRead<DownloadsCubit>(context) ??
+                                      (sl.isRegistered<DownloadsCubit>()
+                                          ? sl<DownloadsCubit>()
+                                          : null);
+                                  if (downloadsCubit != null) {
+                                    return BlocConsumer<
+                                      DownloadsCubit,
+                                      DownloadsState
+                                    >(
+                                      bloc: downloadsCubit,
+                                      listenWhen: (prev, curr) =>
+                                          (prev.mutationError !=
+                                                  curr.mutationError &&
+                                              curr.mutationError != null) ||
+                                          (prev.lastExportMessage !=
+                                                  curr.lastExportMessage &&
+                                              curr.lastExportMessage != null) ||
+                                          (prev.lastExportWarning !=
+                                                  curr.lastExportWarning &&
+                                              curr.lastExportWarning != null),
+                                      listener: (context, downloadsState) {
+                                        final err =
+                                            downloadsState.mutationError;
+                                        if (err != null) {
+                                          ScaffoldMessenger.of(context)
+                                            ..clearSnackBars()
+                                            ..showSnackBar(
+                                              SnackBar(
+                                                content: Text(err.message),
+                                              ),
+                                            );
+                                          downloadsCubit.clearMutationError();
+                                          return;
+                                        }
+                                        final warning =
+                                            downloadsState.lastExportWarning;
+                                        final message =
+                                            downloadsState.lastExportMessage;
+                                        if (warning != null ||
+                                            message != null) {
+                                          final text = warning ?? message!;
+                                          ScaffoldMessenger.of(context)
+                                            ..clearSnackBars()
+                                            ..showSnackBar(
+                                              SnackBar(content: Text(text)),
+                                            );
+                                          downloadsCubit
+                                              .clearLastExportFeedback();
+                                        }
+                                      },
+                                      builder: (context, downloadsState) {
+                                        final isDownloaded = downloadsState
+                                            .isTrackDownloaded(providerId);
+                                        final task = downloadsState
+                                            .taskForTrack(providerId);
+                                        if (isDownloaded) {
+                                          return IconButton(
+                                            tooltip:
+                                                'Saved offline (View Library)',
+                                            onPressed: () {
+                                              Navigator.push(
+                                                context,
+                                                MaterialPageRoute(
+                                                  builder: (_) => DownloadsPage(
+                                                    player: widget.player,
+                                                    downloadsCubit:
+                                                        downloadsCubit,
+                                                  ),
+                                                ),
+                                              );
+                                            },
+                                            icon: const Icon(
+                                              Icons.download_done_rounded,
+                                            ),
+                                            iconSize: 30,
+                                            color: Color(activeColor),
+                                          );
+                                        }
+                                        if (task != null && task.isActive) {
+                                          return IconButton(
+                                            tooltip: 'Cancel Download',
+                                            onPressed: () => downloadsCubit
+                                                .cancelDownload(providerId),
+                                            icon: SizedBox(
+                                              width: 24,
+                                              height: 24,
+                                              child: CircularProgressIndicator(
+                                                value: task.progress,
+                                                strokeWidth: 2.5,
+                                                color: Color(activeColor),
                                               ),
                                             ),
                                           );
-                                        },
-                                        icon: const Icon(
-                                          Icons.download_done_rounded,
-                                        ),
-                                        iconSize: 30,
-                                        color: Color(activeColor),
-                                      );
-                                    }
-                                    if (task != null && task.isActive) {
-                                      return IconButton(
-                                        tooltip: 'Cancel Download',
-                                        onPressed: () => downloadsCubit
-                                            .cancelDownload(providerId),
-                                        icon: SizedBox(
-                                          width: 24,
-                                          height: 24,
-                                          child: CircularProgressIndicator(
-                                            value: task.progress,
-                                            strokeWidth: 2.5,
+                                        }
+                                        if (task != null && task.isFailed) {
+                                          return IconButton(
+                                            tooltip: 'Retry Download',
+                                            onPressed: () => downloadsCubit
+                                                .retryDownload(providerId),
+                                            icon: const Icon(
+                                              Icons.refresh_rounded,
+                                            ),
+                                            iconSize: 30,
                                             color: Color(activeColor),
-                                          ),
-                                        ),
-                                      );
-                                    }
-                                    if (task != null && task.isFailed) {
-                                      return IconButton(
-                                        tooltip: 'Retry Download',
-                                        onPressed: () => downloadsCubit
-                                            .retryDownload(providerId),
-                                        icon: const Icon(Icons.refresh_rounded),
-                                        iconSize: 30,
-                                        color: Color(activeColor),
-                                      );
-                                    }
-                                    return IconButton(
-                                      tooltip: 'Download Offline',
-                                      onPressed: () {
-                                        final targetSong =
-                                            queueTrack?.song ??
-                                            _normalizedSongFromLegacy(
-                                              legacySong,
+                                          );
+                                        }
+                                        return IconButton(
+                                          tooltip: 'Download Offline',
+                                          onPressed: () {
+                                            final targetSong =
+                                                queueTrack?.song ??
+                                                _normalizedSongFromLegacy(
+                                                  legacySong,
+                                                );
+                                            showDownloadQualityDialog(
+                                              context,
+                                              song: targetSong,
+                                              downloadsCubit: downloadsCubit,
+                                              initialQuality:
+                                                  queueTrack?.selectedQuality,
                                             );
-                                        showDownloadQualityDialog(
-                                          context,
-                                          song: targetSong,
-                                          downloadsCubit: downloadsCubit,
-                                          initialQuality:
-                                              queueTrack?.selectedQuality,
+                                          },
+                                          icon: const Icon(Icons.download),
+                                          iconSize: 30,
+                                          color: Color(activeColor),
                                         );
                                       },
-                                      icon: const Icon(Icons.download),
-                                      iconSize: 30,
-                                      color: Color(activeColor),
                                     );
-                                  },
-                                );
-                              }
-
-                              return BlocBuilder<
-                                SongDownloads,
-                                SongDownloadStatus
-                              >(
-                                builder: (context, state) {
-                                  switch (state.status) {
-                                    case DownloadState.downloaded:
-                                      return Semantics(
-                                        label: 'Saved offline',
-                                        child: Icon(
-                                          Icons.download_done_rounded,
-                                          size: 30,
-                                          color: Color(activeColor),
-                                        ),
-                                      );
-                                    case DownloadState.downloading:
-                                      return Semantics(
-                                        label: 'Downloading track',
-                                        child: const SizedBox(
-                                          width: 20,
-                                          height: 20,
-                                          child: CircularProgressIndicator(),
-                                        ),
-                                      );
-                                    case DownloadState.failed:
-                                      return IconButton(
-                                        tooltip: 'Retry Download',
-                                        onPressed: triggerDownload,
-                                        icon: const Icon(Icons.refresh_rounded),
-                                        iconSize: 30,
-                                        color: Color(activeColor),
-                                      );
-                                    case DownloadState.notDownloaded:
-                                      return IconButton(
-                                        tooltip: 'Download Offline',
-                                        onPressed: triggerDownload,
-                                        icon: const Icon(Icons.download),
-                                        iconSize: 30,
-                                        color: Color(activeColor),
-                                      );
                                   }
+
+                                  return BlocBuilder<
+                                    SongDownloads,
+                                    SongDownloadStatus
+                                  >(
+                                    builder: (context, state) {
+                                      switch (state.status) {
+                                        case DownloadState.downloaded:
+                                          return Semantics(
+                                            label: 'Saved offline',
+                                            child: Icon(
+                                              Icons.download_done_rounded,
+                                              size: 30,
+                                              color: Color(activeColor),
+                                            ),
+                                          );
+                                        case DownloadState.downloading:
+                                          return Semantics(
+                                            label: 'Downloading track',
+                                            child: const SizedBox(
+                                              width: 20,
+                                              height: 20,
+                                              child:
+                                                  CircularProgressIndicator(),
+                                            ),
+                                          );
+                                        case DownloadState.failed:
+                                          return IconButton(
+                                            tooltip: 'Retry Download',
+                                            onPressed: triggerDownload,
+                                            icon: const Icon(
+                                              Icons.refresh_rounded,
+                                            ),
+                                            iconSize: 30,
+                                            color: Color(activeColor),
+                                          );
+                                        case DownloadState.notDownloaded:
+                                          return IconButton(
+                                            tooltip: 'Download Offline',
+                                            onPressed: triggerDownload,
+                                            icon: const Icon(Icons.download),
+                                            iconSize: 30,
+                                            color: Color(activeColor),
+                                          );
+                                      }
+                                    },
+                                  );
                                 },
-                              );
-                            },
-                          ),
-                        ],
-                      );
-                    },
-                  ),
-                  if (onToggleShuffle != null ||
-                      onCycleRepeat != null ||
-                      onVolumeChanged != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 480),
-                        child: Row(
-                          children: [
-                            if (onToggleShuffle != null)
-                              IconButton(
-                                tooltip: shuffleEnabled
-                                    ? 'Shuffle On'
-                                    : 'Shuffle Off',
-                                onPressed: onToggleShuffle,
-                                icon: Icon(
-                                  Icons.shuffle_rounded,
-                                  color: shuffleEnabled
-                                      ? Color(activeColor)
-                                      : (isdark
-                                            ? Colors.white54
-                                            : Colors.black45),
-                                ),
-                                iconSize: 22,
-                              ),
-                            if (onCycleRepeat != null)
-                              IconButton(
-                                tooltip: switch (repeatMode) {
-                                  playback.RepeatMode.one => 'Repeat One',
-                                  playback.RepeatMode.all => 'Repeat All',
-                                  playback.RepeatMode.off => 'Repeat Off',
-                                },
-                                onPressed: onCycleRepeat,
-                                icon: Icon(
-                                  repeatMode == playback.RepeatMode.one
-                                      ? Icons.repeat_one_rounded
-                                      : Icons.repeat_rounded,
-                                  color: repeatMode != playback.RepeatMode.off
-                                      ? Color(activeColor)
-                                      : (isdark
-                                            ? Colors.white54
-                                            : Colors.black45),
-                                ),
-                                iconSize: 22,
-                              ),
-                            if (onVolumeChanged != null) ...[
-                              IconButton(
-                                tooltip: volume <= 0.01 ? 'Unmute' : 'Mute',
-                                onPressed: () =>
-                                    onVolumeChanged(volume <= 0.01 ? 1.0 : 0.0),
-                                icon: Icon(
-                                  volume <= 0.01
-                                      ? Icons.volume_off_rounded
-                                      : volume < 0.5
-                                      ? Icons.volume_down_rounded
-                                      : Icons.volume_up_rounded,
-                                  color: isdark
-                                      ? Colors.white70
-                                      : Colors.black54,
-                                ),
-                                iconSize: 22,
-                              ),
-                              Expanded(
-                                child: Semantics(
-                                  label: 'Volume',
-                                  child: Slider(
-                                    min: 0.0,
-                                    max: 1.0,
-                                    value: volume.clamp(0.0, 1.0),
-                                    activeColor: Color(activeColor),
-                                    inactiveColor: isdark
-                                        ? Colors.white24
-                                        : Colors.black12,
-                                    semanticFormatterCallback: (val) =>
-                                        '${(val * 100).round()}%',
-                                    onChanged: onVolumeChanged,
-                                  ),
-                                ),
                               ),
                             ],
-                          ],
-                        ),
+                          );
+                        },
                       ),
-                    ),
-                ],
+                      if (onToggleShuffle != null ||
+                          onCycleRepeat != null ||
+                          onVolumeChanged != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 480),
+                            child: Row(
+                              children: [
+                                if (onToggleShuffle != null)
+                                  IconButton(
+                                    tooltip: shuffleEnabled
+                                        ? 'Shuffle On'
+                                        : 'Shuffle Off',
+                                    onPressed: onToggleShuffle,
+                                    icon: Icon(
+                                      Icons.shuffle_rounded,
+                                      color: shuffleEnabled
+                                          ? Color(activeColor)
+                                          : (isdark
+                                                ? Colors.white54
+                                                : Colors.black45),
+                                    ),
+                                    iconSize: 22,
+                                  ),
+                                if (onCycleRepeat != null)
+                                  IconButton(
+                                    tooltip: switch (repeatMode) {
+                                      playback.RepeatMode.one => 'Repeat One',
+                                      playback.RepeatMode.all => 'Repeat All',
+                                      playback.RepeatMode.off => 'Repeat Off',
+                                    },
+                                    onPressed: onCycleRepeat,
+                                    icon: Icon(
+                                      repeatMode == playback.RepeatMode.one
+                                          ? Icons.repeat_one_rounded
+                                          : Icons.repeat_rounded,
+                                      color:
+                                          repeatMode != playback.RepeatMode.off
+                                          ? Color(activeColor)
+                                          : (isdark
+                                                ? Colors.white54
+                                                : Colors.black45),
+                                    ),
+                                    iconSize: 22,
+                                  ),
+                                if (onVolumeChanged != null) ...[
+                                  IconButton(
+                                    tooltip: volume <= 0.01 ? 'Unmute' : 'Mute',
+                                    onPressed: () => onVolumeChanged(
+                                      volume <= 0.01 ? 1.0 : 0.0,
+                                    ),
+                                    icon: Icon(
+                                      volume <= 0.01
+                                          ? Icons.volume_off_rounded
+                                          : volume < 0.5
+                                          ? Icons.volume_down_rounded
+                                          : Icons.volume_up_rounded,
+                                      color: isdark
+                                          ? Colors.white70
+                                          : Colors.black54,
+                                    ),
+                                    iconSize: 22,
+                                  ),
+                                  Expanded(
+                                    child: Semantics(
+                                      label: 'Volume',
+                                      child: Slider(
+                                        min: 0.0,
+                                        max: 1.0,
+                                        value: volume.clamp(0.0, 1.0),
+                                        activeColor: Color(activeColor),
+                                        inactiveColor: isdark
+                                            ? Colors.white24
+                                            : Colors.black12,
+                                        semanticFormatterCallback: (val) =>
+                                            '${(val * 100).round()}%',
+                                        onChanged: onVolumeChanged,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
               ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 

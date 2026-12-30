@@ -2,6 +2,7 @@ import 'package:boycott_subscription/Bloc/bloc_model.dart';
 import 'package:boycott_subscription/Song_Data/playingSong.dart';
 import 'package:boycott_subscription/Ui/miniPlayer.dart';
 import 'package:boycott_subscription/Ui/player_page.dart';
+import 'package:boycott_subscription/Ui/glass_surface.dart';
 import 'package:boycott_subscription/app/app.dart';
 import 'package:boycott_subscription/app/di/injection.dart';
 import 'package:boycott_subscription/core/storage/offline_media_storage.dart';
@@ -314,9 +315,10 @@ class _DownloadsPageState extends State<DownloadsPage> {
         return BlocBuilder<Apptheam, bool>(
           builder: (context, isDark) {
             return Scaffold(
-              backgroundColor: isDark ? bgcolor : Colors.white,
+              backgroundColor: Colors.transparent,
               appBar: AppBar(
-                backgroundColor: isDark ? bgcolor : Colors.white,
+                backgroundColor: Colors.transparent,
+                flexibleSpace: GlassAppBarBackground(isDark: isDark),
                 title: Text(
                   'Offline Library',
                   style: TextStyle(
@@ -387,96 +389,148 @@ class _DownloadsPageState extends State<DownloadsPage> {
                     ),
                 ],
               ),
-              body: Stack(
-                children: [
-                  if (cubit == null)
-                    const Center(
-                      child: Text('Offline library service unavailable'),
-                    )
-                  else
-                    BlocConsumer<DownloadsCubit, DownloadsState>(
-                      bloc: cubit,
-                      listenWhen: (prev, curr) =>
-                          prev.mutationError != curr.mutationError &&
-                          curr.mutationError != null,
-                      listener: (context, state) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text(state.mutationError!.message)),
-                        );
-                        cubit.clearMutationError();
-                      },
-                      builder: (context, state) {
-                        if (!state.isSupported) {
-                          return Center(
-                            child: Padding(
-                              padding: const EdgeInsets.all(24),
-                              child: Text(
-                                'Offline downloads are not supported on this platform.',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(color: color),
-                              ),
+              body: GlassBackdrop(
+                isDark: isDark,
+                accentColor: color,
+                child: Stack(
+                  children: [
+                    if (cubit == null)
+                      const Center(
+                        child: Text('Offline library service unavailable'),
+                      )
+                    else
+                      BlocConsumer<DownloadsCubit, DownloadsState>(
+                        bloc: cubit,
+                        listenWhen: (prev, curr) =>
+                            prev.mutationError != curr.mutationError &&
+                            curr.mutationError != null,
+                        listener: (context, state) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(state.mutationError!.message),
                             ),
                           );
-                        }
-
-                        if (state.isLoading && !state.hasOfflineTracks) {
-                          return const Center(
-                            child: CircularProgressIndicator(),
-                          );
-                        }
-
-                        if (state.status == DownloadsLibraryStatus.error &&
-                            !state.hasOfflineTracks) {
-                          return Center(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  state.error?.message ??
-                                      'Unable to read offline storage.',
+                          cubit.clearMutationError();
+                        },
+                        builder: (context, state) {
+                          if (!state.isSupported) {
+                            return Center(
+                              child: Padding(
+                                padding: const EdgeInsets.all(24),
+                                child: Text(
+                                  'Offline downloads are not supported on this platform.',
                                   textAlign: TextAlign.center,
                                   style: TextStyle(color: color),
                                 ),
-                                const SizedBox(height: 12),
-                                ElevatedButton(
-                                  onPressed: () => cubit.loadOfflineLibrary(
-                                    forceRefresh: true,
+                              ),
+                            );
+                          }
+
+                          if (state.isLoading && !state.hasOfflineTracks) {
+                            return const Center(
+                              child: CircularProgressIndicator(),
+                            );
+                          }
+
+                          if (state.status == DownloadsLibraryStatus.error &&
+                              !state.hasOfflineTracks) {
+                            return Center(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    state.error?.message ??
+                                        'Unable to read offline storage.',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(color: color),
                                   ),
-                                  child: const Text('Retry'),
+                                  const SizedBox(height: 12),
+                                  ElevatedButton(
+                                    onPressed: () => cubit.loadOfflineLibrary(
+                                      forceRefresh: true,
+                                    ),
+                                    child: const Text('Retry'),
+                                  ),
+                                ],
+                              ),
+                            );
+                          }
+
+                          final transfers = state.transferTasks;
+                          final tracks = state.offlineTracks;
+
+                          return ListView(
+                            padding: const EdgeInsets.only(bottom: 96),
+                            children: [
+                              if (!state.hasNativeFilesystemGuarantees)
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    12,
+                                    10,
+                                    12,
+                                    4,
+                                  ),
+                                  child: Material(
+                                    borderRadius: BorderRadius.circular(8),
+                                    color: GlassPalette.subtleTint(isDark),
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(12),
+                                      child: Row(
+                                        children: [
+                                          Icon(
+                                            Icons.info_outline,
+                                            color: color,
+                                          ),
+                                          const SizedBox(width: 12),
+                                          const Expanded(
+                                            child: Text(
+                                              'Browser IndexedDB offline storage is origin-scoped and subject to browser quota or eviction policies.',
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
                                 ),
-                              ],
-                            ),
-                          );
-                        }
-
-                        final transfers = state.transferTasks;
-                        final tracks = state.offlineTracks;
-
-                        return ListView(
-                          padding: const EdgeInsets.only(bottom: 96),
-                          children: [
-                            if (!state.hasNativeFilesystemGuarantees)
                               Padding(
                                 padding: const EdgeInsets.fromLTRB(
                                   12,
                                   10,
                                   12,
-                                  4,
+                                  8,
                                 ),
                                 child: Material(
                                   borderRadius: BorderRadius.circular(8),
-                                  color: isDark
-                                      ? Colors.white12
-                                      : Colors.purple[50],
+                                  color: GlassPalette.subtleTint(isDark),
                                   child: Padding(
-                                    padding: const EdgeInsets.all(12),
+                                    padding: const EdgeInsets.all(14),
                                     child: Row(
                                       children: [
-                                        Icon(Icons.info_outline, color: color),
+                                        Icon(
+                                          Icons.download_for_offline_rounded,
+                                          color: color,
+                                          size: 30,
+                                        ),
                                         const SizedBox(width: 12),
-                                        const Expanded(
-                                          child: Text(
-                                            'Browser IndexedDB offline storage is origin-scoped and subject to browser quota or eviction policies.',
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                '${tracks.length} ${tracks.length == 1 ? 'track' : 'tracks'} saved',
+                                                style: TextStyle(
+                                                  color: color,
+                                                  fontWeight: FontWeight.bold,
+                                                  fontSize: 16,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                'Storage used: ${formatBytes(state.totalSizeBytes)}'
+                                                '${state.hasActiveTasks ? ' • ${state.activeTasks.length} active' : ''}',
+                                              ),
+                                            ],
                                           ),
                                         ),
                                       ],
@@ -484,50 +538,33 @@ class _DownloadsPageState extends State<DownloadsPage> {
                                   ),
                                 ),
                               ),
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
-                              child: Material(
-                                borderRadius: BorderRadius.circular(8),
-                                color: isDark
-                                    ? Colors.white10
-                                    : Colors.purple[50],
-                                child: Padding(
-                                  padding: const EdgeInsets.all(14),
-                                  child: Row(
-                                    children: [
-                                      Icon(
-                                        Icons.download_for_offline_rounded,
-                                        color: color,
-                                        size: 30,
-                                      ),
-                                      const SizedBox(width: 12),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              '${tracks.length} ${tracks.length == 1 ? 'track' : 'tracks'} saved',
-                                              style: TextStyle(
-                                                color: color,
-                                                fontWeight: FontWeight.bold,
-                                                fontSize: 16,
-                                              ),
-                                            ),
-                                            const SizedBox(height: 2),
-                                            Text(
-                                              'Storage used: ${formatBytes(state.totalSizeBytes)}'
-                                              '${state.hasActiveTasks ? ' • ${state.activeTasks.length} active' : ''}',
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
+                              if (transfers.isNotEmpty) ...[
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    16,
+                                    12,
+                                    16,
+                                    4,
+                                  ),
+                                  child: Text(
+                                    'Downloads Queue',
+                                    style: TextStyle(
+                                      color: color,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 18,
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ),
-                            if (transfers.isNotEmpty) ...[
+                                ...transfers.map(
+                                  (task) => _buildTransferTile(
+                                    context,
+                                    cubit,
+                                    task,
+                                    color,
+                                    isDark,
+                                  ),
+                                ),
+                              ],
                               Padding(
                                 padding: const EdgeInsets.fromLTRB(
                                   16,
@@ -536,7 +573,7 @@ class _DownloadsPageState extends State<DownloadsPage> {
                                   4,
                                 ),
                                 child: Text(
-                                  'Downloads Queue',
+                                  'Saved Offline Tracks',
                                   style: TextStyle(
                                     color: color,
                                     fontWeight: FontWeight.bold,
@@ -544,259 +581,247 @@ class _DownloadsPageState extends State<DownloadsPage> {
                                   ),
                                 ),
                               ),
-                              ...transfers.map(
-                                (task) => _buildTransferTile(
-                                  context,
-                                  cubit,
-                                  task,
-                                  color,
-                                  isDark,
-                                ),
-                              ),
-                            ],
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                              child: Text(
-                                'Saved Offline Tracks',
-                                style: TextStyle(
-                                  color: color,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 18,
-                                ),
-                              ),
-                            ),
-                            if (tracks.isEmpty)
-                              const Padding(
-                                padding: EdgeInsets.symmetric(
-                                  horizontal: 24,
-                                  vertical: 40,
-                                ),
-                                child: Column(
-                                  children: [
-                                    Icon(
-                                      Icons.download_for_offline_outlined,
-                                      size: 48,
-                                    ),
-                                    SizedBox(height: 12),
-                                    Text(
-                                      'No offline tracks saved yet',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w600,
-                                        fontSize: 16,
-                                      ),
-                                    ),
-                                    SizedBox(height: 6),
-                                    Text(
-                                      'Use Download on any track to save audio and synced lyrics for offline playback.',
-                                      textAlign: TextAlign.center,
-                                    ),
-                                  ],
-                                ),
-                              )
-                            else
-                              ...List.generate(tracks.length, (index) {
-                                final record = tracks[index];
-                                final isBusy =
-                                    state.isStorageBusy(record.providerId) ||
-                                    state.isExportBusy(record.providerId);
-                                final subtitleParts = <String>[
-                                  if (record.artist != null &&
-                                      record.artist!.trim().isNotEmpty)
-                                    record.artist!.trim(),
-                                  if (formatDuration(record.durationSeconds) !=
-                                      null)
-                                    formatDuration(record.durationSeconds)!,
-                                  formatBytes(record.fileSizeBytes),
-                                  if (record.quality != null &&
-                                      record.quality!.trim().isNotEmpty)
-                                    '${record.quality} kbps',
-                                  if (record.lyricsLocation != null)
-                                    _hasExportableLrc(record)
-                                        ? 'Lyrics (.lrc)'
-                                        : 'Lyrics',
-                                  if (record.isExportedToPublicStorage)
-                                    'Exported',
-                                  if (state.activeUserId != null &&
-                                      record.ownerUserId != null &&
-                                      record.ownerUserId!.isNotEmpty &&
-                                      record.ownerUserId != state.activeUserId)
-                                    'Other account',
-                                ];
-
-                                return Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 5,
+                              if (tracks.isEmpty)
+                                const Padding(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: 24,
+                                    vertical: 40,
                                   ),
-                                  child: Material(
-                                    borderRadius: BorderRadius.circular(8),
-                                    color: isDark
-                                        ? Colors.white10
-                                        : Colors.purple[50],
-                                    child: ListTile(
-                                      leading: _buildTrackArtwork(
-                                        record.artworkUrl,
-                                        color,
+                                  child: Column(
+                                    children: [
+                                      Icon(
+                                        Icons.download_for_offline_outlined,
+                                        size: 48,
                                       ),
-                                      title: Text(
-                                        _unescape.convert(record.title),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
+                                      SizedBox(height: 12),
+                                      Text(
+                                        'No offline tracks saved yet',
                                         style: TextStyle(
-                                          color: color,
-                                          fontWeight: FontWeight.bold,
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 16,
                                         ),
                                       ),
-                                      subtitle: Text(
-                                        subtitleParts.join(' • '),
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
+                                      SizedBox(height: 6),
+                                      Text(
+                                        'Use Download on any track to save audio and synced lyrics for offline playback.',
+                                        textAlign: TextAlign.center,
                                       ),
-                                      trailing: isBusy
-                                          ? const SizedBox(
-                                              width: 24,
-                                              height: 24,
-                                              child: CircularProgressIndicator(
-                                                strokeWidth: 2,
-                                              ),
-                                            )
-                                          : PopupMenuButton<String>(
-                                              tooltip:
-                                                  'More options for ${_unescape.convert(record.title)}',
-                                              onSelected: (action) {
-                                                if (action == 'play') {
-                                                  _openPlayerForTrack(
-                                                    context,
-                                                    cubit,
-                                                    tracks,
-                                                    index,
-                                                  );
-                                                } else if (action == 'queue') {
-                                                  cubit.addToQueue(record);
-                                                  ScaffoldMessenger.of(
-                                                    context,
-                                                  ).showSnackBar(
-                                                    SnackBar(
-                                                      content: Text(
-                                                        'Added "${_unescape.convert(record.title)}" to queue',
-                                                      ),
-                                                    ),
-                                                  );
-                                                } else if (action == 'export') {
-                                                  _exportSingleTrack(
-                                                    context,
-                                                    cubit,
-                                                    record,
-                                                  );
-                                                } else if (action ==
-                                                    'export_saf') {
-                                                  _exportTrackToUserFolder(
-                                                    context,
-                                                    cubit,
-                                                    record,
-                                                  );
-                                                } else if (action ==
-                                                    'export_lyrics') {
-                                                  _exportLyricsToUserFolder(
-                                                    context,
-                                                    cubit,
-                                                    record,
-                                                  );
-                                                } else if (action == 'rename') {
-                                                  _showRenameDialog(
-                                                    context,
-                                                    cubit,
-                                                    record,
-                                                    color,
-                                                    isDark,
-                                                  );
-                                                } else if (action == 'delete') {
-                                                  _confirmAndDelete(
-                                                    context,
-                                                    cubit,
-                                                    record,
-                                                    color,
-                                                    isDark,
-                                                  );
-                                                }
-                                              },
-                                              itemBuilder: (_) {
-                                                final hasLrc =
-                                                    _hasExportableLrc(record);
-                                                return [
-                                                  const PopupMenuItem(
-                                                    value: 'play',
-                                                    child: Text('Play'),
-                                                  ),
-                                                  const PopupMenuItem(
-                                                    value: 'queue',
-                                                    child: Text('Add to Queue'),
-                                                  ),
-                                                  if (state
-                                                      .supportsPublicExport)
-                                                    PopupMenuItem(
-                                                      value: 'export',
-                                                      child: Text(
-                                                        record.isExportedToPublicStorage
-                                                            ? 'Verify Music/Boycott Sub Export'
-                                                            : hasLrc
-                                                            ? 'Export to Music/Boycott Sub (+ .lrc)'
-                                                            : 'Export to Music/Boycott Sub',
-                                                      ),
-                                                    ),
-                                                  if (state
-                                                      .supportsCustomExportPicker)
-                                                    PopupMenuItem(
-                                                      value: 'export_saf',
-                                                      child: Text(
-                                                        hasLrc
-                                                            ? 'Save to Folder (+ .lrc)'
-                                                            : 'Save to Folder (Choose Location)',
-                                                      ),
-                                                    ),
-                                                  if (state
-                                                      .supportsCustomExportPicker)
-                                                    PopupMenuItem(
-                                                      value: 'export_lyrics',
-                                                      enabled: hasLrc,
-                                                      child: Text(
-                                                        hasLrc
-                                                            ? 'Export Lyrics (.lrc)'
-                                                            : 'No .lrc Lyrics Available',
-                                                      ),
-                                                    ),
-                                                  const PopupMenuItem(
-                                                    value: 'rename',
-                                                    child: Text('Rename'),
-                                                  ),
-                                                  const PopupMenuItem(
-                                                    value: 'delete',
-                                                    child: Text('Delete'),
-                                                  ),
-                                                ];
-                                              },
-                                            ),
-                                      onTap: isBusy
-                                          ? null
-                                          : () => _openPlayerForTrack(
-                                              context,
-                                              cubit,
-                                              tracks,
-                                              index,
-                                            ),
-                                    ),
+                                    ],
                                   ),
-                                );
-                              }),
-                          ],
-                        );
-                      },
+                                )
+                              else
+                                ...List.generate(tracks.length, (index) {
+                                  final record = tracks[index];
+                                  final isBusy =
+                                      state.isStorageBusy(record.providerId) ||
+                                      state.isExportBusy(record.providerId);
+                                  final subtitleParts = <String>[
+                                    if (record.artist != null &&
+                                        record.artist!.trim().isNotEmpty)
+                                      record.artist!.trim(),
+                                    if (formatDuration(
+                                          record.durationSeconds,
+                                        ) !=
+                                        null)
+                                      formatDuration(record.durationSeconds)!,
+                                    formatBytes(record.fileSizeBytes),
+                                    if (record.quality != null &&
+                                        record.quality!.trim().isNotEmpty)
+                                      '${record.quality} kbps',
+                                    if (record.lyricsLocation != null)
+                                      _hasExportableLrc(record)
+                                          ? 'Lyrics (.lrc)'
+                                          : 'Lyrics',
+                                    if (record.isExportedToPublicStorage)
+                                      'Exported',
+                                    if (state.activeUserId != null &&
+                                        record.ownerUserId != null &&
+                                        record.ownerUserId!.isNotEmpty &&
+                                        record.ownerUserId !=
+                                            state.activeUserId)
+                                      'Other account',
+                                  ];
+
+                                  return Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 5,
+                                    ),
+                                    child: Material(
+                                      borderRadius: BorderRadius.circular(8),
+                                      color: GlassPalette.subtleTint(isDark),
+                                      child: ListTile(
+                                        leading: _buildTrackArtwork(
+                                          record.artworkUrl,
+                                          color,
+                                        ),
+                                        title: Text(
+                                          _unescape.convert(record.title),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: color,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                        subtitle: Text(
+                                          subtitleParts.join(' • '),
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                        trailing: isBusy
+                                            ? const SizedBox(
+                                                width: 24,
+                                                height: 24,
+                                                child:
+                                                    CircularProgressIndicator(
+                                                      strokeWidth: 2,
+                                                    ),
+                                              )
+                                            : PopupMenuButton<String>(
+                                                tooltip:
+                                                    'More options for ${_unescape.convert(record.title)}',
+                                                onSelected: (action) {
+                                                  if (action == 'play') {
+                                                    _openPlayerForTrack(
+                                                      context,
+                                                      cubit,
+                                                      tracks,
+                                                      index,
+                                                    );
+                                                  } else if (action ==
+                                                      'queue') {
+                                                    cubit.addToQueue(record);
+                                                    ScaffoldMessenger.of(
+                                                      context,
+                                                    ).showSnackBar(
+                                                      SnackBar(
+                                                        content: Text(
+                                                          'Added "${_unescape.convert(record.title)}" to queue',
+                                                        ),
+                                                      ),
+                                                    );
+                                                  } else if (action ==
+                                                      'export') {
+                                                    _exportSingleTrack(
+                                                      context,
+                                                      cubit,
+                                                      record,
+                                                    );
+                                                  } else if (action ==
+                                                      'export_saf') {
+                                                    _exportTrackToUserFolder(
+                                                      context,
+                                                      cubit,
+                                                      record,
+                                                    );
+                                                  } else if (action ==
+                                                      'export_lyrics') {
+                                                    _exportLyricsToUserFolder(
+                                                      context,
+                                                      cubit,
+                                                      record,
+                                                    );
+                                                  } else if (action ==
+                                                      'rename') {
+                                                    _showRenameDialog(
+                                                      context,
+                                                      cubit,
+                                                      record,
+                                                      color,
+                                                      isDark,
+                                                    );
+                                                  } else if (action ==
+                                                      'delete') {
+                                                    _confirmAndDelete(
+                                                      context,
+                                                      cubit,
+                                                      record,
+                                                      color,
+                                                      isDark,
+                                                    );
+                                                  }
+                                                },
+                                                itemBuilder: (_) {
+                                                  final hasLrc =
+                                                      _hasExportableLrc(record);
+                                                  return [
+                                                    const PopupMenuItem(
+                                                      value: 'play',
+                                                      child: Text('Play'),
+                                                    ),
+                                                    const PopupMenuItem(
+                                                      value: 'queue',
+                                                      child: Text(
+                                                        'Add to Queue',
+                                                      ),
+                                                    ),
+                                                    if (state
+                                                        .supportsPublicExport)
+                                                      PopupMenuItem(
+                                                        value: 'export',
+                                                        child: Text(
+                                                          record.isExportedToPublicStorage
+                                                              ? 'Verify Music/Boycott Sub Export'
+                                                              : hasLrc
+                                                              ? 'Export to Music/Boycott Sub (+ .lrc)'
+                                                              : 'Export to Music/Boycott Sub',
+                                                        ),
+                                                      ),
+                                                    if (state
+                                                        .supportsCustomExportPicker)
+                                                      PopupMenuItem(
+                                                        value: 'export_saf',
+                                                        child: Text(
+                                                          hasLrc
+                                                              ? 'Save to Folder (+ .lrc)'
+                                                              : 'Save to Folder (Choose Location)',
+                                                        ),
+                                                      ),
+                                                    if (state
+                                                        .supportsCustomExportPicker)
+                                                      PopupMenuItem(
+                                                        value: 'export_lyrics',
+                                                        enabled: hasLrc,
+                                                        child: Text(
+                                                          hasLrc
+                                                              ? 'Export Lyrics (.lrc)'
+                                                              : 'No .lrc Lyrics Available',
+                                                        ),
+                                                      ),
+                                                    const PopupMenuItem(
+                                                      value: 'rename',
+                                                      child: Text('Rename'),
+                                                    ),
+                                                    const PopupMenuItem(
+                                                      value: 'delete',
+                                                      child: Text('Delete'),
+                                                    ),
+                                                  ];
+                                                },
+                                              ),
+                                        onTap: isBusy
+                                            ? null
+                                            : () => _openPlayerForTrack(
+                                                context,
+                                                cubit,
+                                                tracks,
+                                                index,
+                                              ),
+                                      ),
+                                    ),
+                                  );
+                                }),
+                            ],
+                          );
+                        },
+                      ),
+                    Align(
+                      alignment: const Alignment(0.0, 0.95),
+                      child: Miniplayer(player: widget.player, color: color),
                     ),
-                  Align(
-                    alignment: const Alignment(0.0, 0.95),
-                    child: Miniplayer(player: widget.player, color: color),
-                  ),
-                ],
+                  ],
+                ),
               ),
             );
           },
@@ -832,7 +857,7 @@ class _DownloadsPageState extends State<DownloadsPage> {
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       child: Material(
         borderRadius: BorderRadius.circular(8),
-        color: isDark ? Colors.white10 : Colors.purple[50],
+        color: GlassPalette.subtleTint(isDark),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
           child: Column(

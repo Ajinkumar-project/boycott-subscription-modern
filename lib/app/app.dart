@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:boycott_subscription/Bloc/bloc_model.dart';
 import 'package:boycott_subscription/Downloads/song_pipeline_service.dart';
+import 'package:boycott_subscription/Ui/glass_surface.dart';
 import 'package:boycott_subscription/Ui/home.dart';
 import 'package:boycott_subscription/app/di/injection.dart';
 import 'package:boycott_subscription/core/storage/offline_media_storage.dart';
@@ -21,9 +22,11 @@ import 'package:boycott_subscription/features/playback/cubit/smart_queue_cubit.d
 import 'package:boycott_subscription/features/playlists/cubit/playlists_cubit.dart';
 import 'package:boycott_subscription/features/recommendations/cubit/recommendations_cubit.dart';
 import 'package:boycott_subscription/features/search/cubit/search_cubit.dart';
+import 'package:boycott_subscription/features/settings/cubit/glass_appearance_cubit.dart';
 import 'package:boycott_subscription/features/settings/cubit/settings_cubit.dart';
 import 'package:boycott_subscription/features/settings/cubit/settings_state.dart';
 import 'package:boycott_subscription/features/settings/models/accent_color_mapper.dart';
+import 'package:boycott_subscription/features/settings/models/glass_appearance.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:material_ui/material_ui.dart';
@@ -51,6 +54,7 @@ class BoycottAppScope extends StatelessWidget {
     this.analyticsCubit,
     this.downloadsCubit,
     this.settingsCubit,
+    this.glassAppearanceCubit,
     this.offlineStorage,
     this.downloadCoordinator,
     required this.child,
@@ -70,6 +74,7 @@ class BoycottAppScope extends StatelessWidget {
   final AnalyticsCubit? analyticsCubit;
   final DownloadsCubit? downloadsCubit;
   final SettingsCubit? settingsCubit;
+  final GlassAppearanceCubit? glassAppearanceCubit;
   final OfflineMediaStorage? offlineStorage;
   final OfflineDownloadCoordinator? downloadCoordinator;
   final Widget child;
@@ -155,6 +160,12 @@ class BoycottAppScope extends StatelessWidget {
           BlocProvider<DownloadsCubit>.value(value: resolvedDownloadsCubit),
         if (resolvedSettingsCubit != null)
           BlocProvider<SettingsCubit>.value(value: resolvedSettingsCubit),
+        if (glassAppearanceCubit != null)
+          BlocProvider<GlassAppearanceCubit>.value(value: glassAppearanceCubit!)
+        else
+          BlocProvider<GlassAppearanceCubit>(
+            create: (BuildContext context) => GlassAppearanceCubit(),
+          ),
         BlocProvider<PlayIndex>(create: (BuildContext context) => PlayIndex()),
         BlocProvider<ActiveColor>(
           create: (BuildContext context) => ActiveColor(),
@@ -343,18 +354,29 @@ class _MyAppState extends State<MyApp> {
   Widget build(BuildContext context) {
     return BlocBuilder<Apptheam, bool>(
       builder: (context, isdark) {
-        return MaterialApp(
-          title: 'Boycott Sub',
-          home: Home(player: _player),
-          theme: ThemeData(
-            brightness: Brightness.light,
-            scaffoldBackgroundColor: Colors.white,
-          ),
-          darkTheme: ThemeData(
-            brightness: Brightness.dark,
-            scaffoldBackgroundColor: bgcolor,
-          ),
-          themeMode: isdark ? ThemeMode.dark : ThemeMode.light,
+        return BlocBuilder<ActiveColor, int>(
+          builder: (context, activeColorValue) {
+            final accentColor = Color(activeColorValue);
+            return BlocBuilder<GlassAppearanceCubit, GlassAppearance>(
+              builder: (context, appearance) {
+                return MaterialApp(
+                  title: 'Boycott Sub',
+                  home: Home(player: _player),
+                  theme: GlassTheme.build(
+                    brightness: Brightness.light,
+                    accentColor: accentColor,
+                    appearance: appearance,
+                  ),
+                  darkTheme: GlassTheme.build(
+                    brightness: Brightness.dark,
+                    accentColor: accentColor,
+                    appearance: appearance,
+                  ),
+                  themeMode: isdark ? ThemeMode.dark : ThemeMode.light,
+                );
+              },
+            );
+          },
         );
       },
     );

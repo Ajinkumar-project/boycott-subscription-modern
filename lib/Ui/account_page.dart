@@ -1,4 +1,5 @@
 import 'package:boycott_subscription/Bloc/bloc_model.dart';
+import 'package:boycott_subscription/Ui/glass_surface.dart';
 import 'package:boycott_subscription/Ui/login_page.dart';
 import 'package:boycott_subscription/Ui/register_page.dart';
 import 'package:boycott_subscription/core/network/models/auth_models.dart';
@@ -7,9 +8,6 @@ import 'package:boycott_subscription/features/auth/cubit/auth_state.dart';
 import 'package:boycott_subscription/features/auth/models/auth_operation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
-
-const Color _bgDark = Color(0xff121212);
-const Color _cardDark = Color(0xff1e1e1e);
 
 T? _maybeRead<T>(BuildContext context) {
   try {
@@ -42,9 +40,10 @@ class _AccountPageState extends State<AccountPage> {
           builder: (context, isDark) {
             final cubit = _authCubit;
             return Scaffold(
-              backgroundColor: isDark ? _bgDark : Colors.white,
+              backgroundColor: Colors.transparent,
               appBar: AppBar(
-                backgroundColor: isDark ? _bgDark : Colors.white,
+                backgroundColor: Colors.transparent,
+                flexibleSpace: GlassAppBarBackground(isDark: isDark),
                 elevation: 0,
                 title: Text(
                   'Account & Profile',
@@ -60,54 +59,58 @@ class _AccountPageState extends State<AccountPage> {
                   onPressed: () => Navigator.maybePop(context),
                 ),
               ),
-              body: cubit == null
-                  ? _buildFallbackMessage(
-                      'Authentication service is not available.',
-                    )
-                  : BlocConsumer<AuthCubit, AuthState>(
-                      bloc: cubit,
-                      listener: (context, state) {
-                        if (state.failure != null) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(state.failure!.message),
-                              backgroundColor: Colors.redAccent,
-                            ),
+              body: GlassBackdrop(
+                isDark: isDark,
+                accentColor: color,
+                child: cubit == null
+                    ? _buildFallbackMessage(
+                        'Authentication service is not available.',
+                      )
+                    : BlocConsumer<AuthCubit, AuthState>(
+                        bloc: cubit,
+                        listener: (context, state) {
+                          if (state.failure != null) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(state.failure!.message),
+                                backgroundColor: Colors.redAccent,
+                              ),
+                            );
+                          } else if (state is AuthAuthenticated &&
+                              state.lastCompletedOperation ==
+                                  AuthOperationType.updateProfile) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Profile updated successfully.'),
+                                backgroundColor: Colors.green,
+                              ),
+                            );
+                          } else if (state is AuthAuthenticated &&
+                              state.lastCompletedOperation ==
+                                  AuthOperationType.changePassword) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Password changed successfully.'),
+                                backgroundColor: Colors.green,
+                              ),
+                            );
+                          }
+                        },
+                        builder: (context, state) {
+                          final user = state.user;
+                          if (state is AuthUnauthenticated || user == null) {
+                            return _buildSignedOutView(context, isDark, color);
+                          }
+                          return _buildSignedInView(
+                            context,
+                            user,
+                            state,
+                            isDark,
+                            color,
                           );
-                        } else if (state is AuthAuthenticated &&
-                            state.lastCompletedOperation ==
-                                AuthOperationType.updateProfile) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Profile updated successfully.'),
-                              backgroundColor: Colors.green,
-                            ),
-                          );
-                        } else if (state is AuthAuthenticated &&
-                            state.lastCompletedOperation ==
-                                AuthOperationType.changePassword) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Password changed successfully.'),
-                              backgroundColor: Colors.green,
-                            ),
-                          );
-                        }
-                      },
-                      builder: (context, state) {
-                        final user = state.user;
-                        if (state is AuthUnauthenticated || user == null) {
-                          return _buildSignedOutView(context, isDark, color);
-                        }
-                        return _buildSignedInView(
-                          context,
-                          user,
-                          state,
-                          isDark,
-                          color,
-                        );
-                      },
-                    ),
+                        },
+                      ),
+              ),
             );
           },
         );
@@ -229,9 +232,8 @@ class _AccountPageState extends State<AccountPage> {
     Color color,
   ) {
     final isMutating = authState is AuthOperationInProgress;
-    final cardBg = isDark ? _cardDark : Colors.grey.shade100;
-    final textColor = isDark ? Colors.white : Colors.black87;
-    final subtextColor = isDark ? Colors.white70 : Colors.black54;
+    final textColor = GlassPalette.primaryText(isDark);
+    final subtextColor = GlassPalette.secondaryText(isDark);
 
     return SingleChildScrollView(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
@@ -242,98 +244,91 @@ class _AccountPageState extends State<AccountPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               // Profile header card
-              Card(
-                color: cardBg,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                elevation: 0,
-                child: Padding(
-                  padding: const EdgeInsets.all(20.0),
-                  child: Row(
-                    children: [
-                      Builder(
-                        builder: (context) {
-                          final rawName = user.displayName?.trim() ?? '';
-                          final fallbackSource = rawName.isNotEmpty
-                              ? rawName
-                              : user.email.trim();
-                          final initial = fallbackSource.isNotEmpty
-                              ? fallbackSource.characters.first.toUpperCase()
-                              : '?';
-                          final fallbackAvatar = Text(
-                            initial,
+              GlassSurface(
+                isDark: isDark,
+                borderRadius: 24,
+                blur: 24,
+                strongBorder: true,
+                tint: color,
+                padding: const EdgeInsets.all(20.0),
+                child: Row(
+                  children: [
+                    Builder(
+                      builder: (context) {
+                        final rawName = user.displayName?.trim() ?? '';
+                        final fallbackSource = rawName.isNotEmpty
+                            ? rawName
+                            : user.email.trim();
+                        final initial = fallbackSource.isNotEmpty
+                            ? fallbackSource.characters.first.toUpperCase()
+                            : '?';
+                        final fallbackAvatar = Text(
+                          initial,
+                          style: TextStyle(
+                            fontSize: 28,
+                            fontWeight: FontWeight.bold,
+                            color: color,
+                          ),
+                        );
+                        final avatarUrl = user.avatarUrl?.trim() ?? '';
+                        return CircleAvatar(
+                          radius: 36,
+                          backgroundColor: color.withValues(alpha: 0.2),
+                          child: avatarUrl.isNotEmpty
+                              ? ClipOval(
+                                  child: Image.network(
+                                    avatarUrl,
+                                    width: 72,
+                                    height: 72,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, _, _) => fallbackAvatar,
+                                  ),
+                                )
+                              : fallbackAvatar,
+                        );
+                      },
+                    ),
+                    const SizedBox(width: 20),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            user.displayName ?? 'Music Listener',
                             style: TextStyle(
-                              fontSize: 28,
+                              fontSize: 20,
                               fontWeight: FontWeight.bold,
-                              color: color,
+                              color: textColor,
                             ),
-                          );
-                          final avatarUrl = user.avatarUrl?.trim() ?? '';
-                          return CircleAvatar(
-                            radius: 36,
-                            backgroundColor: color.withValues(alpha: 0.2),
-                            child: avatarUrl.isNotEmpty
-                                ? ClipOval(
-                                    child: Image.network(
-                                      avatarUrl,
-                                      width: 72,
-                                      height: 72,
-                                      fit: BoxFit.cover,
-                                      errorBuilder: (_, _, _) => fallbackAvatar,
-                                    ),
-                                  )
-                                : fallbackAvatar,
-                          );
-                        },
-                      ),
-                      const SizedBox(width: 20),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            user.email,
+                            style: TextStyle(fontSize: 14, color: subtextColor),
+                          ),
+                          if (user.dateJoined != null) ...[
+                            const SizedBox(height: 6),
                             Text(
-                              user.displayName ?? 'Music Listener',
+                              'Member since ${user.dateJoined!.year}-${user.dateJoined!.month.toString().padLeft(2, '0')}',
                               style: TextStyle(
-                                fontSize: 20,
-                                fontWeight: FontWeight.bold,
-                                color: textColor,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              user.email,
-                              style: TextStyle(
-                                fontSize: 14,
+                                fontSize: 12,
                                 color: subtextColor,
                               ),
                             ),
-                            if (user.dateJoined != null) ...[
-                              const SizedBox(height: 6),
-                              Text(
-                                'Member since ${user.dateJoined!.year}-${user.dateJoined!.month.toString().padLeft(2, '0')}',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: subtextColor,
-                                ),
-                              ),
-                            ],
                           ],
-                        ),
+                        ],
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(height: 20),
 
               // Profile actions card
-              Card(
-                color: cardBg,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                elevation: 0,
+              GlassSurface(
+                isDark: isDark,
+                borderRadius: 22,
+                blur: 22,
                 child: Column(
                   children: [
                     ListTile(
@@ -425,56 +420,49 @@ class _AccountPageState extends State<AccountPage> {
                 ),
               ),
               const SizedBox(height: 8),
-              Card(
-                color: isDark
-                    ? const Color(0xff2a1515)
-                    : const Color(0xfffff0f0),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  side: BorderSide(
-                    color: Colors.redAccent.withValues(alpha: 0.3),
-                  ),
-                ),
-                elevation: 0,
-                child: Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Delete Account',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.redAccent,
-                        ),
+              GlassSurface(
+                isDark: isDark,
+                borderRadius: 22,
+                blur: 22,
+                tint: Colors.redAccent,
+                borderColor: Colors.redAccent.withValues(alpha: 0.35),
+                padding: const EdgeInsets.all(16.0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Delete Account',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.redAccent,
                       ),
-                      const SizedBox(height: 6),
-                      Text(
-                        'Permanently delete your profile, saved playlists, recommendations, and listening history from the backend server. This operation is irreversible.',
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: isDark ? Colors.white70 : Colors.black87,
-                          height: 1.4,
-                        ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Permanently delete your profile, saved playlists, recommendations, and listening history from the backend server. This operation is irreversible.',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: isDark ? Colors.white70 : Colors.black87,
+                        height: 1.4,
                       ),
-                      const SizedBox(height: 16),
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: Colors.redAccent,
-                            side: const BorderSide(color: Colors.redAccent),
-                          ),
-                          onPressed: isMutating
-                              ? null
-                              : () => _showDeleteAccountDialog(context),
-                          icon: const Icon(Icons.delete_forever),
-                          label: const Text('Delete Account'),
+                    ),
+                    const SizedBox(height: 16),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.redAccent,
+                          side: const BorderSide(color: Colors.redAccent),
                         ),
+                        onPressed: isMutating
+                            ? null
+                            : () => _showDeleteAccountDialog(context),
+                        icon: const Icon(Icons.delete_forever),
+                        label: const Text('Delete Account'),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(height: 40),

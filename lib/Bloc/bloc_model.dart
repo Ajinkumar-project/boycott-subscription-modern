@@ -431,7 +431,7 @@ class SongDownloads extends Cubit<SongDownloadStatus> {
 class Apptheam extends Cubit<bool> {
   final Box box = Hive.box('settings');
 
-  Apptheam() : super(Hive.box('settings').get('darkMode', defaultValue: false));
+  Apptheam() : super(Hive.box('settings').get('darkMode', defaultValue: true));
 
   void darkmode(bool value) {
     box.put('darkMode', value);

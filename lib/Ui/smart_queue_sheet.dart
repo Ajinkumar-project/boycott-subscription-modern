@@ -1,7 +1,7 @@
 import 'package:boycott_subscription/Bloc/bloc_model.dart';
 import 'package:boycott_subscription/Song_Data/playingSong.dart';
+import 'package:boycott_subscription/Ui/glass_surface.dart';
 import 'package:boycott_subscription/Ui/player_page.dart';
-import 'package:boycott_subscription/app/app.dart';
 import 'package:boycott_subscription/app/di/injection.dart';
 import 'package:boycott_subscription/core/network/models/catalog_models.dart';
 import 'package:boycott_subscription/features/catalog/utils/catalog_item_helpers.dart';
@@ -137,50 +137,66 @@ class _SmartQueueSheetState extends State<SmartQueueSheet> {
       builder: (context, activeColor) {
         return BlocBuilder<Apptheam, bool>(
           builder: (context, isdark) {
-            return Material(
-              color: isdark ? bgcolor : Colors.white,
-              child: SafeArea(
-                child: Column(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
-                      child: Row(
-                        children: [
-                          Icon(Icons.queue_music, color: Color(activeColor)),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              'Queue & Smart Queue',
-                              style: TextStyle(
-                                color: Color(activeColor),
-                                fontWeight: FontWeight.bold,
-                                fontSize: 18,
+            return ClipRRect(
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(28),
+              ),
+              child: GlassSurface(
+                isDark: isdark,
+                borderRadius: 28,
+                blur: 30,
+                strongBorder: true,
+                enableShadow: false,
+                child: SafeArea(
+                  child: Column(
+                    children: [
+                      const SizedBox(height: 8),
+                      Container(
+                        width: 40,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: isdark ? Colors.white30 : Colors.black26,
+                          borderRadius: BorderRadius.circular(99),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 10, 8, 8),
+                        child: Row(
+                          children: [
+                            Icon(Icons.queue_music, color: Color(activeColor)),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Queue & Smart Queue',
+                                style: TextStyle(
+                                  color: Color(activeColor),
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 18,
+                                ),
                               ),
                             ),
-                          ),
-                          IconButton(
-                            tooltip: 'Close',
-                            onPressed: () => Navigator.of(context).pop(),
-                            icon: const Icon(Icons.close),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (smartQueueCubit != null)
-                      BlocBuilder<SmartQueueCubit, SmartQueueState>(
-                        bloc: smartQueueCubit,
-                        builder: (context, sqState) {
-                          return Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 4,
+                            IconButton(
+                              tooltip: 'Close',
+                              onPressed: () => Navigator.of(context).pop(),
+                              icon: const Icon(Icons.close),
                             ),
-                            child: Material(
-                              borderRadius: BorderRadius.circular(10),
-                              color: isdark
-                                  ? Colors.white10
-                                  : Colors.purple[50],
-                              child: Padding(
+                          ],
+                        ),
+                      ),
+                      if (smartQueueCubit != null)
+                        BlocBuilder<SmartQueueCubit, SmartQueueState>(
+                          bloc: smartQueueCubit,
+                          builder: (context, sqState) {
+                            return Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 4,
+                              ),
+                              child: GlassSurface(
+                                isDark: isdark,
+                                borderRadius: 18,
+                                blur: 18,
+                                tint: Color(activeColor),
                                 padding: const EdgeInsets.all(10),
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -283,278 +299,288 @@ class _SmartQueueSheetState extends State<SmartQueueSheet> {
                                   ],
                                 ),
                               ),
-                            ),
-                          );
-                        },
-                      ),
-                    Expanded(
-                      child: playerBloc == null
-                          ? const Center(child: Text('Queue unavailable'))
-                          : BlocBuilder<PlayerBloc, playback.PlayerState>(
-                              bloc: playerBloc,
-                              builder: (context, playerState) {
-                                final sqState = smartQueueCubit?.state;
-                                return ListView(
-                                  padding: const EdgeInsets.all(12),
-                                  children: [
-                                    Row(
-                                      children: [
-                                        Expanded(
-                                          child: Text(
-                                            'Up Next (${playerState.queue.length})',
-                                            style: TextStyle(
+                            );
+                          },
+                        ),
+                      Expanded(
+                        child: playerBloc == null
+                            ? const Center(child: Text('Queue unavailable'))
+                            : BlocBuilder<PlayerBloc, playback.PlayerState>(
+                                bloc: playerBloc,
+                                builder: (context, playerState) {
+                                  final sqState = smartQueueCubit?.state;
+                                  return ListView(
+                                    padding: const EdgeInsets.all(12),
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              'Up Next (${playerState.queue.length})',
+                                              style: TextStyle(
+                                                color: Color(activeColor),
+                                                fontWeight: FontWeight.bold,
+                                                fontSize: 16,
+                                              ),
+                                            ),
+                                          ),
+                                          if (playerState.queue.isNotEmpty)
+                                            TextButton(
+                                              onPressed: () {
+                                                if (smartQueueCubit != null) {
+                                                  smartQueueCubit.clearQueue();
+                                                }
+                                              },
+                                              child: const Text('Clear'),
+                                            ),
+                                        ],
+                                      ),
+                                      if (playerState.queue.isEmpty)
+                                        const Padding(
+                                          padding: EdgeInsets.symmetric(
+                                            vertical: 20,
+                                          ),
+                                          child: Center(
+                                            child: Text('Queue is empty'),
+                                          ),
+                                        )
+                                      else
+                                        ...List.generate(playerState.queue.length, (
+                                          index,
+                                        ) {
+                                          final item = playerState.queue[index];
+                                          final isCurrent =
+                                              index == playerState.currentIndex;
+                                          final isSmart =
+                                              item.sourceContext ==
+                                              'smart_queue';
+                                          final reason = sqState?.reasonFor(
+                                            item.providerId,
+                                          );
+                                          return ListTile(
+                                            selected: isCurrent,
+                                            leading: Icon(
+                                              isCurrent
+                                                  ? Icons.equalizer
+                                                  : (isSmart
+                                                        ? Icons.auto_awesome
+                                                        : Icons.music_note),
                                               color: Color(activeColor),
-                                              fontWeight: FontWeight.bold,
-                                              fontSize: 16,
                                             ),
-                                          ),
-                                        ),
-                                        if (playerState.queue.isNotEmpty)
-                                          TextButton(
-                                            onPressed: () {
-                                              if (smartQueueCubit != null) {
-                                                smartQueueCubit.clearQueue();
-                                              }
-                                            },
-                                            child: const Text('Clear'),
-                                          ),
-                                      ],
-                                    ),
-                                    if (playerState.queue.isEmpty)
-                                      const Padding(
-                                        padding: EdgeInsets.symmetric(
-                                          vertical: 20,
-                                        ),
-                                        child: Center(
-                                          child: Text('Queue is empty'),
-                                        ),
-                                      )
-                                    else
-                                      ...List.generate(playerState.queue.length, (
-                                        index,
-                                      ) {
-                                        final item = playerState.queue[index];
-                                        final isCurrent =
-                                            index == playerState.currentIndex;
-                                        final isSmart =
-                                            item.sourceContext == 'smart_queue';
-                                        final reason = sqState?.reasonFor(
-                                          item.providerId,
-                                        );
-                                        return ListTile(
-                                          selected: isCurrent,
-                                          leading: Icon(
-                                            isCurrent
-                                                ? Icons.equalizer
-                                                : (isSmart
-                                                      ? Icons.auto_awesome
-                                                      : Icons.music_note),
-                                            color: Color(activeColor),
-                                          ),
-                                          title: Text(
-                                            _unescape.convert(item.title),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              fontWeight: isCurrent
-                                                  ? FontWeight.bold
-                                                  : FontWeight.normal,
-                                              color: isCurrent
-                                                  ? Color(activeColor)
-                                                  : null,
+                                            title: Text(
+                                              _unescape.convert(item.title),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontWeight: isCurrent
+                                                    ? FontWeight.bold
+                                                    : FontWeight.normal,
+                                                color: isCurrent
+                                                    ? Color(activeColor)
+                                                    : null,
+                                              ),
                                             ),
-                                          ),
-                                          subtitle: Text(
-                                            [
-                                              if (item.artistDisplay.isNotEmpty)
-                                                item.artistDisplay,
-                                              if (isSmart)
-                                                reason ?? 'Smart Queue',
-                                            ].join(' • '),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                          trailing: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              if (index > 0)
+                                            subtitle: Text(
+                                              [
+                                                if (item
+                                                    .artistDisplay
+                                                    .isNotEmpty)
+                                                  item.artistDisplay,
+                                                if (isSmart)
+                                                  reason ?? 'Smart Queue',
+                                              ].join(' • '),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                            trailing: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                if (index > 0)
+                                                  IconButton(
+                                                    tooltip:
+                                                        'Move ${_unescape.convert(item.title)} up',
+                                                    icon: const Icon(
+                                                      Icons.arrow_upward,
+                                                      size: 18,
+                                                    ),
+                                                    onPressed: () =>
+                                                        smartQueueCubit
+                                                            ?.reorderQueueItem(
+                                                              index,
+                                                              index - 1,
+                                                            ),
+                                                  ),
                                                 IconButton(
                                                   tooltip:
-                                                      'Move ${_unescape.convert(item.title)} up',
+                                                      'Remove ${_unescape.convert(item.title)} from queue',
                                                   icon: const Icon(
-                                                    Icons.arrow_upward,
+                                                    Icons.close,
                                                     size: 18,
                                                   ),
                                                   onPressed: () =>
                                                       smartQueueCubit
-                                                          ?.reorderQueueItem(
+                                                          ?.removeQueueItem(
                                                             index,
-                                                            index - 1,
                                                           ),
                                                 ),
-                                              IconButton(
-                                                tooltip:
-                                                    'Remove ${_unescape.convert(item.title)} from queue',
-                                                icon: const Icon(
-                                                  Icons.close,
-                                                  size: 18,
-                                                ),
-                                                onPressed: () => smartQueueCubit
-                                                    ?.removeQueueItem(index),
-                                              ),
-                                            ],
-                                          ),
-                                          onTap: () => smartQueueCubit
-                                              ?.playQueueIndex(index),
-                                        );
-                                      }),
-                                    if (recommendationsCubit != null &&
-                                        playerState.currentTrack != null) ...[
-                                      const Divider(height: 24),
-                                      Text(
-                                        'Similar to ${_unescape.convert(playerState.currentTrack!.title)}',
-                                        style: TextStyle(
-                                          color: Color(activeColor),
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 16,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 8),
-                                      BlocBuilder<
-                                        RecommendationsCubit,
-                                        RecommendationsState
-                                      >(
-                                        bloc: recommendationsCubit,
-                                        builder: (context, recState) {
-                                          if (recState.similarStatus ==
-                                              RecommendationsStatus.loading) {
-                                            return const Padding(
-                                              padding: EdgeInsets.all(16),
-                                              child: Center(
-                                                child:
-                                                    CircularProgressIndicator(),
-                                              ),
-                                            );
-                                          }
-                                          if (recState.similarError != null &&
-                                              recState
-                                                  .visibleSimilarTracks
-                                                  .isEmpty) {
-                                            return Text(
-                                              recState.similarError!.message,
-                                            );
-                                          }
-                                          final tracks =
-                                              recState.visibleSimilarTracks;
-                                          if (tracks.isEmpty) {
-                                            return const Text(
-                                              'No similar songs available for this track.',
-                                            );
-                                          }
-                                          return Column(
-                                            children: tracks
-                                                .map((rec) {
-                                                  final song = rec.song;
-                                                  final id =
-                                                      song.effectiveProviderId;
-                                                  final artists = song.artists
-                                                      .map((a) => a.name)
-                                                      .where(
-                                                        (n) => n.isNotEmpty,
-                                                      )
-                                                      .join(', ');
-                                                  final fb = recState
-                                                      .feedbackFor(id);
-                                                  return ListTile(
-                                                    title: Text(
-                                                      _unescape.convert(
-                                                        song.title,
-                                                      ),
-                                                      maxLines: 1,
-                                                      overflow:
-                                                          TextOverflow.ellipsis,
-                                                    ),
-                                                    subtitle: Text(
-                                                      [
-                                                        if (artists.isNotEmpty)
-                                                          artists,
-                                                        if (rec.reason !=
-                                                                null &&
-                                                            rec.reason!
-                                                                .trim()
-                                                                .isNotEmpty)
-                                                          rec.reason!,
-                                                      ].join(' • '),
-                                                      maxLines: 2,
-                                                      overflow:
-                                                          TextOverflow.ellipsis,
-                                                    ),
-                                                    trailing: Row(
-                                                      mainAxisSize:
-                                                          MainAxisSize.min,
-                                                      children: [
-                                                        IconButton(
-                                                          tooltip:
-                                                              'More like this',
-                                                          icon: Icon(
-                                                            fb ==
-                                                                    RecommendationFeedbackType
-                                                                        .moreLike
-                                                                ? Icons.thumb_up
-                                                                : Icons
-                                                                      .thumb_up_outlined,
-                                                            color: Color(
-                                                              activeColor,
-                                                            ),
-                                                          ),
-                                                          onPressed: () =>
-                                                              recommendationsCubit
-                                                                  .submitFeedback(
-                                                                    type: RecommendationFeedbackType
-                                                                        .moreLike,
-                                                                    song: song,
-                                                                  ),
-                                                        ),
-                                                        IconButton(
-                                                          tooltip:
-                                                              'Add to Queue',
-                                                          icon: Icon(
-                                                            Icons
-                                                                .add_to_queue_rounded,
-                                                            color: Color(
-                                                              activeColor,
-                                                            ),
-                                                          ),
-                                                          onPressed: () =>
-                                                              recommendationsCubit
-                                                                  .addToQueue(
-                                                                    song,
-                                                                    sourceContext:
-                                                                        'similar_tracks',
-                                                                  ),
-                                                        ),
-                                                      ],
-                                                    ),
-                                                    onTap: () => recommendationsCubit
-                                                        .playRecommendedTrack(
-                                                          rec,
-                                                          contextTracks: tracks,
-                                                          sourceContext:
-                                                              'similar_tracks',
-                                                        ),
-                                                  );
-                                                })
-                                                .toList(growable: false),
+                                              ],
+                                            ),
+                                            onTap: () => smartQueueCubit
+                                                ?.playQueueIndex(index),
                                           );
-                                        },
-                                      ),
+                                        }),
+                                      if (recommendationsCubit != null &&
+                                          playerState.currentTrack != null) ...[
+                                        const Divider(height: 24),
+                                        Text(
+                                          'Similar to ${_unescape.convert(playerState.currentTrack!.title)}',
+                                          style: TextStyle(
+                                            color: Color(activeColor),
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 16,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 8),
+                                        BlocBuilder<
+                                          RecommendationsCubit,
+                                          RecommendationsState
+                                        >(
+                                          bloc: recommendationsCubit,
+                                          builder: (context, recState) {
+                                            if (recState.similarStatus ==
+                                                RecommendationsStatus.loading) {
+                                              return const Padding(
+                                                padding: EdgeInsets.all(16),
+                                                child: Center(
+                                                  child:
+                                                      CircularProgressIndicator(),
+                                                ),
+                                              );
+                                            }
+                                            if (recState.similarError != null &&
+                                                recState
+                                                    .visibleSimilarTracks
+                                                    .isEmpty) {
+                                              return Text(
+                                                recState.similarError!.message,
+                                              );
+                                            }
+                                            final tracks =
+                                                recState.visibleSimilarTracks;
+                                            if (tracks.isEmpty) {
+                                              return const Text(
+                                                'No similar songs available for this track.',
+                                              );
+                                            }
+                                            return Column(
+                                              children: tracks
+                                                  .map((rec) {
+                                                    final song = rec.song;
+                                                    final id = song
+                                                        .effectiveProviderId;
+                                                    final artists = song.artists
+                                                        .map((a) => a.name)
+                                                        .where(
+                                                          (n) => n.isNotEmpty,
+                                                        )
+                                                        .join(', ');
+                                                    final fb = recState
+                                                        .feedbackFor(id);
+                                                    return ListTile(
+                                                      title: Text(
+                                                        _unescape.convert(
+                                                          song.title,
+                                                        ),
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                      ),
+                                                      subtitle: Text(
+                                                        [
+                                                          if (artists
+                                                              .isNotEmpty)
+                                                            artists,
+                                                          if (rec.reason !=
+                                                                  null &&
+                                                              rec.reason!
+                                                                  .trim()
+                                                                  .isNotEmpty)
+                                                            rec.reason!,
+                                                        ].join(' • '),
+                                                        maxLines: 2,
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                      ),
+                                                      trailing: Row(
+                                                        mainAxisSize:
+                                                            MainAxisSize.min,
+                                                        children: [
+                                                          IconButton(
+                                                            tooltip:
+                                                                'More like this',
+                                                            icon: Icon(
+                                                              fb ==
+                                                                      RecommendationFeedbackType
+                                                                          .moreLike
+                                                                  ? Icons
+                                                                        .thumb_up
+                                                                  : Icons
+                                                                        .thumb_up_outlined,
+                                                              color: Color(
+                                                                activeColor,
+                                                              ),
+                                                            ),
+                                                            onPressed: () =>
+                                                                recommendationsCubit
+                                                                    .submitFeedback(
+                                                                      type: RecommendationFeedbackType
+                                                                          .moreLike,
+                                                                      song:
+                                                                          song,
+                                                                    ),
+                                                          ),
+                                                          IconButton(
+                                                            tooltip:
+                                                                'Add to Queue',
+                                                            icon: Icon(
+                                                              Icons
+                                                                  .add_to_queue_rounded,
+                                                              color: Color(
+                                                                activeColor,
+                                                              ),
+                                                            ),
+                                                            onPressed: () =>
+                                                                recommendationsCubit
+                                                                    .addToQueue(
+                                                                      song,
+                                                                      sourceContext:
+                                                                          'similar_tracks',
+                                                                    ),
+                                                          ),
+                                                        ],
+                                                      ),
+                                                      onTap: () => recommendationsCubit
+                                                          .playRecommendedTrack(
+                                                            rec,
+                                                            contextTracks:
+                                                                tracks,
+                                                            sourceContext:
+                                                                'similar_tracks',
+                                                          ),
+                                                    );
+                                                  })
+                                                  .toList(growable: false),
+                                            );
+                                          },
+                                        ),
+                                      ],
                                     ],
-                                  ],
-                                );
-                              },
-                            ),
-                    ),
-                  ],
+                                  );
+                                },
+                              ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             );
@@ -623,155 +649,173 @@ class _SimilarTracksSheetState extends State<SimilarTracksSheet> {
       builder: (context, activeColor) {
         return BlocBuilder<Apptheam, bool>(
           builder: (context, isdark) {
-            return Material(
-              color: isdark ? bgcolor : Colors.white,
-              child: SafeArea(
-                child: Column(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              'Similar to ${_unescape.convert(widget.seedSong.title)}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: Color(activeColor),
-                                fontWeight: FontWeight.bold,
-                                fontSize: 18,
+            return ClipRRect(
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(28),
+              ),
+              child: GlassSurface(
+                isDark: isdark,
+                borderRadius: 28,
+                blur: 30,
+                strongBorder: true,
+                enableShadow: false,
+                child: SafeArea(
+                  child: Column(
+                    children: [
+                      const SizedBox(height: 8),
+                      Container(
+                        width: 40,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: isdark ? Colors.white30 : Colors.black26,
+                          borderRadius: BorderRadius.circular(99),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 10, 8, 8),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Similar to ${_unescape.convert(widget.seedSong.title)}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: Color(activeColor),
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 18,
+                                ),
                               ),
                             ),
-                          ),
-                          IconButton(
-                            tooltip: 'Close',
-                            onPressed: () => Navigator.of(context).pop(),
-                            icon: const Icon(Icons.close),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Expanded(
-                      child: cubit == null
-                          ? const Center(
-                              child: Text('Similar tracks unavailable'),
-                            )
-                          : BlocBuilder<
-                              RecommendationsCubit,
-                              RecommendationsState
-                            >(
-                              bloc: cubit,
-                              builder: (context, state) {
-                                if (state.similarStatus ==
-                                    RecommendationsStatus.loading) {
-                                  return const Center(
-                                    child: CircularProgressIndicator(),
-                                  );
-                                }
-                                if (state.similarError != null &&
-                                    state.visibleSimilarTracks.isEmpty) {
-                                  return Center(
-                                    child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Text(state.similarError!.message),
-                                        const SizedBox(height: 12),
-                                        ElevatedButton(
-                                          onPressed: () =>
-                                              cubit.loadSimilarTracks(
-                                                widget
-                                                    .seedSong
-                                                    .effectiveProviderId,
-                                                forceRefresh: true,
-                                              ),
-                                          child: const Text('Retry'),
-                                        ),
-                                      ],
-                                    ),
-                                  );
-                                }
-                                final tracks = state.visibleSimilarTracks;
-                                if (tracks.isEmpty) {
-                                  return const Center(
-                                    child: Text('No similar tracks found.'),
-                                  );
-                                }
-                                return ListView.builder(
-                                  itemCount: tracks.length,
-                                  itemBuilder: (context, index) {
-                                    final rec = tracks[index];
-                                    final song = rec.song;
-                                    final artists = song.artists
-                                        .map((a) => a.name)
-                                        .where((n) => n.isNotEmpty)
-                                        .join(', ');
-                                    return ListTile(
-                                      title: Text(
-                                        _unescape.convert(song.title),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          color: Color(activeColor),
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                      subtitle: Text(
-                                        [
-                                          if (artists.isNotEmpty) artists,
-                                          if (rec.reason != null &&
-                                              rec.reason!.trim().isNotEmpty)
-                                            rec.reason!,
-                                        ].join(' • '),
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                      trailing: IconButton(
-                                        tooltip: 'Add to Queue',
-                                        icon: Icon(
-                                          Icons.add_to_queue_rounded,
-                                          color: Color(activeColor),
-                                        ),
-                                        onPressed: () => cubit.addToQueue(
-                                          song,
-                                          sourceContext: 'similar_tracks',
-                                        ),
-                                      ),
-                                      onTap: () {
-                                        nowplayingdata = tracks
-                                            .map(
-                                              (t) =>
-                                                  CatalogItemHelpers.toLegacySong(
-                                                    t.song,
-                                                  ),
-                                            )
-                                            .toList(growable: false);
-                                        _maybeRead<PlayIndex>(
-                                          context,
-                                        )?.playindex(index);
-                                        cubit.playRecommendedTrack(
-                                          rec,
-                                          contextTracks: tracks,
-                                          sourceContext: 'similar_tracks',
-                                        );
-                                        Navigator.of(context).pop();
-                                        Navigator.push(
-                                          context,
-                                          MaterialPageRoute(
-                                            builder: (_) => PlayerPage(
-                                              songdata: nowplayingdata,
-                                              player: widget.player,
-                                            ),
-                                          ),
-                                        );
-                                      },
-                                    );
-                                  },
-                                );
-                              },
+                            IconButton(
+                              tooltip: 'Close',
+                              onPressed: () => Navigator.of(context).pop(),
+                              icon: const Icon(Icons.close),
                             ),
-                    ),
-                  ],
+                          ],
+                        ),
+                      ),
+                      Expanded(
+                        child: cubit == null
+                            ? const Center(
+                                child: Text('Similar tracks unavailable'),
+                              )
+                            : BlocBuilder<
+                                RecommendationsCubit,
+                                RecommendationsState
+                              >(
+                                bloc: cubit,
+                                builder: (context, state) {
+                                  if (state.similarStatus ==
+                                      RecommendationsStatus.loading) {
+                                    return const Center(
+                                      child: CircularProgressIndicator(),
+                                    );
+                                  }
+                                  if (state.similarError != null &&
+                                      state.visibleSimilarTracks.isEmpty) {
+                                    return Center(
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(state.similarError!.message),
+                                          const SizedBox(height: 12),
+                                          ElevatedButton(
+                                            onPressed: () =>
+                                                cubit.loadSimilarTracks(
+                                                  widget
+                                                      .seedSong
+                                                      .effectiveProviderId,
+                                                  forceRefresh: true,
+                                                ),
+                                            child: const Text('Retry'),
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                  }
+                                  final tracks = state.visibleSimilarTracks;
+                                  if (tracks.isEmpty) {
+                                    return const Center(
+                                      child: Text('No similar tracks found.'),
+                                    );
+                                  }
+                                  return ListView.builder(
+                                    itemCount: tracks.length,
+                                    itemBuilder: (context, index) {
+                                      final rec = tracks[index];
+                                      final song = rec.song;
+                                      final artists = song.artists
+                                          .map((a) => a.name)
+                                          .where((n) => n.isNotEmpty)
+                                          .join(', ');
+                                      return ListTile(
+                                        title: Text(
+                                          _unescape.convert(song.title),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: Color(activeColor),
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                        subtitle: Text(
+                                          [
+                                            if (artists.isNotEmpty) artists,
+                                            if (rec.reason != null &&
+                                                rec.reason!.trim().isNotEmpty)
+                                              rec.reason!,
+                                          ].join(' • '),
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                        trailing: IconButton(
+                                          tooltip: 'Add to Queue',
+                                          icon: Icon(
+                                            Icons.add_to_queue_rounded,
+                                            color: Color(activeColor),
+                                          ),
+                                          onPressed: () => cubit.addToQueue(
+                                            song,
+                                            sourceContext: 'similar_tracks',
+                                          ),
+                                        ),
+                                        onTap: () {
+                                          nowplayingdata = tracks
+                                              .map(
+                                                (t) =>
+                                                    CatalogItemHelpers.toLegacySong(
+                                                      t.song,
+                                                    ),
+                                              )
+                                              .toList(growable: false);
+                                          _maybeRead<PlayIndex>(
+                                            context,
+                                          )?.playindex(index);
+                                          cubit.playRecommendedTrack(
+                                            rec,
+                                            contextTracks: tracks,
+                                            sourceContext: 'similar_tracks',
+                                          );
+                                          Navigator.of(context).pop();
+                                          Navigator.push(
+                                            context,
+                                            MaterialPageRoute(
+                                              builder: (_) => PlayerPage(
+                                                songdata: nowplayingdata,
+                                                player: widget.player,
+                                              ),
+                                            ),
+                                          );
+                                        },
+                                      );
+                                    },
+                                  );
+                                },
+                              ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             );

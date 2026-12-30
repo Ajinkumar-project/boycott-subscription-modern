@@ -11,16 +11,19 @@ import 'package:boycott_subscription/features/downloads/cubit/downloads_state.da
 import 'package:boycott_subscription/features/health/models/health_status.dart';
 import 'package:boycott_subscription/features/health/repositories/health_repository.dart';
 import 'package:boycott_subscription/features/history/cubit/history_cubit.dart';
+import 'package:boycott_subscription/features/settings/cubit/glass_appearance_cubit.dart';
 import 'package:boycott_subscription/features/settings/cubit/settings_cubit.dart';
 import 'package:boycott_subscription/features/settings/cubit/settings_state.dart';
 import 'package:boycott_subscription/features/settings/models/accent_color_mapper.dart';
+import 'package:boycott_subscription/features/settings/models/glass_appearance.dart';
 import 'package:boycott_subscription/Ui/account_page.dart';
+import 'package:boycott_subscription/Ui/glass_components.dart';
+import 'package:boycott_subscription/Ui/glass_surface.dart';
 import 'package:boycott_subscription/Ui/support_report_page.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:material_ui/material_ui.dart';
 
-const Color _bgDark = Color(0xff121212);
 const Color _cardDark = Color(0xff1e1e1e);
 
 T? _maybeRead<T>(BuildContext context) {
@@ -139,9 +142,10 @@ class _SettingsPageState extends State<SettingsPage> {
           builder: (context, isDark) {
             final cubit = _settingsCubit;
             return Scaffold(
-              backgroundColor: isDark ? _bgDark : Colors.white,
+              backgroundColor: Colors.transparent,
               appBar: AppBar(
-                backgroundColor: isDark ? _bgDark : Colors.white,
+                backgroundColor: Colors.transparent,
+                flexibleSpace: GlassAppBarBackground(isDark: isDark),
                 elevation: 0,
                 title: Text(
                   'Settings & Preferences',
@@ -157,127 +161,139 @@ class _SettingsPageState extends State<SettingsPage> {
                   onPressed: () => Navigator.maybePop(context),
                 ),
               ),
-              body: cubit == null
-                  ? const Center(
-                      child: Text(
-                        'Settings service not available.',
-                        style: TextStyle(color: Colors.grey),
-                      ),
-                    )
-                  : BlocConsumer<SettingsCubit, SettingsState>(
-                      bloc: cubit,
-                      listener: (context, state) {
-                        if (state.failure != null) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(state.failure!.message),
-                              backgroundColor: Colors.redAccent,
-                            ),
-                          );
-                        }
-                        if (state.status == SettingsStatus.loaded ||
-                            state.isSaving) {
-                          final apptheam = _maybeRead<Apptheam>(context);
-                          final themePref = state.preferences.theme;
-                          if (apptheam != null && themePref != null) {
-                            final targetDark = switch (themePref.wireValue) {
-                              'dark' => true,
-                              'light' => false,
-                              _ =>
-                                WidgetsBinding
-                                        .instance
-                                        .platformDispatcher
-                                        .platformBrightness ==
-                                    Brightness.dark,
-                            };
-                            if (apptheam.state != targetDark) {
-                              apptheam.darkmode(targetDark);
-                            }
-                          }
-                          final activeColorCubit = _maybeRead<ActiveColor>(
-                            context,
-                          );
-                          final accentName =
-                              state.preferences.settingsData?.accentColor;
-                          if (activeColorCubit != null && accentName != null) {
-                            final targetArgb = AccentColorMapper.toArgb(
-                              accentName,
-                            );
-                            if (activeColorCubit.state != targetArgb) {
-                              activeColorCubit.activeColor(targetArgb);
-                            }
-                          }
-                        }
-                      },
-                      builder: (context, state) {
-                        return LayoutBuilder(
-                          builder: (context, constraints) {
-                            final horizontalPadding = constraints.maxWidth > 792
-                                ? (constraints.maxWidth - 760) / 2
-                                : 16.0;
-                            return ListView(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: horizontalPadding,
-                                vertical: 16,
+              body: GlassBackdrop(
+                isDark: isDark,
+                accentColor: color,
+                child: cubit == null
+                    ? const Center(
+                        child: Text(
+                          'Settings service not available.',
+                          style: TextStyle(color: Colors.grey),
+                        ),
+                      )
+                    : BlocConsumer<SettingsCubit, SettingsState>(
+                        bloc: cubit,
+                        listener: (context, state) {
+                          if (state.failure != null) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(state.failure!.message),
+                                backgroundColor: Colors.redAccent,
                               ),
-                              children: [
-                                _buildAccountHeader(context, isDark, color),
-                                const SizedBox(height: 20),
-                                _buildAppearanceSection(
-                                  context,
-                                  state,
-                                  isDark,
-                                  color,
-                                  cubit,
-                                ),
-                                const SizedBox(height: 20),
-                                _buildAudioPlaybackSection(
-                                  context,
-                                  state,
-                                  isDark,
-                                  color,
-                                  cubit,
-                                ),
-                                const SizedBox(height: 20),
-                                _buildDiscoverySection(
-                                  context,
-                                  state,
-                                  isDark,
-                                  color,
-                                  cubit,
-                                ),
-                                const SizedBox(height: 20),
-                                _buildPrivacySection(
-                                  context,
-                                  state,
-                                  isDark,
-                                  color,
-                                  cubit,
-                                ),
-                                const SizedBox(height: 20),
-                                _buildDisplaySection(
-                                  context,
-                                  state,
-                                  isDark,
-                                  color,
-                                  cubit,
-                                ),
-                                const SizedBox(height: 20),
-                                _buildSupportSection(context, isDark, color),
-                                const SizedBox(height: 24),
-                                _buildResetSection(
-                                  context,
-                                  state,
-                                  isDark,
-                                  cubit,
-                                ),
-                                const SizedBox(height: 40),
-                              ],
                             );
-                          },
-                        );
-                      },
-                    ),
+                          }
+                          if (state.status == SettingsStatus.loaded ||
+                              state.isSaving) {
+                            final apptheam = _maybeRead<Apptheam>(context);
+                            final themePref = state.preferences.theme;
+                            if (apptheam != null && themePref != null) {
+                              final targetDark = switch (themePref.wireValue) {
+                                'dark' => true,
+                                'light' => false,
+                                _ =>
+                                  WidgetsBinding
+                                          .instance
+                                          .platformDispatcher
+                                          .platformBrightness ==
+                                      Brightness.dark,
+                              };
+                              if (apptheam.state != targetDark) {
+                                apptheam.darkmode(targetDark);
+                              }
+                            }
+                            final activeColorCubit = _maybeRead<ActiveColor>(
+                              context,
+                            );
+                            final accentName =
+                                state.preferences.settingsData?.accentColor;
+                            if (activeColorCubit != null &&
+                                accentName != null) {
+                              final targetArgb = AccentColorMapper.toArgb(
+                                accentName,
+                              );
+                              if (activeColorCubit.state != targetArgb) {
+                                activeColorCubit.activeColor(targetArgb);
+                              }
+                            }
+                          }
+                        },
+                        builder: (context, state) {
+                          return LayoutBuilder(
+                            builder: (context, constraints) {
+                              final horizontalPadding =
+                                  constraints.maxWidth > 792
+                                  ? (constraints.maxWidth - 760) / 2
+                                  : 16.0;
+                              return ListView(
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: horizontalPadding,
+                                  vertical: 16,
+                                ),
+                                children: [
+                                  _buildAccountHeader(context, isDark, color),
+                                  const SizedBox(height: 20),
+                                  _buildAppearanceSection(
+                                    context,
+                                    state,
+                                    isDark,
+                                    color,
+                                    cubit,
+                                  ),
+                                  const SizedBox(height: 20),
+                                  _buildAudioPlaybackSection(
+                                    context,
+                                    state,
+                                    isDark,
+                                    color,
+                                    cubit,
+                                  ),
+                                  const SizedBox(height: 20),
+                                  _buildDiscoverySection(
+                                    context,
+                                    state,
+                                    isDark,
+                                    color,
+                                    cubit,
+                                  ),
+                                  const SizedBox(height: 20),
+                                  _buildPrivacySection(
+                                    context,
+                                    state,
+                                    isDark,
+                                    color,
+                                    cubit,
+                                  ),
+                                  const SizedBox(height: 20),
+                                  _buildDisplaySection(
+                                    context,
+                                    state,
+                                    isDark,
+                                    color,
+                                    cubit,
+                                  ),
+                                  const SizedBox(height: 20),
+                                  _buildLiquidGlassSection(
+                                    context,
+                                    isDark,
+                                    color,
+                                  ),
+                                  const SizedBox(height: 20),
+                                  _buildSupportSection(context, isDark, color),
+                                  const SizedBox(height: 24),
+                                  _buildResetSection(
+                                    context,
+                                    state,
+                                    isDark,
+                                    cubit,
+                                  ),
+                                  const SizedBox(height: 40),
+                                ],
+                              );
+                            },
+                          );
+                        },
+                      ),
+              ),
             );
           },
         );
@@ -285,18 +301,243 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
+  Widget _buildLiquidGlassSection(
+    BuildContext context,
+    bool isDark,
+    Color color,
+  ) {
+    final glassCubit = _maybeRead<GlassAppearanceCubit>(context);
+    if (glassCubit == null) {
+      return const SizedBox.shrink();
+    }
+    final textColor = GlassPalette.primaryText(isDark);
+    final subtextColor = GlassPalette.secondaryText(isDark);
+
+    return BlocBuilder<GlassAppearanceCubit, GlassAppearance>(
+      bloc: glassCubit,
+      builder: (context, appearance) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _buildSectionHeader('Liquid Glass & Accessibility', color),
+            GlassSurface(
+              isDark: isDark,
+              role: GlassSurfaceRole.settingsPanel,
+              borderRadius: 22,
+              blur: 22,
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  GlassAppearancePreviewCard(
+                    appearance: appearance,
+                    accentColor: color,
+                    isDark: isDark,
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          'Glass Transparency',
+                          style: TextStyle(
+                            color: textColor,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 15,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        '${appearance.transparency}%',
+                        style: TextStyle(
+                          color: color,
+                          fontWeight: FontWeight.w700,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
+                  Slider(
+                    key: const ValueKey('glass_transparency_slider'),
+                    value: appearance.transparency.toDouble(),
+                    min: 0,
+                    max: 100,
+                    divisions: 20,
+                    label: '${appearance.transparency}%',
+                    semanticFormatterCallback: (v) => '${v.round()} percent',
+                    onChanged: appearance.reduceTransparency
+                        ? null
+                        : (v) => glassCubit.setTransparency(v.round()),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Glass Blur',
+                    style: TextStyle(
+                      color: textColor,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 15,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final level in GlassBlurLevel.values)
+                        ChoiceChip(
+                          key: ValueKey('glass_blur_${level.wireValue}'),
+                          label: Text(level.label),
+                          selected: appearance.blurLevel == level,
+                          onSelected: appearance.reduceTransparency
+                              ? null
+                              : (_) => glassCubit.setBlurLevel(level),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Divider(
+                    height: 1,
+                    color: isDark ? Colors.white12 : Colors.black12,
+                  ),
+                  SwitchListTile(
+                    key: const ValueKey('glass_reflections_switch'),
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      'Glass Reflections',
+                      style: TextStyle(color: textColor, fontSize: 14.5),
+                    ),
+                    subtitle: Text(
+                      'Subtle specular edge highlights',
+                      style: TextStyle(color: subtextColor, fontSize: 12.5),
+                    ),
+                    value: appearance.reflections,
+                    onChanged: appearance.reduceTransparency
+                        ? null
+                        : glassCubit.setReflections,
+                  ),
+                  SwitchListTile(
+                    key: const ValueKey('glass_borders_switch'),
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      'Glass Borders',
+                      style: TextStyle(color: textColor, fontSize: 14.5),
+                    ),
+                    subtitle: Text(
+                      'Crisp translucent outlines around panels',
+                      style: TextStyle(color: subtextColor, fontSize: 12.5),
+                    ),
+                    value: appearance.borders,
+                    onChanged: glassCubit.setBorders,
+                  ),
+                  SwitchListTile(
+                    key: const ValueKey('glass_shadows_switch'),
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      'Glass Shadows',
+                      style: TextStyle(color: textColor, fontSize: 14.5),
+                    ),
+                    subtitle: Text(
+                      'Soft ambient elevation under floating controls',
+                      style: TextStyle(color: subtextColor, fontSize: 12.5),
+                    ),
+                    value: appearance.shadows,
+                    onChanged: appearance.reduceTransparency
+                        ? null
+                        : glassCubit.setShadows,
+                  ),
+                  SwitchListTile(
+                    key: const ValueKey('glass_adaptive_switch'),
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      'Adaptive Glass Intensity',
+                      style: TextStyle(color: textColor, fontSize: 14.5),
+                    ),
+                    subtitle: Text(
+                      'Protects text readability in dialogs & navigation',
+                      style: TextStyle(color: subtextColor, fontSize: 12.5),
+                    ),
+                    value: appearance.adaptiveIntensity,
+                    onChanged: glassCubit.setAdaptiveIntensity,
+                  ),
+                  Divider(
+                    height: 1,
+                    color: isDark ? Colors.white12 : Colors.black12,
+                  ),
+                  SwitchListTile(
+                    key: const ValueKey('glass_reduce_transparency_switch'),
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      'Reduce Transparency',
+                      style: TextStyle(color: textColor, fontSize: 14.5),
+                    ),
+                    subtitle: Text(
+                      'Use solid high-contrast surfaces instead of blur',
+                      style: TextStyle(color: subtextColor, fontSize: 12.5),
+                    ),
+                    value: appearance.reduceTransparency,
+                    onChanged: glassCubit.setReduceTransparency,
+                  ),
+                  SwitchListTile(
+                    key: const ValueKey('glass_system_a11y_switch'),
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      'Use System Accessibility Preferences',
+                      style: TextStyle(color: textColor, fontSize: 14.5),
+                    ),
+                    subtitle: Text(
+                      'Follow OS high-contrast and reduced-motion settings',
+                      style: TextStyle(color: subtextColor, fontSize: 12.5),
+                    ),
+                    value: appearance.useSystemAccessibility,
+                    onChanged: glassCubit.setUseSystemAccessibility,
+                  ),
+                  SwitchListTile(
+                    key: const ValueKey('glass_reduce_motion_switch'),
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      'Reduce Motion',
+                      style: TextStyle(color: textColor, fontSize: 14.5),
+                    ),
+                    subtitle: Text(
+                      'Minimize transitions and visualizer animations',
+                      style: TextStyle(color: subtextColor, fontSize: 12.5),
+                    ),
+                    value: appearance.reduceMotion,
+                    onChanged: glassCubit.setReduceMotion,
+                  ),
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: OutlinedButton.icon(
+                      key: const ValueKey('glass_reset_button'),
+                      onPressed: glassCubit.reset,
+                      icon: const Icon(Icons.restore_rounded, size: 18),
+                      label: const Text('Reset Glass Defaults'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   Widget _buildAccountHeader(BuildContext context, bool isDark, Color color) {
-    final cardBg = isDark ? _cardDark : Colors.grey.shade100;
-    final textColor = isDark ? Colors.white : Colors.black87;
-    final subtextColor = isDark ? Colors.white70 : Colors.black54;
+    final textColor = GlassPalette.primaryText(isDark);
+    final subtextColor = GlassPalette.secondaryText(isDark);
     final authCubit = _authCubit;
 
-    return Card(
-      color: cardBg,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      elevation: 0,
+    return GlassSurface(
+      isDark: isDark,
+      borderRadius: 22,
+      blur: 22,
+      strongBorder: true,
+      tint: color,
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(22),
         onTap: () {
           Navigator.push(
             context,
@@ -415,8 +656,7 @@ class _SettingsPageState extends State<SettingsPage> {
     Color color,
     SettingsCubit cubit,
   ) {
-    final cardBg = isDark ? _cardDark : Colors.grey.shade100;
-    final textColor = isDark ? Colors.white : Colors.black87;
+    final textColor = GlassPalette.primaryText(isDark);
     final currentTheme = state.theme;
     final currentAccent = state.accentColor;
     final currentDensity = state.layoutDensity;
@@ -425,12 +665,10 @@ class _SettingsPageState extends State<SettingsPage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _buildSectionHeader('Appearance & Theme', color),
-        Card(
-          color: cardBg,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-          elevation: 0,
+        GlassSurface(
+          isDark: isDark,
+          borderRadius: 22,
+          blur: 22,
           child: Column(
             children: [
               _buildResponsiveDropdownTile<ThemePreference>(
@@ -617,9 +855,8 @@ class _SettingsPageState extends State<SettingsPage> {
     Color color,
     SettingsCubit cubit,
   ) {
-    final cardBg = isDark ? _cardDark : Colors.grey.shade100;
-    final textColor = isDark ? Colors.white : Colors.black87;
-    final subtextColor = isDark ? Colors.white70 : Colors.black54;
+    final textColor = GlassPalette.primaryText(isDark);
+    final subtextColor = GlassPalette.secondaryText(isDark);
 
     final streamingQuality = state.playbackQuality;
     final downloadQuality = state.downloadQuality;
@@ -639,12 +876,10 @@ class _SettingsPageState extends State<SettingsPage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _buildSectionHeader('Audio & Playback', color),
-        Card(
-          color: cardBg,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-          elevation: 0,
+        GlassSurface(
+          isDark: isDark,
+          borderRadius: 22,
+          blur: 22,
           child: Column(
             children: [
               _buildResponsiveDropdownTile<PlaybackQuality>(
@@ -1486,7 +1721,6 @@ class _SettingsPageState extends State<SettingsPage> {
     Color color,
     SettingsCubit cubit,
   ) {
-    final cardBg = isDark ? _cardDark : Colors.grey.shade100;
     final textColor = isDark ? Colors.white : Colors.black87;
     final subtextColor = isDark ? Colors.white70 : Colors.black54;
     final selectedLanguages = state.preferredLanguages
@@ -1498,12 +1732,10 @@ class _SettingsPageState extends State<SettingsPage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _buildSectionHeader('Discovery & Content', color),
-        Card(
-          color: cardBg,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-          elevation: 0,
+        GlassSurface(
+          isDark: isDark,
+          borderRadius: 22,
+          blur: 22,
           child: Column(
             children: [
               Padding(
@@ -1596,7 +1828,6 @@ class _SettingsPageState extends State<SettingsPage> {
     Color color,
     SettingsCubit cubit,
   ) {
-    final cardBg = isDark ? _cardDark : Colors.grey.shade100;
     final textColor = isDark ? Colors.white : Colors.black87;
     final subtextColor = isDark ? Colors.white70 : Colors.black54;
 
@@ -1608,12 +1839,10 @@ class _SettingsPageState extends State<SettingsPage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _buildSectionHeader('Privacy & History', color),
-        Card(
-          color: cardBg,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-          elevation: 0,
+        GlassSurface(
+          isDark: isDark,
+          borderRadius: 22,
+          blur: 22,
           child: Column(
             children: [
               SwitchListTile(
@@ -1775,7 +2004,6 @@ class _SettingsPageState extends State<SettingsPage> {
     Color color,
     SettingsCubit cubit,
   ) {
-    final cardBg = isDark ? _cardDark : Colors.grey.shade100;
     final textColor = isDark ? Colors.white : Colors.black87;
     final subtextColor = isDark ? Colors.white70 : Colors.black54;
 
@@ -1786,12 +2014,10 @@ class _SettingsPageState extends State<SettingsPage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _buildSectionHeader('Display Options', color),
-        Card(
-          color: cardBg,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-          elevation: 0,
+        GlassSurface(
+          isDark: isDark,
+          borderRadius: 22,
+          blur: 22,
           child: Column(
             children: [
               SwitchListTile(
@@ -1852,7 +2078,6 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Widget _buildSupportSection(BuildContext context, bool isDark, Color color) {
-    final cardBg = isDark ? _cardDark : Colors.grey.shade100;
     final textColor = isDark ? Colors.white : Colors.black87;
     final subtextColor = isDark ? Colors.white70 : Colors.black54;
     final cubit = _settingsCubit;
@@ -1874,12 +2099,10 @@ class _SettingsPageState extends State<SettingsPage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _buildSectionHeader('Help & Support', color),
-        Card(
-          color: cardBg,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-          elevation: 0,
+        GlassSurface(
+          isDark: isDark,
+          borderRadius: 22,
+          blur: 22,
           child: Column(
             children: [
               ListTile(

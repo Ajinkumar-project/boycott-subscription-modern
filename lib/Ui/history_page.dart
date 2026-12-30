@@ -4,7 +4,8 @@ import 'package:boycott_subscription/Ui/download_quality_dialog.dart';
 import 'package:boycott_subscription/Ui/miniPlayer.dart';
 import 'package:boycott_subscription/Ui/player_page.dart';
 import 'package:boycott_subscription/Ui/playlist_picker_dialog.dart';
-import 'package:boycott_subscription/app/app.dart';
+import 'package:boycott_subscription/Ui/glass_components.dart';
+import 'package:boycott_subscription/Ui/glass_surface.dart';
 import 'package:boycott_subscription/app/di/injection.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_cubit.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_state.dart';
@@ -100,9 +101,10 @@ class _HistoryPageState extends State<HistoryPage> {
         return BlocBuilder<Apptheam, bool>(
           builder: (context, isdark) {
             return Scaffold(
-              backgroundColor: isdark ? bgcolor : Colors.white,
+              backgroundColor: Colors.transparent,
               appBar: AppBar(
-                backgroundColor: isdark ? bgcolor : Colors.white,
+                backgroundColor: Colors.transparent,
+                flexibleSpace: GlassAppBarBackground(isDark: isdark),
                 title: Text(
                   'Listening History',
                   style: TextStyle(
@@ -143,216 +145,244 @@ class _HistoryPageState extends State<HistoryPage> {
                     ),
                 ],
               ),
-              body: Stack(
-                children: [
-                  if (cubit == null)
-                    const Center(child: Text('History service unavailable'))
-                  else
-                    BlocConsumer<HistoryCubit, HistoryState>(
-                      bloc: cubit,
-                      listenWhen: (prev, curr) =>
-                          prev.mutationError != curr.mutationError &&
-                          curr.mutationError != null,
-                      listener: (context, state) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text(state.mutationError!.message)),
-                        );
-                        cubit.clearMutationError();
-                      },
-                      builder: (context, state) {
-                        if (state.status == HistoryStatus.unauthenticated) {
-                          return Center(
-                            child: Padding(
-                              padding: const EdgeInsets.all(24),
-                              child: Text(
-                                state.error?.message ??
-                                    'Sign in to view your listening history.',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(color: Color(activeColor)),
-                              ),
+              body: GlassBackdrop(
+                isDark: isdark,
+                accentColor: Color(activeColor),
+                child: Stack(
+                  children: [
+                    if (cubit == null)
+                      const Center(child: Text('History service unavailable'))
+                    else
+                      BlocConsumer<HistoryCubit, HistoryState>(
+                        bloc: cubit,
+                        listenWhen: (prev, curr) =>
+                            prev.mutationError != curr.mutationError &&
+                            curr.mutationError != null,
+                        listener: (context, state) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(state.mutationError!.message),
                             ),
                           );
-                        }
-                        if (state.isLoading && !state.hasEntries) {
-                          return const Center(
-                            child: CircularProgressIndicator(),
-                          );
-                        }
-                        if (!state.hasEntries &&
-                            (state.status == HistoryStatus.error ||
-                                state.status == HistoryStatus.offline)) {
-                          return Center(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
+                          cubit.clearMutationError();
+                        },
+                        builder: (context, state) {
+                          if (state.status == HistoryStatus.unauthenticated) {
+                            return Center(
+                              child: Padding(
+                                padding: const EdgeInsets.all(24),
+                                child: Text(
                                   state.error?.message ??
-                                      'Unable to load listening history.',
+                                      'Sign in to view your listening history.',
                                   textAlign: TextAlign.center,
                                   style: TextStyle(color: Color(activeColor)),
                                 ),
-                                const SizedBox(height: 12),
-                                ElevatedButton(
-                                  onPressed: () => cubit.refresh(),
-                                  child: const Text('Retry'),
-                                ),
-                              ],
-                            ),
-                          );
-                        }
-
-                        return ListView(
-                          padding: const EdgeInsets.only(bottom: 90),
-                          children: [
-                            if (state.isRecordingPaused)
-                              Padding(
-                                padding: const EdgeInsets.all(12),
-                                child: Material(
-                                  borderRadius: BorderRadius.circular(8),
-                                  color: isdark
-                                      ? Colors.white12
-                                      : Colors.purple[50],
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(12),
-                                    child: Row(
-                                      children: [
-                                        Icon(
-                                          Icons.visibility_off_outlined,
-                                          color: Color(activeColor),
-                                        ),
-                                        const SizedBox(width: 12),
-                                        Expanded(
-                                          child: Text(
-                                            state.privateListeningMode == true
-                                                ? 'Private listening mode is enabled. New plays will not be recorded.'
-                                                : 'Listening history recording is currently paused by your account settings.',
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
                               ),
-                            if (state.entries.isEmpty)
-                              const Padding(
-                                padding: EdgeInsets.symmetric(vertical: 48),
-                                child: Center(
-                                  child: Text('No recently played tracks yet'),
-                                ),
-                              )
-                            else
-                              ...List.generate(state.entries.length, (index) {
-                                final entry = state.entries[index];
-                                final song = entry.song;
-                                final artists = song.artists
-                                    .map((a) => a.name)
-                                    .where((n) => n.isNotEmpty)
-                                    .join(', ');
-                                return Padding(
-                                  padding: const EdgeInsets.all(8),
+                            );
+                          }
+                          if (state.isLoading && !state.hasEntries) {
+                            return const Center(
+                              child: CircularProgressIndicator(),
+                            );
+                          }
+                          if (!state.hasEntries &&
+                              (state.status == HistoryStatus.error ||
+                                  state.status == HistoryStatus.offline)) {
+                            return Center(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    state.error?.message ??
+                                        'Unable to load listening history.',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(color: Color(activeColor)),
+                                  ),
+                                  const SizedBox(height: 12),
+                                  ElevatedButton(
+                                    onPressed: () => cubit.refresh(),
+                                    child: const Text('Retry'),
+                                  ),
+                                ],
+                              ),
+                            );
+                          }
+
+                          return ListView(
+                            padding: const EdgeInsets.only(bottom: 90),
+                            children: [
+                              if (state.isRecordingPaused)
+                                Padding(
+                                  padding: const EdgeInsets.all(12),
                                   child: Material(
                                     borderRadius: BorderRadius.circular(8),
-                                    color: isdark
-                                        ? Colors.white10
-                                        : Colors.purple[50],
-                                    child: ListTile(
-                                      leading: Icon(
-                                        Icons.history,
-                                        color: Color(activeColor),
-                                      ),
-                                      title: Text(
-                                        _unescape.convert(song.title),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          color: Color(activeColor),
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                      subtitle: Text(
-                                        artists.isEmpty
-                                            ? (song.album?.title ?? '')
-                                            : artists,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                      trailing: PopupMenuButton<String>(
-                                        tooltip:
-                                            'More options for ${_unescape.convert(song.title)}',
-                                        onSelected: (action) {
-                                          if (action == 'queue') {
-                                            cubit.addToQueue(song);
-                                          } else if (action == 'playlist') {
-                                            showAddToUserPlaylistDialog(
-                                              context,
-                                              song: song,
-                                            );
-                                          } else if (action == 'download') {
-                                            handleTrackDownloadAction(
-                                              context,
-                                              song: song,
-                                            );
-                                          }
-                                        },
-                                        itemBuilder: (_) => const [
-                                          PopupMenuItem(
-                                            value: 'queue',
-                                            child: Text('Add to Queue'),
+                                    color: GlassPalette.subtleTint(isdark),
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(12),
+                                      child: Row(
+                                        children: [
+                                          Icon(
+                                            Icons.visibility_off_outlined,
+                                            color: Color(activeColor),
                                           ),
-                                          PopupMenuItem(
-                                            value: 'playlist',
-                                            child: Text('Add to Playlist'),
-                                          ),
-                                          PopupMenuItem(
-                                            value: 'download',
-                                            child: Text('Download Offline'),
+                                          const SizedBox(width: 12),
+                                          Expanded(
+                                            child: Text(
+                                              state.privateListeningMode == true
+                                                  ? 'Private listening mode is enabled. New plays will not be recorded.'
+                                                  : 'Listening history recording is currently paused by your account settings.',
+                                            ),
                                           ),
                                         ],
                                       ),
-                                      onTap: () {
-                                        nowplayingdata = state.entries
-                                            .map(
-                                              (e) =>
-                                                  CatalogItemHelpers.toLegacySong(
-                                                    e.song,
-                                                  ),
-                                            )
-                                            .toList(growable: false);
-                                        _maybeRead<PlayIndex>(
-                                          context,
-                                        )?.playindex(index);
-                                        cubit.playAllFrom(index);
-                                        Navigator.push(
-                                          context,
-                                          MaterialPageRoute(
-                                            builder: (_) => PlayerPage(
-                                              songdata: nowplayingdata,
-                                              player: widget.player,
-                                            ),
-                                          ),
-                                        );
-                                      },
                                     ),
                                   ),
-                                );
-                              }),
-                          ],
-                        );
-                      },
+                                ),
+                              if (state.entries.isEmpty)
+                                const Padding(
+                                  padding: EdgeInsets.symmetric(vertical: 48),
+                                  child: Center(
+                                    child: Text(
+                                      'No recently played tracks yet',
+                                    ),
+                                  ),
+                                )
+                              else
+                                ..._buildGroupedHistoryItems(
+                                  context,
+                                  cubit,
+                                  state,
+                                  activeColor,
+                                  isdark,
+                                ),
+                            ],
+                          );
+                        },
+                      ),
+                    Align(
+                      alignment: const Alignment(0.0, 0.95),
+                      child: Miniplayer(
+                        player: widget.player,
+                        color: Color(activeColor),
+                      ),
                     ),
-                  Align(
-                    alignment: const Alignment(0.0, 0.95),
-                    child: Miniplayer(
-                      player: widget.player,
-                      color: Color(activeColor),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             );
           },
         );
       },
     );
+  }
+
+  String _bucketLabel(DateTime? playedAt) {
+    if (playedAt == null) return 'Earlier';
+    final local = playedAt.toLocal();
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final entryDay = DateTime(local.year, local.month, local.day);
+    final diffDays = today.difference(entryDay).inDays;
+    if (diffDays <= 0) return 'Today';
+    if (diffDays == 1) return 'Yesterday';
+    return 'Earlier';
+  }
+
+  List<Widget> _buildGroupedHistoryItems(
+    BuildContext context,
+    HistoryCubit cubit,
+    HistoryState state,
+    int activeColor,
+    bool isdark,
+  ) {
+    final widgets = <Widget>[];
+    String? lastBucket;
+    final hasAnyTimestamp = state.entries.any((e) => e.playedAt != null);
+
+    for (var index = 0; index < state.entries.length; index++) {
+      final entry = state.entries[index];
+      final bucket = _bucketLabel(entry.playedAt);
+      if (hasAnyTimestamp && bucket != lastBucket) {
+        lastBucket = bucket;
+        widgets.add(
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+            child: GlassEyebrowLabel(text: bucket, color: Color(activeColor)),
+          ),
+        );
+      }
+
+      final song = entry.song;
+      final artists = song.artists
+          .map((a) => a.name)
+          .where((n) => n.isNotEmpty)
+          .join(', ');
+      widgets.add(
+        Padding(
+          padding: const EdgeInsets.all(8),
+          child: Material(
+            borderRadius: BorderRadius.circular(14),
+            color: GlassPalette.subtleTint(isdark),
+            child: ListTile(
+              leading: Icon(Icons.history, color: Color(activeColor)),
+              title: Text(
+                _unescape.convert(song.title),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: Color(activeColor),
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              subtitle: Text(
+                artists.isEmpty ? (song.album?.title ?? '') : artists,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              trailing: PopupMenuButton<String>(
+                tooltip: 'More options for ${_unescape.convert(song.title)}',
+                onSelected: (action) {
+                  if (action == 'queue') {
+                    cubit.addToQueue(song);
+                  } else if (action == 'playlist') {
+                    showAddToUserPlaylistDialog(context, song: song);
+                  } else if (action == 'download') {
+                    handleTrackDownloadAction(context, song: song);
+                  }
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'queue', child: Text('Add to Queue')),
+                  PopupMenuItem(
+                    value: 'playlist',
+                    child: Text('Add to Playlist'),
+                  ),
+                  PopupMenuItem(
+                    value: 'download',
+                    child: Text('Download Offline'),
+                  ),
+                ],
+              ),
+              onTap: () {
+                nowplayingdata = state.entries
+                    .map((e) => CatalogItemHelpers.toLegacySong(e.song))
+                    .toList(growable: false);
+                _maybeRead<PlayIndex>(context)?.playindex(index);
+                cubit.playAllFrom(index);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => PlayerPage(
+                      songdata: nowplayingdata,
+                      player: widget.player,
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      );
+    }
+    return widgets;
   }
 }

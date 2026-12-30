@@ -1,12 +1,18 @@
 import 'package:boycott_subscription/Bloc/bloc_model.dart';
 import 'package:boycott_subscription/Song_Data/playingSong.dart';
+import 'package:boycott_subscription/Ui/analytics_page.dart';
 import 'package:boycott_subscription/Ui/catalog_detail_pages.dart';
 import 'package:boycott_subscription/Ui/download_quality_dialog.dart';
+import 'package:boycott_subscription/Ui/downloads_page.dart';
+import 'package:boycott_subscription/Ui/history_page.dart';
 import 'package:boycott_subscription/Ui/miniPlayer.dart';
 import 'package:boycott_subscription/Ui/player_page.dart';
 import 'package:boycott_subscription/Ui/playlist_picker_dialog.dart';
+import 'package:boycott_subscription/Ui/playlists_page.dart';
+import 'package:boycott_subscription/Ui/recommendations_page.dart';
 import 'package:boycott_subscription/Ui/song_list.dart';
-import 'package:boycott_subscription/app/app.dart';
+import 'package:boycott_subscription/Ui/glass_surface.dart';
+import 'package:boycott_subscription/features/settings/models/glass_appearance.dart';
 import 'package:boycott_subscription/app/di/injection.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_cubit.dart';
 import 'package:boycott_subscription/features/auth/cubit/auth_state.dart';
@@ -102,9 +108,10 @@ class _LibraryPageState extends State<LibraryPage> {
             return DefaultTabController(
               length: 4,
               child: Scaffold(
-                backgroundColor: isdark ? bgcolor : Colors.white,
+                backgroundColor: Colors.transparent,
                 appBar: AppBar(
-                  backgroundColor: isdark ? bgcolor : Colors.white,
+                  backgroundColor: Colors.transparent,
+                  flexibleSpace: GlassAppBarBackground(isDark: isdark),
                   title: Text(
                     'Personal Library',
                     style: TextStyle(
@@ -136,114 +143,206 @@ class _LibraryPageState extends State<LibraryPage> {
                     ],
                   ),
                 ),
-                body: Stack(
-                  children: [
-                    if (cubit == null)
-                      const Center(child: Text('Library service unavailable'))
-                    else
-                      BlocConsumer<LibraryCubit, LibraryState>(
-                        bloc: cubit,
-                        listenWhen: (prev, curr) =>
-                            prev.mutationError != curr.mutationError &&
-                            curr.mutationError != null,
-                        listener: (context, state) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(state.mutationError!.message),
-                            ),
-                          );
-                          cubit.clearMutationError();
-                        },
-                        builder: (context, state) {
-                          if (state.status == LibraryStatus.unauthenticated) {
-                            return Center(
-                              child: Padding(
-                                padding: const EdgeInsets.all(24),
-                                child: Text(
-                                  state.error?.message ??
-                                      'Sign in to view your personal library.',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(color: Color(activeColor)),
-                                ),
+                body: GlassBackdrop(
+                  isDark: isdark,
+                  accentColor: Color(activeColor),
+                  child: Stack(
+                    children: [
+                      if (cubit == null)
+                        const Center(child: Text('Library service unavailable'))
+                      else
+                        BlocConsumer<LibraryCubit, LibraryState>(
+                          bloc: cubit,
+                          listenWhen: (prev, curr) =>
+                              prev.mutationError != curr.mutationError &&
+                              curr.mutationError != null,
+                          listener: (context, state) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(state.mutationError!.message),
                               ),
                             );
-                          }
-                          if (state.isLoading && !state.hasAnyContent) {
-                            return const Center(
-                              child: CircularProgressIndicator(),
-                            );
-                          }
-                          if (!state.hasAnyContent &&
-                              (state.status == LibraryStatus.error ||
-                                  state.status == LibraryStatus.offline)) {
-                            return Center(
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
+                            cubit.clearMutationError();
+                          },
+                          builder: (context, state) {
+                            if (state.status == LibraryStatus.unauthenticated) {
+                              return Center(
+                                child: Padding(
+                                  padding: const EdgeInsets.all(24),
+                                  child: Text(
                                     state.error?.message ??
-                                        'Unable to load personal library.',
+                                        'Sign in to view your personal library.',
                                     textAlign: TextAlign.center,
                                     style: TextStyle(color: Color(activeColor)),
                                   ),
-                                  const SizedBox(height: 12),
-                                  ElevatedButton(
-                                    onPressed: () => cubit.refresh(),
-                                    child: const Text('Retry'),
-                                  ),
-                                ],
-                              ),
-                            );
-                          }
+                                ),
+                              );
+                            }
+                            if (state.isLoading && !state.hasAnyContent) {
+                              return const Center(
+                                child: CircularProgressIndicator(),
+                              );
+                            }
+                            if (!state.hasAnyContent &&
+                                (state.status == LibraryStatus.error ||
+                                    state.status == LibraryStatus.offline)) {
+                              return Center(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      state.error?.message ??
+                                          'Unable to load personal library.',
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        color: Color(activeColor),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 12),
+                                    ElevatedButton(
+                                      onPressed: () => cubit.refresh(),
+                                      child: const Text('Retry'),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            }
 
-                          return TabBarView(
-                            children: [
-                              _buildFavoritesTab(
-                                context,
-                                cubit,
-                                state,
-                                activeColor,
-                                isdark,
-                              ),
-                              _buildAlbumsTab(
-                                context,
-                                cubit,
-                                state,
-                                activeColor,
-                                isdark,
-                              ),
-                              _buildArtistsTab(
-                                context,
-                                cubit,
-                                state,
-                                activeColor,
-                                isdark,
-                              ),
-                              _buildProviderPlaylistsTab(
-                                context,
-                                cubit,
-                                state,
-                                activeColor,
-                                isdark,
-                              ),
-                            ],
-                          );
-                        },
+                            return Column(
+                              children: [
+                                _buildQuickAccessStrip(
+                                  context,
+                                  Color(activeColor),
+                                  isdark,
+                                ),
+                                Expanded(
+                                  child: TabBarView(
+                                    children: [
+                                      _buildFavoritesTab(
+                                        context,
+                                        cubit,
+                                        state,
+                                        activeColor,
+                                        isdark,
+                                      ),
+                                      _buildAlbumsTab(
+                                        context,
+                                        cubit,
+                                        state,
+                                        activeColor,
+                                        isdark,
+                                      ),
+                                      _buildArtistsTab(
+                                        context,
+                                        cubit,
+                                        state,
+                                        activeColor,
+                                        isdark,
+                                      ),
+                                      _buildProviderPlaylistsTab(
+                                        context,
+                                        cubit,
+                                        state,
+                                        activeColor,
+                                        isdark,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            );
+                          },
+                        ),
+                      Align(
+                        alignment: const Alignment(0.0, 0.95),
+                        child: Miniplayer(
+                          player: widget.player,
+                          color: Color(activeColor),
+                        ),
                       ),
-                    Align(
-                      alignment: const Alignment(0.0, 0.95),
-                      child: Miniplayer(
-                        player: widget.player,
-                        color: Color(activeColor),
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             );
           },
         );
       },
+    );
+  }
+
+  Widget _buildQuickAccessStrip(
+    BuildContext context,
+    Color accent,
+    bool isdark,
+  ) {
+    final shortcuts = <(IconData, String, WidgetBuilder)>[
+      (
+        Icons.queue_music_rounded,
+        'Playlists',
+        (_) => PlaylistsPage(player: widget.player),
+      ),
+      (
+        Icons.download_for_offline_rounded,
+        'Downloads',
+        (_) => DownloadsPage(player: widget.player),
+      ),
+      (
+        Icons.history_rounded,
+        'History',
+        (_) => HistoryPage(player: widget.player),
+      ),
+      (
+        Icons.auto_awesome_rounded,
+        'For You',
+        (_) => RecommendationsPage(player: widget.player),
+      ),
+      (
+        Icons.insights_rounded,
+        'Stats',
+        (_) => AnalyticsPage(player: widget.player),
+      ),
+    ];
+
+    return SizedBox(
+      height: 54,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+        itemCount: shortcuts.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
+        itemBuilder: (context, index) {
+          final item = shortcuts[index];
+          return GlassSurface(
+            isDark: isdark,
+            role: GlassSurfaceRole.control,
+            borderRadius: 14,
+            blur: 16,
+            enableShadow: false,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            onTap: () {
+              Navigator.push(context, MaterialPageRoute(builder: item.$3));
+            },
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(item.$1, size: 16, color: accent),
+                const SizedBox(width: 6),
+                Text(
+                  item.$2,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: GlassPalette.primaryText(isdark),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
     );
   }
 
@@ -271,7 +370,7 @@ class _LibraryPageState extends State<LibraryPage> {
           padding: const EdgeInsets.all(8),
           child: Material(
             borderRadius: BorderRadius.circular(8),
-            color: isdark ? Colors.white10 : Colors.purple[50],
+            color: GlassPalette.subtleTint(isdark),
             child: ListTile(
               leading: _buildLeadingArtwork(
                 song.artworkUrl,
@@ -368,7 +467,7 @@ class _LibraryPageState extends State<LibraryPage> {
           padding: const EdgeInsets.all(8),
           child: Material(
             borderRadius: BorderRadius.circular(8),
-            color: isdark ? Colors.white10 : Colors.purple[50],
+            color: GlassPalette.subtleTint(isdark),
             child: ListTile(
               leading: _buildLeadingArtwork(
                 album.artworkUrl,
@@ -438,7 +537,7 @@ class _LibraryPageState extends State<LibraryPage> {
           padding: const EdgeInsets.all(8),
           child: Material(
             borderRadius: BorderRadius.circular(8),
-            color: isdark ? Colors.white10 : Colors.purple[50],
+            color: GlassPalette.subtleTint(isdark),
             child: ListTile(
               leading: _buildLeadingArtwork(
                 artist.artworkUrl,
@@ -513,7 +612,7 @@ class _LibraryPageState extends State<LibraryPage> {
           padding: const EdgeInsets.all(8),
           child: Material(
             borderRadius: BorderRadius.circular(8),
-            color: isdark ? Colors.white10 : Colors.purple[50],
+            color: GlassPalette.subtleTint(isdark),
             child: ListTile(
               leading: _buildLeadingArtwork(
                 playlist.artworkUrl,
